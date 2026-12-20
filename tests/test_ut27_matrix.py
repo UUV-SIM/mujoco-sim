@@ -78,3 +78,21 @@ def test_sensor_parity_rejects_broadcast_arrays_or_missing_streams():
         compare_sensors({"imu": imu}, {"imu": [{"accel_m_s2": [2.]}]})
     with pytest.raises(ValueError):
         compare_sensors({"imu": imu}, {"imu": imu, "dvl": []})
+
+
+def test_sensor_parity_requires_matching_echo_profiles_and_preserves_ping_bins():
+    import pytest
+    from tools.ut27_matrix import compare_sensors
+
+    profile = dict(range_m=10., hz=5., fov_deg=90., bins=384, beams=192, frequency_khz=400)
+    first = {"echo": [{"profile": profile}], "ping360": [{"profile": [3, 7]}]}
+    second = {"echo": [{"profile": profile.copy()}], "ping360": [{"profile": [1, 6]}]}
+    report = compare_sensors(first, second)
+    assert report["echo"]["count"] == 1
+    assert report["ping360"]["profile"] == 2
+    for other in (dict(profile, hz=4.), {"hz": 5.}, None, dict(profile, range_m=float("inf"))):
+        with pytest.raises(ValueError, match="echo profile"):
+            compare_sensors(first, {**second, "echo": [{"profile": other}]})
+    with pytest.raises(ValueError, match="echo profile"):
+        invalid = {"echo": [{"profile": dict(profile, range_m=float("inf"))}]}
+        compare_sensors(invalid, invalid)

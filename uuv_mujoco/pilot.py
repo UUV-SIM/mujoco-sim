@@ -23,6 +23,7 @@ from .bridge.plant_link import split_frame
 from .physics.engines import DEFAULT_ENGINE
 from .physics.thruster_mapping import BLUEROV2_SERVO_MAP
 from .sitl import simulation
+from .station_setup import DEFAULT_PROFILE
 
 ROOT = "uuv/bluerov2/"
 SCENE = Path(__file__).parent / "scenes/bluerov2_research_pool_scene.xml"
@@ -103,7 +104,7 @@ def _set_armed(sub, armed):
 class Options:
     """Isolated local process ports, engine and scenario for the interactive bench."""
     engine: str = DEFAULT_ENGINE
-    profile: str = "bluerov2_cfd"
+    profile: str | None = DEFAULT_PROFILE
     instance: int = 74
     zenoh_port: int = 7549
     sdk_port: int = 14641
@@ -386,16 +387,22 @@ class Pilot:
         """Confirm the device and resolved loadout reported by the active plant."""
         from .physics.engines import _use_cuda_graph
         from .station_setup import Setup
+        from .physics.r147 import LIVE_PROFILE
 
         info = self.latest.get("runtime")
         if not info:
             return None
         device = self.options.device
         setup = self.expected_setup or Setup()
+        # The managed runner expands the historical "current" alias before reporting.
+        expected = "bluerov2_standard" if self.options.profile == "current" else self.options.profile
         if ((self._managed_run and info.get("run") != self.run_id)
                 or info.get("engine") != self.options.engine or info.get("device") != device
                 or info.get("device_actual") != ("cuda:0" if device == "cuda" else "cpu")
                 or info.get("cuda_graph") is not _use_cuda_graph(self.options.engine, device, self.options.cuda_graph)
+                or ("base_profile" in info and info["base_profile"] != expected)
+                or (expected == LIVE_PROFILE
+                    and (info.get("base_profile") != LIVE_PROFILE or info.get("profile") != LIVE_PROFILE))
                 or info.get("setup") != setup.wire()
                 or self.scene_digest is not None and info.get("scene_sha256") != self.scene_digest):
             raise RuntimeError("Station and plant identity mismatch")

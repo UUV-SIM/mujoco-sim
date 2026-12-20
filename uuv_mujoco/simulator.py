@@ -61,8 +61,8 @@ def selection(args):
             raise ValueError("Live SITL requires --dt 0.0005. Use --headless for other legacy timesteps.")
         setup = replace(setup, legacy_dt=cfg.dt if args.headless else .0005)
     args.echo = echo
-    args.profile = args.profile or Options.profile
-    setup.validate_profile(args.profile)
+    args.requested_profile = args.profile
+    args.profile = setup.resolve_profile(args.requested_profile, args.engine, args.device)
     if args.engine == "newton" and setup != Setup():
         raise ValueError("The original Newton solver supports the stock scene only")
     return setup
@@ -155,7 +155,7 @@ async def run_station(args, setup):
     if args.calibration_only:
         return await Console(None, port, offline=True).run()
     graph = _use_cuda_graph(args.engine, args.device, args.cuda_graph)
-    options = Options(engine=args.engine, profile=args.profile, device=args.device, cuda_graph=graph,
+    options = Options(engine=args.engine, profile=args.requested_profile, device=args.device, cuda_graph=graph,
                       **station_endpoints(), report=Path(f"logs/viser-{args.engine}.json"))
     console = Console(None, port, viewer_mode=args.viewer, field_review=args.field_review,
                       reference=args.reference, no_camera=args.no_camera, water=args.water)

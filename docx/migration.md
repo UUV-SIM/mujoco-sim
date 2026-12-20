@@ -1,5 +1,11 @@
 # Migration guide
 
+## Standard vehicle profile selection
+
+The shared launcher now passes `pilot.Options(profile=None)` when you omit `--profile`. The station resolves that choice for each new assembly. The unladen Standard CAD vehicle in still water uses `bluerov2_r147_live` with Newton SolverMuJoCo on CPU and CUDA across all eight maps. Other configurations keep the previous selection. The standalone `Options()` constructor still defaults to `bluerov2_cfd`.
+
+To retain the earlier profile, use `make sim ARGS="--profile bluerov2_cfd"`. Explicit selections persist through setup changes. An incompatible forced profile fails validation. The [fixed-load replay](validation/r147-replay.md#live-standard-and-dfki-replay) uses a separate, fully immersed model.
+
 ## One live simulator and finite missions
 
 Use `make sim` to start the shared station. The default is Standard in the pool with Ping360 and DVL. The `viser`, `blue` and `subsea` targets use the same command parser. The last target selects the Heavy pipeline preset. Pass simulator flags inside `ARGS`, for example `make sim ARGS="--headless --out ../runs/survey"`. The former independent mission server is no longer launched from the pilot. See [mission commands](subsea.md) for scored finite runs and recorded playback. The `subsea run` and `subsea serve` subcommands use the same launcher. The `subsea matrix` benchmark uses the same finite executor and defaults to the original CPU direct-force controller. Select `--engine mujoco` or `--engine newton-mujoco` to change the benchmark solver. Only `newton-mujoco` accepts `--device cuda`.
@@ -23,8 +29,8 @@ opens the web dashboard on Instruments, even when the browser previously saved a
 The offline calibration station never launches a renderer.
 
 Use `make blue-setup` for local operation. Existing installations with `make viser-setup`
-already include the web dependencies. The `make viser` shortcut keeps the original CFD profile
-and starts in browser 3D. See [station modes](communication.md#viser) for CAD and remote options.
+already include the web dependencies. The `make viser` shortcut starts in browser 3D and uses
+the same profile selection as `make sim`. See [station modes](communication.md#viser) for CAD and remote options.
 
 ## Offline vehicle calibration
 

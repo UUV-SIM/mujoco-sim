@@ -48,3 +48,19 @@ def test_matched_replay_requires_identical_release_voltage_and_command_stream():
                      ("mode", "nominal"), ("command_hz", 80.)]:
         with pytest.raises(ValueError, match="Unequal"):
             check_pair(params, dict(params, **{key: bad}))
+
+
+def test_open_water_cli_wont_accept_a_station_only_profile(tmp_path, monkeypatch, capsys):
+    import sys
+    from tools import r147_replay
+    from uuv_mujoco.physics.r147 import LIVE_PROFILE
+
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", [
+        "r147_replay", str(tmp_path), str(out), "--device", "cpu", "--key", "r0", "--profile", LIVE_PROFILE,
+    ])
+    with pytest.raises(SystemExit) as exc:
+        r147_replay.main()
+    assert exc.value.code == 2 and not out.exists()
+    message = capsys.readouterr().err
+    assert "--profile" in message and "bluerov2_r147_pool" in message and LIVE_PROFILE in message

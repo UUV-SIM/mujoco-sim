@@ -21,7 +21,9 @@ def _scene_options(parser, *, station=False):
     parser.add_argument("--engine", choices=engines, default="newton-mujoco",
                         help="Shared physics or the original legacy mission controller")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
-    parser.add_argument("--profile", help="Shared physics profile, default bluerov2_cfd")
+    parser.add_argument("--profile", help="Override automatic physics selection (live R147 for unladen "
+                        "Standard CAD in still water on any map with CPU or CUDA SolverMuJoCo, otherwise bluerov2_cfd)"
+                        if station else "Shared physics profile, default bluerov2_cfd")
     parser.add_argument("--dt", type=float, help="Shared step is 0.0005 s, legacy defaults to 0.002 s")
     parser.add_argument("--no-dvl", action="store_true", help="Omit the bottom tracking sensor")
     parser.add_argument("--echo-tilt", type=int, choices=(5, 20), help="ECHO mount tilt in degrees down")

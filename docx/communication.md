@@ -135,14 +135,16 @@ In a virtual desktop with no hardware WebGL, the instrument panel can still run.
 
 ## Viser
 
-Run `make setup` and `make blue-setup` once. Set `ARDUPILOT_ROOT` to the root of the built ArduPilot checkout. Use `make blue` for the local station or `make motion-check` for the terminal tests. Both commands select SolverMuJoCo by default. Add `ARGS="--engine newton"` to reproduce the original semi-implicit path. The GUI and terminal tests have separate processes and ports.
+Run `make setup` and `make blue-setup` once. Set `ARDUPILOT_ROOT` to the root of the built ArduPilot checkout. Use `make blue` for the local station or `make motion-check` for the terminal tests. Both commands select SolverMuJoCo by default. Add `ARGS="--engine newton"` to reproduce the original semi-implicit path. The terminal test `make motion-check` keeps the `bluerov2_cfd` profile and runs in a separate process on its own ports.
+
+The station commands in the table below start with an unladen Standard CAD vehicle in still water. Newton SolverMuJoCo selects `bluerov2_r147_live` on CPU and CUDA in all eight maps. Changing the viewer preserves the profile. See [profile selection](migration.md#standard-vehicle-profile-selection) for other configurations and explicit overrides.
 
 | Command | Ubuntu window | Initial browser view | Profile |
 | --- | --- | --- | --- |
-| `make blue` | MuJoCo Viewer | Instruments | CFD |
-| `make blue ARGS="--viewer none"` | None | Instruments | CFD |
-| `make blue ARGS="--viewer viser"` | None | Viser 3D | CFD |
-| `make sim` or `make viser` | None | Viser 3D | CFD |
+| `make blue` | MuJoCo Viewer | Instruments | R147 Live |
+| `make blue ARGS="--viewer none"` | None | Instruments | R147 Live |
+| `make blue ARGS="--viewer viser"` | None | Viser 3D | R147 Live |
+| `make sim` or `make viser` | None | Viser 3D | R147 Live |
 
 The [MuJoCo window](validation/station-mujoco.png) follows the vehicle even when the browser is closed. It receives private render frames from the same simulation as the [web station](validation/station-instruments.png). Its camera and local UI cannot command the simulated vehicle. A slow display may skip frames. Closing the viewer leaves the simulator and web station running. Use **Stop & disarm** in the browser before terminating the station with Ctrl+C. If a display is unavailable, the station continues with web instruments.
 
@@ -298,7 +300,7 @@ In a separate disarmed run, the Jazzy adapter received eight topics. Over the ne
 
 ## Battery estimate
 
-The estimator uses PWM corresponding to the T200 rotational response and the current curve at the selected voltage. It sums current across thrusters and optionally includes auxiliary power. It integrates current and power over simulation time using the trapezoidal rule. The default CFD profile sets voltage to 14.8 V. The model omits voltage sag, temperature, aging and load-dependent effective capacity.
+The estimator uses PWM corresponding to the T200 rotational response and the current curve at the selected voltage. It sums current across thrusters and optionally includes auxiliary power. It integrates current and power over simulation time using the trapezoidal rule. The CFD profile sets voltage to 14.8 V. The model omits voltage sag, temperature, aging and load-dependent effective capacity.
 
 | Environment variable | Meaning | If unset |
 | --- | --- | --- |

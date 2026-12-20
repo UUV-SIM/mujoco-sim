@@ -51,7 +51,7 @@ def assembly_profile(args, setup, config=None):
     """Compile the same scene and parameters for SITL, finite and batched runs."""
     from uuv_mujoco.subsea.scene import build
 
-    setup.validate_profile(args.profile)
+    args.profile = setup.resolve_profile(args.profile, args.engine, args.device)
     args.setup = setup
     args.no_ping360 = setup.sonar != "ping360"
     args.assembly = build(config if config is not None else setup.scene_config(), profile=args.profile)

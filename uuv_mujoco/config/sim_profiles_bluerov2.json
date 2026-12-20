@@ -167,6 +167,11 @@
     "r147": "bluerov2_r147_pool",
     "mujoco_density_scale": 1.0
   },
+  "bluerov2_r147_live": {
+    "extends": "bluerov2_r147_pool",
+    "profile_note": "Unladen Standard in still fresh water on CPU or CUDA. Frozen R147 mixed pressure and damping with neutral CAD trim. Partial immersion uses a volume-fraction approximation.",
+    "r147": "bluerov2_r147_live"
+  },
   "bluerov2_cad_fine": {
     "extends": "bluerov2_cad",
     "profile_note": "Finer sealed float sections. Retain standard mass, trim and hydrodynamic coefficients.",

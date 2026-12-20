@@ -373,6 +373,8 @@ class NewtonCudaStep:
         f = p.frame
         fraction, tick, error, contacts = f.status[:4]
         buoy_point, buoy_force = f.status[4:7], float(f.status[7])
+        if np.isfinite(error) and int(error) & 32:
+            raise RuntimeError("R147 live requires valid submerged geometry and still water")
         if np.isfinite(error) and int(error) & 16:
             raise RuntimeError("R147 reproduction requires full immersion in still water")
         if not np.isfinite(f.view).all() or tick != p.steps or error or contacts > p.data.naconmax:

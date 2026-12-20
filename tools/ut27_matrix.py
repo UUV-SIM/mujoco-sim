@@ -122,6 +122,13 @@ def compare_sensors(first, second):
                 raise ValueError(f"Different {name} packet fields")
             for field, value in left.items():
                 other = right[field]
+                if name == "echo" and field == "profile":
+                    # Capture settings identify the experiment. Ping360 profiles are numeric bins.
+                    if (not isinstance(value, dict) or not value or value != other
+                            or any(type(x) not in (int, float) or not np.isfinite(x)
+                                   for profile in (value, other) for x in profile.values())):
+                        raise ValueError("Invalid or different echo profile")
+                    continue
                 if field == "jpeg":
                     from base64 import b64decode
                     from io import BytesIO

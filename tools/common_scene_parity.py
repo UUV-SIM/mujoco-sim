@@ -19,10 +19,18 @@ POOL_GEOMS = ("pool_floor", "pool_wall_px", "pool_wall_nx", "pool_wall_py", "poo
 CAMERAS = ("stereo_left", "subsea_cam")
 
 
-def actual_default():
-    args = simulator_parser().parse_args([])
+def _selection(engine, device, *flags):
+    if engine not in PARITY_ENGINES or not supports_assembly(engine, device):
+        raise ValueError(f"Unsupported engine/device combination {engine}/{device}")
+    argv = ["--engine", engine, "--device", device, *flags]
+    args = simulator_parser().parse_args(argv)
     setup = selection(args)
     return setup, args.profile
+
+
+def actual_default(engine="newton-mujoco", device="cpu"):
+    """Resolve the default loadout without overriding the selected backend calibration."""
+    return _selection(engine, device)
 
 
 def signature(setup, engine, device, profile, steps=40):
@@ -160,36 +168,35 @@ def assert_parity(a, b, *, label, dvl_toggle=False):
 
 
 def run(device="cpu", engine="newton-mujoco", profile=None):
-    if engine not in PARITY_ENGINES or not supports_assembly(engine, device):
-        raise ValueError(f"Unsupported engine/device combination {engine}/{device}")
-    default_setup, default_profile = actual_default()
-    profile = profile or default_profile
-    if profile != default_profile:
-        raise ValueError(f"Actual default calibration is {default_profile}, requested {profile}")
-    # Resolve the explicit selection with the same simulator parser as main.
-    explicit_args = simulator_parser().parse_args(["--preset", "pool", "--vehicle", "standard",
-                                                    "--world", "pool", "--sonar", "ping360"])
-    explicit_setup = selection(explicit_args)
-    if explicit_setup != default_setup:
-        raise AssertionError("Explicit loadout differs from actual simulator default")
-    baseline = signature(default_setup, engine, device, profile)
-    explicit = signature(explicit_setup, engine, device, profile)
+    default_setup, resolved = actual_default(engine, device)
+    if profile is not None and profile != resolved:
+        raise ValueError(f"Actual default calibration is {resolved}, requested {profile}")
+    explicit_setup, explicit_profile = _selection(
+        engine, device, "--preset", "pool", "--vehicle", "standard", "--world", "pool", "--sonar", "ping360")
+    if explicit_setup != default_setup or explicit_profile != resolved:
+        raise AssertionError("Explicit loadout or calibration differs from actual simulator default")
+    baseline = signature(default_setup, engine, device, resolved)
+    explicit = signature(explicit_setup, engine, device, explicit_profile)
     same = assert_parity(baseline, explicit, label="explicit actual default")
-    distinct_args = simulator_parser().parse_args(["--preset", "subsea", "--world", "wreck", "--vehicle", "standard",
-                                                    "--sonar", "off"])
-    distinct = selection(distinct_args)
-    with open_mission(distinct.scene_config(), engine=engine, device=device, physics_profile=profile) as other:
+    distinct, distinct_profile = _selection(
+        engine, device, "--preset", "subsea", "--world", "wreck", "--vehicle", "standard", "--sonar", "off")
+    if distinct_profile != resolved:
+        raise AssertionError("Changing maps altered the Standard calibration")
+    with open_mission(distinct.scene_config(), engine=engine, device=device, physics_profile=distinct_profile) as other:
         other.step(60)
         if other.scene.digest == baseline["scene"] or other.tick != 60:
             raise AssertionError("Distinct scene failed to advance")
-    returned = signature(default_setup, engine, device, profile)
+    returned_setup, returned_profile = actual_default(engine, device)
+    returned = signature(returned_setup, engine, device, returned_profile)
     back = assert_parity(baseline, returned, label="return to actual default")
-    no_dvl_setup = replace(default_setup, dvl=False)
-    no_dvl = signature(no_dvl_setup, engine, device, profile)
+    no_dvl_setup, no_dvl_profile = _selection(engine, device, "--no-dvl")
+    if no_dvl_setup != replace(default_setup, dvl=False):
+        raise AssertionError("DVL toggle changed the loadout")
+    no_dvl = signature(no_dvl_setup, engine, device, no_dvl_profile)
     # Sensor toggles may change stream inventory only. Mounts are visual-only and
     # must leave calibration, inertia, walls, camera projection and dynamics exact.
     toggle = assert_parity(baseline, no_dvl, label="DVL off/on", dvl_toggle=True)
-    return {"passed": True, "device": device, "engine": engine, "profile": profile,
+    return {"passed": True, "device": device, "engine": engine, "profile": resolved,
             "max_abs": dict(explicit=same, returned=back, dvl_toggle=toggle),
             "device_actual": baseline["device_actual"], "scene_sha256": baseline["scene"], "checks": ["actual-default", "explicit-selection",
             "return-after-distinct", "dvl-toggle", "pool-floor-and-four-walls", "sensor-only-physics",

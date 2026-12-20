@@ -20,7 +20,7 @@ from scipy.spatial.transform import Rotation
 
 from tools.r147_scores import STARTS, errors, signals
 from tools.vehicle_trial import load_plant, timing
-from uuv_mujoco.physics.r147 import ARCHIVE_PROFILES, PROFILES, TERMS
+from uuv_mujoco.physics.r147 import ARCHIVE_PROFILES, REPLAY_PROFILES as PROFILES, TERMS
 from uuv_mujoco.sim.physics.blue_collision import generate
 
 DT = .0005

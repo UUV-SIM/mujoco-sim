@@ -47,7 +47,9 @@ class Simulation:
             if (options.engine == "legacy") != (self.setup.legacy_dt is not None):
                 raise ValueError("Legacy dynamics require the legacy controller")
             from .subsea.scene import build
-            self.setup.validate_profile(options.profile)
+            # Keep self.launch unresolved so a staged replacement can select a different hull.
+            profile = self.setup.resolve_profile(options.profile, options.engine, options.device)
+            options = replace(options, profile=profile)
             self.scene = build(self.setup.scene_config(), profile=options.profile)
             directory = stack.enter_context(TemporaryDirectory(prefix="uuv-scene-"))
             self.path = Path(directory) / "live.xml"

@@ -2,6 +2,12 @@
 
 Handoff reviewed at `76362a8` on 16 December 2026. The Ping360 worker comparison uses `ec18ac6` as the baseline. Run `make agent-status` and inspect Git before using this summary. The agent state file is local and may be newer than this shared document. Update this page when a task changes priorities, design decisions or validated results, and link evidence rather than copying machine-generated histories.
 
+## Standard dynamics in the shared simulator
+
+20 December 2026. The station and its finite missions select `bluerov2_r147_live` for the unladen Standard CAD vehicle in still water on Newton SolverMuJoCo CPU or CUDA. Selection follows the active assembly across all eight maps, including resets and device changes. An explicit profile stays pinned. Other vehicles and loadouts retain their previous selection. The [replay results](../../docx/validation/r147-replay.md) describe the different, fixed DFKI load. Independent accuracy data for the unladen vehicle are still needed.
+
+A short assembly check advanced each of 48 vehicle, map and device combinations for 81 steps with motor inputs. The 16 Standard cases used the live profile. The others used `heavy_estimated` or `scout_estimated`. In a separate Standard Pool run with local ArduSub SITL and no viewer, CPU completed manual input and disarmed. CUDA Graph stayed disarmed below the 0.8 real-time threshold on a shared GPU. The previous full live matrix below used the earlier profile selection.
+
 ## Common simulator integration
 
 20 December 2026. Core verified the frozen display handoff and reconciled the pool surfaces, initial forward kinematics, both Scout shapes and capture lifetime. The same live view now consumes every assembled scene. Physical controls have a 250 ms validity limit. View commands have their own run, generation and ordering checks.
@@ -43,7 +49,7 @@ The new Pipeline valve is at 14.7 m and the survey covers 55 quarter-metre cells
 
 The following results describe the earlier handoff and its original pipeline.
 
-The CPU owner trial recorded 1,308 samples in one run, including moving handover, return, guidance completion, stop, disconnect and recovery. The displacement was 4.198 m. Reset alone started a new run. Standard pool and Scout pipeline surveys without ECHO passed transit scoring only. The finite Heavy inspection covered 95% with no misses or false positives. Heavy valve rotation reached 89.30 degrees and held for 3.063 s after release. With simulated proxy contacts, the Heavy and Standard grippers lifted 183.50 and 156.70 mm respectively. The straight Standard four-axis arm lifted only 1.24 mm and held for zero seconds. These commands kept the shoulder at zero. Physical hardware and R147 changes remain out of scope.
+The CPU owner trial recorded 1,308 samples in one run, including moving handover, return, guidance completion, stop, disconnect and recovery. The displacement was 4.198 m. Reset alone started a new run. Standard pool and Scout pipeline surveys without ECHO passed transit scoring only. The finite Heavy inspection covered 95% with no misses or false positives. Heavy valve rotation reached 89.30 degrees and held for 3.063 s after release. With simulated proxy contacts, the Heavy and Standard grippers lifted 183.50 and 156.70 mm respectively. The straight Standard four-axis arm lifted only 1.24 mm and held for zero seconds. These commands kept the shoulder at zero. Those checks excluded physical hardware and R147 changes.
 
 ### Earlier station verification on 20 December
 
@@ -82,7 +88,7 @@ Prioritize independent field and load-cell validation. Record the actual four-ax
 
 ## Matched Standard-six open-loop regression
 
-18 December 2026. The [matched DFKI comparison](../../docx/validation/bluerov2-cad.md#matched-standard-six-open-loop-regression) used the same six held motor forces and fitting budget on UT27 and Stonefish 1.5. At five seconds the fitted CAD and Stonefish attitude errors were 26.43 and 17.53 degrees across 12 starts. Only six starts reached 30 seconds in both models. The surface-drag control reduced five-second attitude error to 21.65 degrees, with a small increase in slow yaw-rate error. The previously examined serpentine recording is regression evidence only. The accuracy and contact targets remain open. `tools.blue_open_loop` verifies a completed archive and can export a separate CAD profile. No fitted profile is enabled by default.
+18 December 2026. The [matched DFKI comparison](../../docx/validation/bluerov2-cad.md#matched-standard-six-open-loop-regression) used the same six held motor forces and fitting budget on UT27 and Stonefish 1.5. At five seconds the fitted CAD and Stonefish attitude errors were 26.43 and 17.53 degrees across 12 starts. Only six starts reached 30 seconds in both models. The surface-drag control reduced five-second attitude error to 21.65 degrees, with a small increase in slow yaw-rate error. The previously examined serpentine recording is regression evidence only. The accuracy and contact targets remain open. `tools.blue_open_loop` verifies a completed archive and can export a separate CAD profile. That study did not change the defaults.
 
 Pausing either CPU engine now preserves the optional horizontal water state and its timestamp until physics advances again. The two-frame pause test compares restart motion with continuous motion and still rejects a repeated advancing timestamp.
 

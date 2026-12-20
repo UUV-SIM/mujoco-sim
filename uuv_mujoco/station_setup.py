@@ -3,6 +3,7 @@ from dataclasses import asdict, dataclass, replace
 import math
 import struct
 
+DEFAULT_PROFILE = "bluerov2_cfd"
 LOADOUT = ("vehicle", "tool", "sonar", "dvl", "world")
 
 
@@ -117,7 +118,6 @@ class Setup:
                         echo_hz=options.get("echo_hz", self.echo_hz if same_echo else selected.echo_hz),
                         echo_range_m=options.get("echo_range_m", self.echo_range_m if same_echo
                                                  else selected.echo_range_m))
-        setup.validate_profile(launch.profile)
         engine = options.get("engine", launch.engine)
         device = options.get("device", launch.device)
         if not supports_assembly(engine, device):
@@ -128,6 +128,7 @@ class Setup:
             setup = replace(setup, legacy_dt=self.legacy_dt or .0005)
         if (engine, device) != (launch.engine, launch.device):
             launch = replace(launch, engine=engine, device=device, cuda_graph=_use_cuda_graph(engine, device, None))
+        setup.resolve_profile(launch.profile, launch.engine, launch.device)
         return setup, launch
 
     def wire(self):
@@ -135,6 +136,21 @@ class Setup:
         if self.legacy_dt is None:
             del row["legacy_dt"]
         return row
+
+    def resolve_profile(self, requested, engine, device):
+        """Resolve an omitted station profile for this particular assembly."""
+        from .physics.r147 import LIVE_PROFILE
+
+        eligible = (engine == "newton-mujoco" and device in ("cpu", "cuda") and self.legacy_dt is None
+                    and self.vehicle == "standard" and self.tool == "none" and self.cad
+                    and self.current == (0., 0., 0.))
+        if requested is None:
+            return LIVE_PROFILE if eligible else DEFAULT_PROFILE
+        self.validate_profile(requested)
+        if requested == LIVE_PROFILE and not eligible:
+            raise ValueError("Live R147 requires CPU or CUDA SolverMuJoCo, a Standard CAD hull without tools "
+                             "and still water")
+        return requested
 
     def validate_profile(self, profile):
         """Keep the Standard calibration and experiment profiles on their hull."""

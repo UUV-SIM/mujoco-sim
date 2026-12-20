@@ -22,10 +22,16 @@ help:
 	@echo 'make setup | run | sitl-setup | sitl | headless [ARGS="--steps 2000"] | test | test-jazzy | ros2-build | ros2'
 	@echo 'make docs-setup | docs | docs-serve | docs-check [BASE=origin/main] | docs-api | docs-snapshot VERSION=vX.Y.Z'
 
+R147_LIB := uuv_mujoco/physics/_r147.so
 .PHONY: fluid-r147
-fluid-r147:
+fluid-r147: $(R147_LIB)
+
+# Publish atomically so a second station can still use its loaded library.
+$(R147_LIB): uuv_mujoco/physics/r147.cpp
+	@tmp="$@.$$$$"; trap 'rm -f "$$tmp"' EXIT; \
 	$(CXX) -std=c++17 -O3 -march=native -fPIC -shared -fopenmp-simd -ffp-contract=off -fno-math-errno \
-		uuv_mujoco/physics/r147.cpp -o uuv_mujoco/physics/_r147.so
+		$< -o "$$tmp" && mv -f "$$tmp" "$@" || { \
+		$(if $(R147_OPTIONAL),echo "Warning: R147 acceleration unavailable. NumPy may be too slow for live control." >&2,exit 1); }
 
 .PHONY: fluid-cpu
 fluid-cpu:
@@ -82,6 +88,15 @@ SUBSEA_FLAGS = $(if $(and $(wildcard .subsea-assets/field-review/comparison.html
 # All live sessions enter through the same scene, controller and station.
 subsea: SIM_PRESET := --preset subsea
 blue: SIM_PRESET = $(if $(filter --headless,$(ARGS)),,--viewer mujoco)
+# Interactive assemblies can enter the Standard pool after launch.
+ifeq ($(filter --trace --trace=% --calibration-only --help,$(ARGS)),)
+AUTO_PROFILE := $(if $(filter --profile --profile=%,$(ARGS)),,yes)
+LIVE_PROFILE := $(filter bluerov2_r147_live --profile=bluerov2_r147_live,$(ARGS))
+ifneq ($(AUTO_PROFILE)$(LIVE_PROFILE),)
+sim viser subsea blue: R147_OPTIONAL := 1
+sim viser subsea blue: $(R147_LIB)
+endif
+endif
 sim viser subsea blue:
 	$(PYTHON) -m uuv_mujoco.simulator $(SIM_FLAGS) $(ARGS)
 SIM_FLAGS = $(if $(filter --trace --trace=%,$(ARGS)),,$(SIM_PRESET) $(DEVICE_FLAGS) $(if $(filter --headless,$(ARGS)),,$(SUBSEA_FLAGS)))

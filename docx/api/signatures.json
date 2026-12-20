@@ -246,7 +246,7 @@
   "pilot.Options.device": "device: str = 'cpu'",
   "pilot.Options.engine": "engine: str = DEFAULT_ENGINE",
   "pilot.Options.instance": "instance: int = 74",
-  "pilot.Options.profile": "profile: str = 'bluerov2_cfd'",
+  "pilot.Options.profile": "profile: str | None = DEFAULT_PROFILE",
   "pilot.Options.record_path": "record_path: Path | None = None",
   "pilot.Options.report": "report: Path | None = None",
   "pilot.Options.sdk_port": "sdk_port: int = 14641",

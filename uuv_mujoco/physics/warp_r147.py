@@ -1,8 +1,8 @@
-"""Resident immersed R147 hull. Fixed-order reductions keep world sums independent."""
+"""Resident R147 hull. Fixed-order reductions keep world sums independent."""
 import numpy as np
 import warp as wp
 
-from .r147 import CD, CF, TERMS
+from .r147 import CD, CF, LIVE_PROFILE, TERMS
 from .warp_vehicle_hull import WarpVehicleHull
 
 CHUNK = 8
@@ -109,21 +109,38 @@ def _balance(
     ids: wp.array(dtype=int), poses: wp.array(dtype=wp.transform), body_f: wp.array(dtype=wp.spatial_vector),
     velocity: wp.array(dtype=wp.spatial_vectord), surface: wp.array2d(dtype=wp.spatial_vectord),
     fractions: wp.array(dtype=float), currents: wp.array(dtype=wp.vec3), errors: wp.array(dtype=int),
-    buoyancy: wp.array(dtype=wp.vec4),
-    force: wp.array2d(dtype=float), shaft: wp.array(dtype=wp.vec3), rays: wp.array2d(dtype=wp.float64),
+    buoyancy: wp.array(dtype=wp.vec4), force: wp.array2d(dtype=float), shaft: wp.array(dtype=wp.vec3),
+    live: int, centroids: wp.array(dtype=wp.vec3), center: wp.vec3d,
+    modes: wp.array(dtype=wp.spatial_vectord), inverse_modes: wp.array(dtype=wp.spatial_vectord),
+    eigenvalues: wp.spatial_vectord,
+    rays: wp.array2d(dtype=wp.float64),
     basis: wp.array(dtype=wp.spatial_vectord), transpose: wp.array(dtype=wp.spatial_vectord),
     added: wp.array(dtype=wp.spatial_vectord), projection: wp.array(dtype=wp.spatial_vectord),
     dry: wp.spatial_vectord, deviator: wp.mat33d, arm: wp.vec3d, display_point: wp.vec3, damping: wp.vec3d,
     lift: wp.float64, weight: wp.float64, disk: wp.float64, terms: wp.array2d(dtype=wp.spatial_vectord),
 ):
     i = wp.tid()
-    if fractions[i] < .9999999 or wp.length(currents[i]) > 0.:
+    h = ids[i]
+    q = _rotation(poses[h])
+    origin = wp.transform_get_translation(poses[h])
+    point = origin + wp.quat_rotate(wp.transform_get_rotation(poses[h]), display_point)
+    lever = arm
+    fraction = wp.float64(1.)
+    if live != 0:
+        if (not wp.isfinite(fractions[i]) or fractions[i] < 0. or fractions[i] > 1.
+                or not wp.isfinite(wp.length(centroids[i])) or wp.length(currents[i]) != 0.):
+            errors[i] = errors[i] | 32
+            return
+        fraction = wp.float64(fractions[i])
+        if fraction < wp.float64(1.):
+            shift = wp.vec3d(centroids[i]) - wp.vec3d(origin) - wp.quat_rotate(q, center)
+            lever = arm + wp.quat_rotate_inv(q, shift)
+            point += wp.vec3(shift)
+    elif fractions[i] < .9999999 or wp.length(currents[i]) > 0.:
         errors[i] = errors[i] | 16
         return
-    h = ids[i]
-    point = wp.transform_get_translation(poses[h]) + wp.quat_rotate(wp.transform_get_rotation(poses[h]), display_point)
-    buoyancy[i] = wp.vec4(point[0], point[1], point[2], float(lift))
-    q = _rotation(poses[h])
+    buoy = fraction * lift
+    buoyancy[i] = wp.vec4(point[0], point[1], point[2], float(buoy))
     v = velocity[i]
     u = wp.spatial_top(v)
     w = wp.spatial_bottom(v)
@@ -135,19 +152,32 @@ def _balance(
     for motor in range(6):
         static[motor] = wp.float64(force[i, motor])
         active[motor] = _disk(static[motor], wp.dot(basis[motor], v), disk)
-    wake = _jets(rays, active, v)
-    wet = surface[i, 0] + circulation + drag + wake + _product(transpose, active - static)
+    wake = fraction * _jets(rays, active, v)
+    pressure = fraction * surface[i, 0]
+    circulation *= fraction
+    drag *= fraction
+    active *= fraction
+    wet = pressure + circulation + drag + wake + _product(transpose, active - static)
     up = wp.quat_rotate_inv(q, wp.vec3d(wp.float64(0.), wp.float64(0.), wp.float64(1.)))
-    moment = wp.cross(arm, lift * up)
+    moment = wp.cross(lever, buoy * up)
     torque = wp.quat_rotate_inv(q, wp.vec3d(shaft[i]))
-    rhs = wet + _product(transpose, static) + _pair((lift - weight) * up, moment + torque)
-    transport = _transport(_product(added, v), v)
-    inertia = -_product(projection, rhs - _transport(wp.cw_mul(dry, v), v) - transport) - transport
+    wet -= _pair(wp.vec3d(), (wp.float64(1.) - fraction) * torque)
+    rhs = wet + _product(transpose, static) + _pair((buoy - weight) * up, moment + torque)
+    transport = fraction * _transport(_product(added, v), v)
+    net = rhs - _transport(wp.cw_mul(dry, v), v) - transport
+    if fraction < wp.float64(1.):
+        modal = _product(inverse_modes, net)
+        for j in range(6):
+            x = fraction * eigenvalues[j]
+            modal[j] = modal[j] * x / (wp.float64(1.) + x)
+        inertia = -_product(modes, modal) - transport
+    else:
+        inertia = -_product(projection, net) - transport
     reaction = wet + inertia
-    linear = wp.quat_rotate(q, wp.spatial_top(reaction) + lift * up)
+    linear = wp.quat_rotate(q, wp.spatial_top(reaction) + buoy * up)
     angular = wp.quat_rotate(q, wp.spatial_bottom(reaction) + moment)
     body_f[h] += wp.spatial_vector(wp.vec3(linear), wp.vec3(angular) + shaft[i])
-    terms[i, 0] = surface[i, 0]
+    terms[i, 0] = pressure
     terms[i, 1] = circulation
     terms[i, 2] = drag
     terms[i, 3] = wake
@@ -181,7 +211,13 @@ class WarpR147(WarpVehicleHull):
         def matrix(value):
             return wp.array(np.ascontiguousarray(value), dtype=wp.spatial_vectord, device=device)
 
+        # Diagonalize D^-1/2 A D^-1/2 once. For immersion f, the projection
+        # fA (D + fA)^-1 has eigenvalues fL/(1+fL) in the D^1/2 Q basis.
+        root = np.sqrt(np.diag(p.dry))
+        values, vectors = np.linalg.eigh(p.added / np.outer(root, root))
         self.inputs = [
+            int(p.name == LIVE_PROFILE), self.centroids, self.geometry.center,
+            matrix(root[:, None] * vectors), matrix(vectors.T / root), wp.spatial_vectord(*values),
             wp.array(p.rays, dtype=wp.float64, device=device), matrix(p.basis), matrix(p.basis.T),
             matrix(p.added), matrix(loads.projection), wp.spatial_vectord(*np.diag(p.dry)),
             wp.mat33d(*loads.deviator.flat), wp.vec3d(*p.arm), self.cob, wp.vec3d(*p.damping),
@@ -197,4 +233,5 @@ class WarpR147(WarpVehicleHull):
             wp.launch(_reduce, output.shape, device=self.device, inputs=[source, output])
         wp.launch(_balance, self.count, device=self.device,
                   inputs=[self.ids, state.body_q, state.body_f, self.velocity, self.levels[-1],
-                          self.fractions, self.currents, self.errors, self.buoyancy, self.force, reaction_world, *self.inputs])
+                          self.fractions, self.currents, self.errors, self.buoyancy,
+                          self.force, reaction_world, *self.inputs])

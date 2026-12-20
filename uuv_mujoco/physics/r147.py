@@ -10,6 +10,7 @@ from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
+import warnings
 
 import numpy as np
 
@@ -17,7 +18,9 @@ from .rigid_math import _cross
 from .thruster_mapping import BLUEROV2_SERVO_MAP
 
 ARCHIVE_PROFILES = ("bluerov2_r147", "bluerov2_r147_moment", "bluerov2_r147_neutral")
-PROFILES = ARCHIVE_PROFILES + ("bluerov2_r147_pool",)
+LIVE_PROFILE = "bluerov2_r147_live"
+REPLAY_PROFILES = ARCHIVE_PROFILES + ("bluerov2_r147_pool",)
+PROFILES = REPLAY_PROFILES + (LIVE_PROFILE,)
 TERMS = ("pressure", "circulation", "damping", "wake", "active", "wet", "inertia", "world")
 ROOT = Path(__file__).resolve().parents[1] / "config" / "r147"
 MANIFEST = "8388d60694a56daedb88a9449aa6b0558665d46d2e0dec7257834eee9c816b31"
@@ -94,10 +97,12 @@ class Parameters:
         arm = np.array(model["sealed_arm_m"])
         rho, scale = RHO, model["pressure_scale"]
         damping = model["rotational_damping_Nms"]
-        if name == "bluerov2_r147_pool":
-            # Unladen engineering prior. Keep geometry, discard all fitted DFKI
-            # pressures, damping and trim. Match the stock neutral CAD assembly.
-            rho, scale, damping = 1000., 1., np.zeros(3)
+        if name in ("bluerov2_r147_pool", LIVE_PROFILE):
+            # Both unladen profiles use neutral CAD trim. Only the live
+            # profile retains the frozen mixed-pressure and damping fit.
+            if name != LIVE_PROFILE:
+                scale, damping = 1., np.zeros(3)
+            rho = 1000.
             lift, arm = MASS * GRAVITY, [0., 0., .02]
             added = _fixed(added * (rho / RHO))
             # For fixed thrust the ideal jet speed is proportional to rho^-1/2.
@@ -152,8 +157,12 @@ class Loads:
         self.indices = p.rays[:, 0].astype(int)
         self.integral = _surface_solver(p)
 
-    def evaluate(self, rot, v, static, shaft):
+    def evaluate(self, rot, v, static, shaft, *, fraction=1., arm=None):
         p = self.params
+        if not 0. <= fraction <= 1.:
+            raise ValueError("Invalid R147 submerged fraction")
+        if p.name != LIVE_PROFILE and (fraction != 1. or arm is not None):
+            raise ValueError("R147 reproduction requires full immersion")
         surface = self.integral(v)
         z = self.deviator @ v[:3]
         circulation = np.concatenate((_cross(v[3:], z), _cross(v[:3], z)))
@@ -168,14 +177,29 @@ class Loads:
         change = np.maximum(before + speed, 0.)**2 - np.maximum(before, 0.)**2
         intercepted = np.clip(.45 * change / speed**2, 0., 1.) * thrust * rows[:, 8]
         wake = -intercepted @ rows[:, 2:8]
+        added, projection = p.added, self.projection
+        if fraction < 1.:
+            # Uniform wet-volume approximation, including disk and wake.
+            # Recompute the coupled solve with the instantaneous added mass.
+            surface *= fraction
+            circulation *= fraction
+            damping *= fraction
+            wake *= fraction
+            active *= fraction
+            added = fraction * p.added
+            projection = added @ np.linalg.inv(p.dry + added)
         wet = surface + circulation + damping + wake + p.basis.T @ (active - static)
-        lift = p.lift * rot[2]
-        moment = _cross(p.arm, lift)
+        if fraction < 1.:
+            # The actuator step applies the entire shaft torque and site
+            # forces once. Subtract their dry share without changing commands.
+            wet[3:] -= (1. - fraction) * shaft
+        lift = (p.lift * fraction) * rot[2]
+        moment = _cross(p.arm if arm is None else arm, lift)
         rhs = wet + p.basis.T @ static
         rhs[:3] += lift - p.weight * rot[2]
         rhs[3:] += moment + shaft
-        added_transport = cross_momentum(p.added, v)
-        inertia = -self.projection @ (rhs - cross_momentum(p.dry, v) - added_transport) - added_transport
+        added_transport = cross_momentum(added, v)
+        inertia = -projection @ (rhs - cross_momentum(p.dry, v) - added_transport) - added_transport
         reaction = wet + inertia
         world = np.concatenate((rot @ (reaction[:3] + lift), rot @ (reaction[3:] + moment)))
         return dict(pressure=surface, circulation=circulation, damping=damping, wake=wake, active=active,
@@ -183,23 +207,48 @@ class Loads:
 
     def apply(self, runtime, origin, rot, com, surface, velocity, linear_velocity):
         hull = runtime.hydrodynamics.displacement_hull
-        if surface - origin[2] < hull.radius and hull.submerged(origin, rot, surface)[0] < 1. - 1.e-7:
+        fraction, arm = 1., None
+        if self.params.name == LIVE_PROFILE:
+            if not np.isfinite(surface):
+                raise ValueError("Invalid R147 waterline")
+            if surface - origin[2] < hull.radius:
+                fraction, center = hull.submerged(origin, rot, surface)
+                if not -1.e-12 <= fraction <= 1. + 1.e-12 or not np.isfinite(center).all():
+                    raise ValueError("Invalid R147 submerged geometry")
+                fraction = min(1., max(0., fraction))
+                # Apply only the centroid shift to the registered unladen trim.
+                arm = self.params.arm + rot.T @ (center - origin) - hull.center
+        elif surface - origin[2] < hull.radius and hull.submerged(origin, rot, surface)[0] < 1. - 1.e-7:
             raise ValueError("R147 reproduction requires full immersion")
         actuator = runtime.thruster_actuator_runtime
-        terms = self.evaluate(rot, velocity, runtime.data.ctrl, actuator.last_reaction_torque_body)
+        terms = self.evaluate(rot, velocity, runtime.data.ctrl, actuator.last_reaction_torque_body,
+                              fraction=fraction, arm=arm)
         self.last_terms = terms
         runtime.data.xfrc_applied[runtime.base_id] = terms["world"]
-        runtime.last_buoy_force = np.array([0., 0., self.params.lift])
-        runtime.last_buoy_point = com + rot @ self.params.arm
+        runtime.last_buoy_force = np.array([0., 0., self.params.lift * fraction])
+        runtime.last_buoy_point = com + rot @ (self.params.arm if arm is None else arm)
         runtime.last_distributed_hydrodynamics_result = None
         runtime.last_full_matrix_wrench_body.fill(0.)
 
 
 def _surface_solver(p):
     library = Path(__file__).with_name("_r147.so")
+    source = Path(__file__).with_suffix(".cpp")
+
+    def reference(v):
+        return surface_integral(p.facets, v, p.scale, p.rho)
+
     if not library.is_file():
-        return lambda v: surface_integral(p.facets, v, p.scale, p.rho)
-    solve = ct.CDLL(str(library)).uuv_r147_facets_v1
+        return reference
+    try:
+        if p.name == LIVE_PROFILE and library.stat().st_mtime_ns < source.stat().st_mtime_ns:
+            raise OSError("older than r147.cpp")
+        solve = ct.CDLL(str(library)).uuv_r147_facets_v1
+    except (OSError, AttributeError) as exc:
+        if p.name != LIVE_PROFILE:
+            raise
+        warnings.warn(f"R147 native solver unavailable ({exc}). Using slower NumPy loads.", RuntimeWarning)
+        return reference
     vector = np.ctypeslib.ndpointer(dtype=np.float64, ndim=1, shape=(6,), flags="C_CONTIGUOUS")
     solve.argtypes = [ct.c_void_p, ct.c_size_t, vector, ct.c_double, ct.c_double, ct.c_double, vector]
     solve.restype = None
