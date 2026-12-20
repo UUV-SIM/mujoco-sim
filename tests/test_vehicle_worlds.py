@@ -41,8 +41,9 @@ def test_world_reset_matches_fresh_counterfactual_and_does_not_change_peers():
     np.testing.assert_allclose(velocity[1], expected_vel[1], rtol=0, atol=1.e-6)
     np.testing.assert_allclose(reset.plant.motors.rpm.numpy()[1], fresh.plant.motors.rpm.numpy()[1], atol=1.e-4)
     np.testing.assert_array_equal(reset.plant.ticks.numpy(), [32, 24, 32])
-    with pytest.raises(ValueError, match="nonzero"):
-        reset.reset_world(0)
+    reset.reset_world(0)
+    wp.synchronize_device(reset.plant.device)
+    np.testing.assert_array_equal(reset.plant.ticks.numpy(), [0, 24, 32])
 
 
 @pytest.mark.parametrize("graph_steps", [1, 2, 5])
@@ -97,3 +98,113 @@ def test_cad_shared_schedule_matches_cpu_and_separate_reset(tmp_path):
     assert all(r["within_limits"] for r in results)
     with pytest.raises(ValueError, match="fresh reference"):
         compare(tmp_path / "all", tmp_path / "reset")
+
+
+def test_assembled_batch_has_independent_arms_mounts_and_exact_initial_state():
+    from tools.vehicle_worlds import setup_assemblies
+    from uuv_mujoco.station_setup import Setup
+
+    heavy = Setup("heavy", "arm", "off", False, "pool")
+    scout = Setup("scout", "none", "ping360", True, "reef")
+    groups = setup_assemblies([heavy, scout, heavy], [27, 30, 27], graph_steps=5, mounts=True)
+    assert [indices for indices, _ in groups] == [(0, 2), (1,)]
+    a, b = [runner for _, runner in groups]
+    assert a.plant.motors.nu == 8 and b.plant.motors.nu == 3
+    assert a.plant.mounts.has_dvl is False and b.plant.mounts.has_dvl is True
+    single = setup_assemblies([heavy], [27], graph_steps=5, mounts=True)[0][1]
+    for runner in (a, single):
+        assert runner.plant.device.is_cuda
+        np.testing.assert_array_equal(runner.plant.ticks.numpy(), 0)
+        np.testing.assert_allclose(runner.plant.state.joint_q.numpy()[:3], [-3.25, 0, -2])
+        runner.plant.payload.command(0, [.15, -.1, .05, .08], pwm=1100)
+    a.plant.payload.command(1, [-.1, .2, -.1, .05], pwm=1900)
+    for _ in range(9):
+        for runner in (a, single, b):
+            runner.advance()
+    for arr in ("qpos", "qvel", "ctrl"):
+        np.testing.assert_allclose(getattr(a.plant.data, arr).numpy()[0],
+                                   getattr(single.plant.data, arr).numpy()[0], atol=2.e-5)
+    np.testing.assert_allclose(a.plant.mount_samples.numpy()[:12],
+                               single.plant.mount_samples.numpy(), atol=3.e-5)
+    np.testing.assert_array_equal(a.plant.mount_samples.numpy().reshape(-1, 12)[:, 3:6], 0.)
+    assert np.linalg.norm(b.plant.mount_samples.numpy()[3:6]) > 0.
+    assert not np.allclose(a.plant.data.ctrl.numpy()[0, 8:], a.plant.data.ctrl.numpy()[1, 8:])
+    a.reset_world(1)
+    for _ in range(7):
+        a.advance()
+        single.advance()
+    np.testing.assert_array_equal(a.plant.ticks.numpy(), [80, 35])
+    np.testing.assert_allclose(a.plant.data.qvel.numpy()[0], single.plant.data.qvel.numpy()[0], atol=3.e-5)
+    np.testing.assert_array_equal(a.plant.data.ctrl.numpy()[1, 8:], 0)
+    assert np.any(a.plant.data.ctrl.numpy()[0, 8:] != 0)
+    a.check()
+    b.check()
+    single.check()
+
+
+def test_masked_reset_preserves_other_worlds_solved_contacts_and_reports_overflow():
+    runner, _ = setup(2, 73, graph=False)
+    p = runner.plant
+    # MJWarp stores a global valid prefix shared by all worlds. A masked
+    # reset invalidates selected entries without compacting the prefix.
+    p.data.nacon.assign(np.array([2], np.int32))
+    p.data.contact.worldid[:2].assign(np.array([0, 1], np.int32))
+    p.data.contact.dim[:2].assign(np.array([3, 3], np.int32))
+    runner.reset_world(0)
+    assert p.data.nacon.numpy()[0] == 2
+    np.testing.assert_array_equal(p.data.contact.worldid.numpy()[:2], [-1, 1])
+    p.errors.assign(np.array([0, 1], np.int32))
+    with pytest.raises(RuntimeError, match="capacity"):
+        runner.check()
+    runner.reset_world(1)
+    runner.check()
+
+
+def test_world_observers_match_single_cuda_with_independent_clocks_and_noise():
+    from tools.ut27_matrix import compare_sensors, run_case
+    from tools.vehicle_worlds import setup_assemblies
+    from uuv_mujoco.station_setup import Setup
+
+    config = Setup("heavy", "arm", "echo", True, "pool")
+    steps, seed = 280, 27
+    single = run_case(config, "cuda", steps, seed, sensors=True)
+    names = single["motor_names"]
+    order = [names.index(m) for m in single["actuators"] if m in names]
+    schedule = np.random.default_rng(seed).uniform(-.5, .5, (steps // 20, len(names)))[:, order]
+    delivered = [{name: [] for name in single["sensors"]} for _ in range(3)]
+
+    def receive(index, name, packet):
+        delivered[index][name].append(packet)
+
+    groups = setup_assemblies([config] * 3, [seed, seed, seed+1], graph_steps=5, observe=receive,
+                              scene_seed=seed, commands=[schedule]*3)
+    runner = groups[0][1]
+    try:
+        for world in range(3):
+            runner.plant.payload.command(world, [.1, -.1, .1, .1], pwm=1100)
+        for i in range(steps // 5):
+            if i == 7:
+                runner.reset_world(1)
+                for packets in delivered[1].values():
+                    packets.clear()
+                runner.plant.payload.command(1, [.1, -.1, .1, .1], pwm=1100)
+            runner.advance()
+        runner.check()
+        np.testing.assert_array_equal(runner.plant.ticks.numpy(), [280, 245, 280])
+        states = {key: getattr(runner.plant.data, key).numpy().astype(float) for key in ("qpos", "qvel", "ctrl")}
+        for world, index in enumerate((279, 244, 279)):
+            runner.observers.overlay_visuals(world, states["qpos"][world], states["qvel"][world])
+            for key, values in states.items():
+                np.testing.assert_allclose(values[world], single[key][index], atol=2.e-5)
+            expected = np.asarray(single["rpm"][index])[order]
+            np.testing.assert_allclose(runner.plant.motors.rpm.numpy()[world], expected, atol=1.e-5)
+        metrics = compare_sensors(single["sensors"], delivered[0])
+        assert metrics["echo"]["count"] == 1 and metrics["echo"]["jpeg"] == 0
+        assert metrics["imu"]["gyro_rad_s"] < 1.e-5
+        assert metrics["bar30"]["pressure_pa"] < 1.e-4
+        assert metrics["dvl"]["velocity_frd_m_s"] < 1.e-5
+        for sensor in ("imu", "bar30", "dvl", "echo", "tool"):
+            assert delivered[1][sensor][0] == delivered[0][sensor][0]
+        assert delivered[0]["imu"][0] != delivered[2]["imu"][0]
+    finally:
+        runner.close()

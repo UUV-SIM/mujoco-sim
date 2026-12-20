@@ -43,6 +43,7 @@ def sensor_runtime_kwargs_from_args(
         "sitl_mavlink_source_sysid": int(args.sitl_mavlink_source_sysid),
         "sitl_mavlink_source_compid": int(args.sitl_mavlink_source_compid),
         "enable_ping360": not args.no_ping360,
+        **({"enable_dvl": bool(args.setup.dvl)} if getattr(args, "setup", None) is not None and not args.ros2 else {}),
         "ping360_config_path": args.ping360_config,
         "ping360_overrides": ping360_overrides_from_args(args),
     }

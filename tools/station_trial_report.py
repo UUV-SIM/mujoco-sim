@@ -87,7 +87,13 @@ def trial(directory, engine, repeat, revision, seconds, *, device='cpu', graph=F
     d = directory / f"{engine}-{repeat}"
     if not (d/"finish.txt").is_file() or (d/"revision.txt").read_text().strip() != revision:
         raise ValueError(f"Missing finish stamp or mixed revision in {d}")
-    motion = read(d/"logs"/f"viser-{engine}.json")
+    reports = list((d/"logs").glob(f"viser-{engine}-standard-pool-none-ping360-dvl-{device}-*.json"))
+    legacy = d/"logs"/f"viser-{engine}.json"
+    if legacy.exists():
+        reports.append(legacy)
+    if len(reports) != 1:
+        raise ValueError(f"Expected one unambiguous motion report in {d}")
+    motion = read(reports[0])
     station = read(d/"station.json")
     validate_station(station, motion, engine)
     log = (d/"station.log").read_text(errors="replace")

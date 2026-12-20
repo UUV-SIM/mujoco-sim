@@ -12,10 +12,9 @@ class FreeJointInput:
 
     def __init__(self, owner):
         model, hull = owner.model, owner._base_id
-        if not (owner._imu_sensor_model_enabled and owner._bar30_sensor_model_enabled
-                and owner._dvl_sensor_model_enabled):
-            raise ValueError("Native operation requires the modeled IMU, Bar30 and A50")
-        sites = (owner._imu_site_id, owner._dvl_site_id, owner._bar30_site_id)
+        if not (owner._imu_sensor_model_enabled and owner._bar30_sensor_model_enabled):
+            raise ValueError("Native operation requires the modeled IMU and Bar30")
+        sites = (owner._imu_site_id, owner._dvl_site_id if owner._dvl_sensor_model_enabled else owner._imu_site_id, owner._bar30_site_id)
         if hull < 0 or model.body_jntnum[hull] != 1:
             raise ValueError("Modeled sensors require a free base_link")
         joint = model.body_jntadr[hull]
@@ -39,7 +38,7 @@ class FreeJointInput:
         self.model = model
         self.scene = mj.MjData(model)
         # A50 axes come from the actual mount. Apply the optional trim only once.
-        dvl_to_body = quat_wxyz_to_rotmat(model.site_quat[owner._dvl_site_id])
+        dvl_to_body = quat_wxyz_to_rotmat(model.site_quat[sites[1]])
         owner._dvl_body_frd_to_dvl_frd = (
             owner._dvl_body_frd_to_dvl_frd @ dvl_to_body.T @ owner._bmj_to_frd.T
         )

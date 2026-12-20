@@ -81,6 +81,13 @@ def load_runner_profile_setup(
         plant_replay_direct_rcout=bool(runtime_mode.plant_replay_direct_rcout),
         response_model=profile_selection.sim_profile.get("thruster_response_model", "command"),
     )
+    if getattr(args, "setup", None) is not None:
+        from uuv_mujoco.station_propulsion import curve_signs, profile, spin_signs
+        perf_cfg["native_pwm_directions"] = dict(zip(servo_map, curve_signs(args.setup), strict=True))
+        perf_cfg["propeller_spin_signs"] = dict(zip(servo_map, spin_signs(args.setup), strict=True))
+        return RunnerProfileSetup(False, runtime_mode, runtime_mode.name, bool(runtime_mode.plant_replay_direct_rcout),
+                                  profile(args.setup, profile_selection.sim_profile, args.assembly.hull),
+                                  float(profile_selection.active_thruster_voltage), perf_cfg)
     manifest = load_vehicle_manifest(args.vehicle_manifest) if vehicle == "custom" else None
     curve_signs = (
         tuple(item.get("forward_sign", 1) for item in manifest["thrusters"]) if manifest

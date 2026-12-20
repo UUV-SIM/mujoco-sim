@@ -68,3 +68,6 @@ CMakeCache.txt
 /.docs-build/
 *.mjb
 /dist/
+
+# Local manufacturer CAD cache
+/.subsea-assets

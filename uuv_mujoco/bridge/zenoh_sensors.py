@@ -25,6 +25,19 @@ class _Observation(NamedTuple):
 
 def measurements(owner, state):
     """Yield only delivered IMU, pressure and four-beam DVL measurements."""
+    for stream, payload, _ in _measurement_rows(owner, state):
+        yield stream, payload
+
+
+def _store_beams(row, sample):
+    """Preserve measured transducer data locally without changing the wire payload."""
+    if getattr(sample, "beams", None):
+        row.update(beam_ranges_m=[beam.measured_range_m if beam.valid else None for beam in sample.beams],
+                   beam_incidence=[float(beam.incidence_cosine) for beam in sample.beams],
+                   beam_dropout=[beam.dropout_reason for beam in sample.beams])
+
+
+def _measurement_rows(owner, state):
     for stream, packets in (
         ("imu", state.imu_sensor_deliveries),
         ("bar30", state.bar30_sensor_deliveries),
@@ -45,7 +58,7 @@ def measurements(owner, state):
                 alt = sample.altitude_estimate_m
                 payload.update(valid=valid, velocity_frd_m_s=list(map(float, velocity)) if valid else None,
                                altitude_m=float(alt) if valid and alt is not None and math.isfinite(alt) else None)
-            yield stream, payload
+            yield stream, payload, sample
 
 
 class SensorPublisher:
@@ -54,23 +67,26 @@ class SensorPublisher:
     _overlap_ping = False
     _ping_worker = None
 
-    def __init__(self, owner, port):
+    def __init__(self, owner, port, *, setup=None, arm=None):
         import zenoh
 
         if not 0 < port < 65536:
             raise ValueError("Invalid Zenoh port")
         if not all((owner._imu_sensor_model_enabled, owner._bar30_sensor_model_enabled,
-                    owner._dvl_sensor_model_enabled, owner._dvl_site_id >= 0,
                     getattr(owner, "sensor_input", None) is not None)):
-            raise ValueError("Native sensors require modeled IMU, Bar30 and site-mounted A50")
+            raise ValueError("Native sensors require modeled IMU and Bar30")
+        if owner._dvl_sensor_model_enabled and owner._dvl_site_id < 0:
+            raise ValueError("Enabled A50 has no sensor site")
         if owner._ping360 is not None and not owner._ping360.active:
             raise ValueError("Enabled Ping360 has no sensor site")
         config = zenoh.Config()
         config.insert_json5("listen/endpoints", json.dumps([f"tcp/127.0.0.1:{port}"]))
         config.insert_json5("scouting/multicast/enabled", "false")
-        self.session = zenoh.open(config)
+        from .simulation_clock import clock_for
+        self.clock = clock_for(owner)
         self.count = dict.fromkeys(("imu", "bar30", "dvl", "ping360"), 0)
-        self.count.update(dict.fromkeys(("clock", "battery", "ack/ping360"), 0))
+        self.count.update(dict.fromkeys(("clock", "battery", "ack/ping360", "tool", "echo", "runtime"), 0))
+        self._assembly = None
         self._pending_ping = None
         self._pending_snapshot = None
         self._stage_native = (owner.enable_sitl and not owner._dvl_device_emulator_enabled
@@ -79,14 +95,29 @@ class SensorPublisher:
         if owner.enable_sitl:
             print(f"[zenoh] staged_observations={int(self._stage_native)}", flush=True)
         self._battery_due_ns = 0
+        self._runtime_due_ns = 0
         self._epoch = -1
         self._inbox = PingConfigInbox()
+        self.session = zenoh.open(config)
         try:
+            if setup is not None:
+                from .assembly_observations import AssemblyObservations, echo_key
+                self._assembly = AssemblyObservations(owner.model, setup, arm, self._send, owner=owner,
+                                                      seed=getattr(setup, "seed", 0))
+                run = os.environ.get("UUV_RUN_ID")
+                if run and setup.sonar == "echo":
+                    key = echo_key(run)
+                    self._echo_query = self.session.declare_queryable(
+                        key, lambda query: self._assembly.reply_echo(query, key))
             self.pub = {k: self.session.declare_publisher("uuv/bluerov2/" + k) for k in self.count}
             self._config_sub = self.session.declare_subscriber(
                 "uuv/bluerov2/config/ping360", self._inbox.receive)
         except Exception:
-            self.session.close()
+            try:
+                if self._assembly is not None:
+                    self._assembly.close()
+            finally:
+                self.session.close()
             raise
         print(f"[zenoh] tcp/127.0.0.1:{port} uuv/bluerov2/*", flush=True)
 
@@ -105,6 +136,14 @@ class SensorPublisher:
         # A local monotonic timestamp travels outside the public sensor schema.
         self.pub[stream].put(raw, attachment=struct.pack("!Q", time.monotonic_ns()))
         self.count[stream] += 1
+        if getattr(self, "live", None) is not None and stream in ("imu", "dvl", "bar30", "ping360"):
+            self.live.plant.measurements[stream] = dict(
+                payload, delivered_s=max(payload["arrival_s"], self.clock.sim_ns * 1.e-9))
+
+    def publish_assembly(self, data):
+        """Capture optional payloads directly from the physical state."""
+        if getattr(self, "_assembly", None) is not None:
+            self._assembly.publish(data, self.count["echo"])
 
     def publish(self, owner, state, data, general_due):
         """Publish delivered observations and update time, power and sonar on sensor ticks."""
@@ -143,14 +182,22 @@ class SensorPublisher:
             self._epoch = clock.epoch
             self._battery_due_ns = clock.sim_ns + 1_000_000_000
             self._send("battery", {**clock.packet(), **owner.battery_state})
+            if getattr(self, "runtime_info", None) is not None and getattr(self, "live", None) is None:
+                self._send("runtime", dict(self.runtime_info))
+        if getattr(self, "live", None) is not None and clock.sim_ns >= self._runtime_due_ns:
+            self._runtime_due_ns = clock.sim_ns + 100_000_000
+            self._send("runtime", dict(self.runtime_info, mission=self.live.status()))
         if ack is not None:
             self._send("ack/ping360", {**clock.packet(), **ack})
 
     def _publish_frame(self, owner, state, data, general_due, ack):
         if general_due:
             self._publish_header(owner, ack)
-        for stream, payload in measurements(owner, state):
+        for stream, payload, sample in _measurement_rows(owner, state):
+            payload["lost"] = getattr(owner, f"_{stream}_sensor_missed_capture_count", 0)
             self._send(stream, payload)
+            if stream == "dvl" and getattr(self, "live", None) is not None:
+                _store_beams(self.live.plant.measurements[stream], sample)
         if general_due and owner._ping360 is not None:
             if self._ping_worker is not None:
                 pos = data.site_xpos[owner._ping360.site_id]
@@ -184,8 +231,11 @@ class SensorPublisher:
             self._send_ping(sample)
 
     def _send_ping(self, sample):
-        self._send("ping360", dict(capture_s=float(sample.sim_time_s),
-                   angle_grad=int(sample.angle_grad), profile=sample.profile.tolist()))
+        packet = dict(capture_s=float(sample.sim_time_s), angle_grad=int(sample.angle_grad),
+                      profile=sample.profile.tolist())
+        if getattr(self, "clock", None) is not None:
+            packet["arrival_s"] = max(packet["capture_s"], self.clock.sim_ns * 1.e-9)
+        self._send("ping360", packet)
 
     def _flush_ping(self):
         """Consume the previous private scene before any update or clock rewind."""
@@ -201,5 +251,7 @@ class SensorPublisher:
             self._flush_snapshot()
             self._flush_ping()
         finally:
+            if getattr(self, "_assembly", None) is not None:
+                self._assembly.close()
             self.session.close()
         print("[zenoh] sent", self.count, flush=True)

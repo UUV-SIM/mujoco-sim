@@ -1,6 +1,6 @@
 # BlueROV2 communication and validation
 
-The default experiment runs on Ubuntu without ROS 2. To connect ROS 2 algorithms, a separate process converts measurements to ROS messages. Sensors and ArduSub continue running when that process exits.
+The live station uses one simulator, physics clock and managed ArduSub SITL. Manual input, six-second guidance and scored full missions share the pilot and sensor stream. An optional ROS 2 adapter consumes this session without owning the simulation. `make sim` is the primary station entry point. `make blue`, `make viser` and `make subsea` select viewer or loadout presets through the same launcher. `--engine legacy` selects the CPU direct-force model, while `--trace PATH` explicitly selects recording playback. Playback has recorded state and timing without live control.
 
 ## Start a session
 
@@ -44,10 +44,13 @@ The default endpoint is `tcp/127.0.0.1:7448`. Prefix each key with `uuv/bluerov2
 | `bar30` | Simulation, 10 Hz | Absolute pressure (Pa) |
 | `dvl` | Simulation, 10 Hz | A50 velocity in the forward-right-down (FRD) frame (m/s), altitude (m) and `valid`. Velocity and altitude are null without bottom lock. |
 | `ping360` | Device cycle, about 100 Hz by default | Angle from 0 to 399 grad and echo intensity by range bin |
+| `echo` | Simulation, 5 Hz by default when mounted | Fan image, validity, capture and wave-return times, delivery time and loss count |
+| `tool` | Simulation, 20 Hz when mounted | Joint positions and targets, jaw command, contact and enable state |
+| `runtime` | Live station, up to 10 Hz | Solver, device, setup and run identity, full mission stage, target, score and recorder state |
 | `battery` | Simulation, 1 Hz | Voltage (V), discharge current (A), power (W), accumulated Ah and Wh, charge fraction, validity and voltage source |
 | `vehicle` | Host, about 5 Hz | MAVSDK HEARTBEAT from managed SITL, including connection, system ID, arming state, mode and manual input status |
 
-`capture_s` is the sensor measurement time. IMU, Bar30 and DVL also report `arrival_s`, the time when the model delivered the packet. Both fields use simulation seconds. Ping360 has no separate arrival timestamp. Simulation time stops when physics pauses. A reset that moves time backward starts a new `epoch`. Subscribers should clear interpolation buffers from the previous epoch. Restarting the process resets sequence numbers and the epoch.
+`capture_s` is the sensor measurement time. IMU, Bar30 and DVL also report `arrival_s`, the time when the model delivered the packet. Both fields use simulation seconds. The live Ping360 publisher also reports arrival on the simulation clock. Simulation time stops when physics pauses. A reset that moves time backward starts a new `epoch`. Subscribers should clear interpolation buffers from the previous epoch. Restarting the process resets sequence numbers and the epoch.
 
 `vehicle.monotonic_s` and manual command expiry use the monotonic clock on the same Ubuntu host. Commands continue to age while physics is paused. The shared simulation clock does not correct hardware clock offsets or drift across a physical FCU, DVL and other computers. Measure those separately.
 
@@ -136,10 +139,10 @@ Run `make setup` and `make blue-setup` once. Set `ARDUPILOT_ROOT` to the root of
 
 | Command | Ubuntu window | Initial browser view | Profile |
 | --- | --- | --- | --- |
-| `make blue` | MuJoCo Viewer | Instruments | CAD |
-| `make blue ARGS="--viewer none"` | None | Instruments | CAD |
-| `make blue ARGS="--viewer viser"` | None | Viser 3D | CAD |
-| `make viser` | None | Viser 3D | CFD |
+| `make blue` | MuJoCo Viewer | Instruments | CFD |
+| `make blue ARGS="--viewer none"` | None | Instruments | CFD |
+| `make blue ARGS="--viewer viser"` | None | Viser 3D | CFD |
+| `make sim` or `make viser` | None | Viser 3D | CFD |
 
 The [MuJoCo window](validation/station-mujoco.png) follows the vehicle even when the browser is closed. It receives private render frames from the same simulation as the [web station](validation/station-instruments.png). Its camera and local UI cannot command the simulated vehicle. A slow display may skip frames. Closing the viewer leaves the simulator and web station running. Use **Stop & disarm** in the browser before terminating the station with Ctrl+C. If a display is unavailable, the station continues with web instruments.
 
@@ -152,7 +155,79 @@ Open `http://127.0.0.1:8765/` and wait for the station to become ready. Use SSH 
 
 Run `make viser-setup` before launching the station to enable the optional [**Viser 3D** tab](validation/station-viser.png). Select **Instruments** to disconnect that browser's 3D client. Each new page uses the selected launch mode. The Viser server starts on demand on a separate loopback port. A single SSH forward on port 8765 carries controls and 3D to the remote browser. Connected Viser clients share camera and trail settings. The native camera is independent.
 
+One connected station window owns pilot input. Other windows can observe and request a stop. Changing a view, camera or plot does not restart the physical run.
+
+### Configure the vehicle and map
+
+In **Viser 3D** or **Instruments**, wait for **Ready** and **Disarmed**. Open **Configure** in the header. Changing the map keeps your other choices. **Cancel** discards the edits.
+
+![Full mission, solver, vehicle, instruments and map selection](validation/live-setup.png)
+
+| Field | Choices |
+| --- | --- |
+| Vehicle | BlueROV2 Standard, BlueROV2 Heavy or Scout survey AUV |
+| Manipulator | None, Newton gripper or four-axis arm with Newton. Scout has no tool mount or lateral thruster. |
+| Sonar | None, Ping360 scan telemetry or ECHO imaging sonar. The live ECHO tab shows the forward fan. |
+| DVL | Installed or None. Removing it also removes bottom-track readings, speed and altitude. |
+| Map | Pool, Pipeline, Aquaculture, Harbor, Offshore wind, Wreck, Reef or Cave |
+| Run options | Select **Solver**, **Full mission** and **Seed**. A full inspection requires Pipeline, an arm and ECHO. |
+
+**Apply setup** starts a fresh local ArduSub session, resets the pose and clears the plots. Wait for **Ready** before taking control. The current simulation stays available if the replacement fails to initialize. A **Reset** action restarts the same loadout. Both actions stage a fresh disarmed run and clear old camera frames. All connected windows follow the same vehicle. The simulator alternates between the web station ports above and SITL instance 76, SDK UDP 14643, JSON UDP 9108 and 9109, and Zenoh TCP 7551. The browser address stays the same.
+
+![Heavy over a pipeline with eight thrusters, ECHO and the ArduSub control panel](validation/station-heavy-pipeline.png)
+
+Select **Start control**, then **Manipulator** or **Gripper**. Set the joint targets in degrees and select **Move joints**. Hold a jaw button to open or close the gripper and release to stop. The controlling window can move the tool. All windows can stop and disarm. For a map change, stop and disarm first.
+
+The common solver advances physics at 2 kHz and updates thruster demand at 100 Hz. The selected profile specifies the T200 voltage. ArduSub uses six VECTORED outputs on Standard, eight VECTORED_6DOF outputs on Heavy and three SIMPLEROV_3 outputs on Scout. Heavy and Scout parameters are estimates. ECHO defaults to five frames per simulated second.
+
+![Heavy arm in a live pipeline run with a yaw target of eight degrees and the jaw control held](validation/station-heavy-tool.png)
+
+For finite survey runs, valve trials and recorded replay, use [Subsea missions](subsea.md). `make subsea` selects the Heavy pipeline station preset. The shared headless route is `make sim ARGS="--headless --out ../runs/survey"` and uses the selected assembly without a live station or ArduSub. The CPU force and lag model is available through `--engine legacy`.
+
+### Manual and mission handover
+
+Select **Start control** and wait for an armed manual session. Open **Mission**, choose a task and select **Start mission**. The controlling browser must keep receiving and acknowledging fresh frames. Keep that tab visible. Only one browser can steer. Other windows can request a stop.
+
+| Task | Flight mode | Source of actuator commands |
+| --- | --- | --- |
+| **Survey line · 6 seconds** or **Right yaw scan · 6 seconds** | MANUAL or STABILIZE | The pilot sends bounded pressure-corrected guidance through ArduSub. |
+| **Full · Survey**, **Full · Pipeline inspection**, **Full · Pipeline valve** or **Full · Pool lift** | MANUAL | The station sends neutral manual inputs to ArduSub and renews a private lease. While authorized, the reference controller supplies thruster and tool targets on the existing plant. |
+
+**Return to manual** releases mission targets without changing the run identifier, vehicle pose or sensor clock. Use **Stop & disarm** or Escape to stop. Completion, failure, loss of feedback, an expired operator lease, a mode change or disconnect requests disarming. Check the confirmed state. A blocked browser or slow rendering can trigger this protection even when the physics process is still running.
+
+The full controller requires fresh IMU, pressure and clock feedback at the pilot, plus an armed MANUAL heartbeat and a fresh servo stream at the plant. The plant checks the local monotonic timestamp and increasing mission token on its private socket. A lease expires at 250 ms. Stale or reordered packets cannot revive a retired token. Manual jaw and joint commands cannot overwrite active mission targets. The reference updates at 50 Hz and the solver scores contact after each integration. Hidden defect positions enter the final evaluation only. This is local simulated guidance. It does not upload an ArduSub AUTO mission.
+
+![Live full inspection and progress in the station](validation/live-inspection.png)
+
+See [record and replay](subsea.md#record-and-replay) to capture manual and automatic operation together or open a trace without starting SITL.
+
+Turning DVL off stops bottom tracking. The Standard pool cameras `stereo_left` and `subsea_cam` keep their identities and projection. Select a different feed explicitly in the camera control. External 3D is display-only. Camera products are simulated images generated from one sampled pose and carry the current run and sequence. They are distinct from modeled instrument measurements and are not a photoreal RTX stream.
+
+![Standard pool side view with a software WebGL warning in Chrome](validation/station-common-side.png)
+
+On software WebGL, the 3D tab can delay control samples. If the station refuses a command, select **Instruments**, check the live state and issue a fresh command. The pilot drops control inputs older than 250 ms. A camera switch changes only the view and cannot renew a control lease.
+
+### Baseline pilot checks
+
 With the MuJoCo window open on a virtual X11 display, local CAD trials passed eight stick directions on CPU and CUDA Graph. The CPU trial also passed ten motion tests. All six channels returned to neutral and SITL disarmed. The four measured Zenoh sensor streams and clock had no observed sequence gaps during these checks. After closing the native window, a browser-initiated Forward test still completed and disarmed. These are functional checks. See the [separate timing trials](validation/bluerov2-cad.md#application-timing-and-qualification-limits) for performance limits.
+
+### ArduSub flight mode
+
+In **Instruments** or **Viser 3D**, open **ArduSub mode** next to the pilot tabs. Select a mode and press **Set mode**. **Cancel** leaves the mode unchanged. The **Manual** tab contains the joysticks. The **MANUAL** flight mode controls how the autopilot interprets them. Changing tabs never switches modes.
+
+![Live Viser station with MANUAL active and Depth hold selected](validation/station-ardusub-mode.png)
+
+You can switch while **Ready** and disarmed. During manual piloting, only the controlling window can switch. Release both sticks first. The station keeps the sticks centered during a change. A mode request never arms or disarms the vehicle. Motion tests, setup changes and active scripted missions block mode changes. All connected windows can still stop the pilot.
+
+| Choice | ArduSub behavior |
+| --- | --- |
+| Manual, Stabilize, Acro | Direct input, attitude stabilization or body rate control |
+| Depth hold (`ALT_HOLD`) | Hold depth using the pressure sensor |
+| Position hold (`POSHOLD`), Guided, Circle | Hold position, follow external targets or orbit a point. These modes need a position estimate. |
+| Auto | Run a mission already on the flight controller. The scripted mission runner does not upload one. |
+| Surface | Command an ascent. The autopilot can return to Depth hold when it detects the surface. |
+
+The button shows the latest [ArduSub heartbeat](https://ardupilot.org/dev/docs/mavlink-get-set-flightmode.html). The station sends `MAV_CMD_DO_SET_MODE` through the managed local MAVSDK link. A successful change requires both an accepted acknowledgment and a matching heartbeat received after the request. The panel reports refusals and unconfirmed requests. A missing heartbeat clears the displayed mode. See the [flight mode requirements](https://ardupilot.org/sub/docs/modes.html) if a request fails. For the standard motion checks, select **MANUAL** before starting a test.
 
 ### Manual control
 
@@ -169,7 +244,7 @@ The browser echoes a server timestamp with each input. The station discards inpu
 
 ### Instruments and plots
 
-- T1–T6 correspond to front right (FR), front left (FL), rear right (RR), rear left (RL), vertical right (VR) and vertical left (VL). Bars show signed thrust applied by the model in newtons. All channels share a scale determined by the largest absolute thrust. PWM comes from `SERVO_OUTPUT_RAW` in µs, requested from ArduSub at 20 Hz. Estimated power updates at 1 Hz and can lag the thrust display.
+- T1–T6 correspond to front right (FR), front left (FL), rear right (RR), rear left (RL), vertical right (VR) and vertical left (VL). Bars show signed thrust applied by the model in newtons. All channels share a scale determined by the largest absolute thrust. Manual PWM comes from `SERVO_OUTPUT_RAW` in µs, requested from ArduSub at 20 Hz. During a full T200 mission the panel shows the controller's PWM targets. Replay displays recorded force targets in newtons. Estimated power updates at 1 Hz and can lag the thrust display.
 - The attitude indicator uses ArduSub `ATTITUDE`. The horizontal velocity gauge shows valid forward and rightward DVL velocity. The Ping360 sector indicates the current scan direction only. It carries no sonar intensity image.
 - DVL, IMU and Bar30 plots follow sensor capture time. The displayed rate tracks changes in received message sequence numbers at the server. Select 10, 30 or 60 s and hover to compare signals at the same instant. DVL speed and altitude show missing values when bottom lock is lost.
 
@@ -179,7 +254,7 @@ See [manual control](validation/station-manual.jpg) and [the 3D pool](validation
 
 Manual input travels through Zenoh, MAVSDK and ArduSub SITL to PWM over JSON. The IMU, Bar30, DVL and Ping360 panels use Zenoh measurements. **Zenoh 4/4** indicates recent reception on all four topics. Invalid DVL readings leave speed and altitude blank. Power is a thruster model estimate. Arming and disarming are limited to local SITL and checked against the command acknowledgment and FCU heartbeat.
 
-Rendering and displacement scoring use physics state received over a dedicated socket. The renderer samples pose and motor joint angles at 25 Hz to draw the original MJCF meshes. The yellow line traces the simulated vehicle center. This state never replaces missing sensor readings or supplies navigation inputs.
+Rendering and displacement scoring use physics state received over a dedicated socket. The renderer samples pose and motor joint angles at 25 Hz to draw the original MJCF meshes. The yellow line traces the simulated vehicle center. The renderer never supplies navigation inputs. The full controller reads pose and velocity locally on the plant. Unavailable modeled measurements remain unavailable.
 
 ### Motion test criteria
 

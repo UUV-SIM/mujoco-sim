@@ -7,16 +7,21 @@ The renderer never feeds joint or pose data back to navigation or sensors.
 from collections import deque
 from contextlib import contextmanager
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
 import queue
 import time
+from uuid import uuid4
+from xml.etree import ElementTree
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from .bridge.plant_link import split_frame
 from .physics.engines import DEFAULT_ENGINE
+from .physics.thruster_mapping import BLUEROV2_SERVO_MAP
 from .sitl import simulation
 
 ROOT = "uuv/bluerov2/"
@@ -69,6 +74,10 @@ def score(name, frames, readings, motor_outputs):
                 contacts=contacts, peak_n=np.round(peak, 3).tolist(), pwm_delta_us=pwm.tolist())
 
 
+class _ArmDenied(RuntimeError):
+    """An explicit rejection by the managed autopilot, distinct from a lost ACK."""
+
+
 def _set_armed(sub, armed):
     """Request a normal state transition from the managed SITL, checking its ACK."""
     from mavsdk.plugins.mavlink_direct import MavlinkMessage
@@ -80,7 +89,13 @@ def _set_armed(sub, armed):
     reply = sub._direct.send_command(message)
     ack = json.loads(reply.fields_json)
     if (reply.message_name != "COMMAND_ACK" or reply.system_id != sub._sysid
-            or reply.component_id != 1 or ack.get("command") != 400 or ack.get("result") != 0):
+            or reply.component_id != 1 or ack.get("command") != 400):
+        raise RuntimeError(f"Invalid SITL transition acknowledgement: {ack}")
+    result = ack.get("result")
+    if armed and type(result) is int and result in (1, 2):
+        reason = "temporarily rejected" if result == 1 else "denied"
+        raise _ArmDenied(f"ArduSub {reason} arming (MAV_RESULT {result}). Check the SITL pre-arm messages.")
+    if type(result) is not int or result != 0:
         raise RuntimeError(f"SITL rejected transition: {ack}")
 
 
@@ -96,27 +111,43 @@ class Options:
     report: Path | None = None
     device: str = "cpu"
     cuda_graph: bool | None = None
+    record_path: Path | None = None
 
 
 @contextmanager
 def bench(options):
     """Own the lifetime of one local simulator and its pilot."""
+    from .station_setup import Setup, supports_assembly
+    setup = Setup() if supports_assembly(options.engine, options.device) else None
+    if options.engine == "legacy" and setup is not None:
+        setup = Setup(legacy_dt=.0005)
+    with _session(options, setup) as pilot:
+        yield pilot
+
+
+@contextmanager
+def _session(options, setup=None):
+    if (options.engine == "legacy") != (setup is not None and setup.legacy_dt is not None):
+        raise ValueError("The legacy engine and dynamics adapter must be selected together")
     import zenoh
     from .physics.engines import _use_cuda_graph
 
     graph = _use_cuda_graph(options.engine, options.device, options.cuda_graph)
     args = ["--headless", "--scene", str(SCENE), "--vehicle", "bluerov2_standard",
-            "--engine", options.engine, "--profile", options.profile,
+            "--engine", "mujoco" if options.engine == "legacy" else options.engine, "--profile", options.profile,
             "--device", options.device, "--cuda-graph" if graph else "--no-cuda-graph",
             "--zenoh", "--zenoh-manual", "--zenoh-port", str(options.zenoh_port),
             "--sitl-instance", str(options.instance), "--render-frames"]
+    if setup is not None:
+        args.extend(["--station-loadout", json.dumps(setup.wire())])
     cfg = zenoh.Config()
     cfg.insert_json5("mode", '"client"')
     cfg.insert_json5("connect/endpoints", json.dumps([f"tcp/127.0.0.1:{options.zenoh_port}"]))
     cfg.insert_json5("scouting/multicast/enabled", "false")
     with simulation(os.environ["ARDUPILOT_ROOT"], sdk_port=options.sdk_port,
-                    sim_port=options.sim_port, sim_args=args) as (sub, process), zenoh.open(cfg) as link:
+                    sim_port=options.sim_port, sim_args=args, record_path=options.record_path) as (sub, process), zenoh.open(cfg) as link:
         pilot = Pilot(sub, process, link, options)
+        pilot.expected_setup = setup
         with link.declare_subscriber(ROOT+"*", pilot.receive):
             try:
                 yield pilot
@@ -130,11 +161,23 @@ class Pilot:
 
     def __init__(self, sub, process, link, options):
         self.sub, self.process, self.link, self.options = sub, process, link, options
+        self.propulsion_names: tuple[str, ...] = BLUEROV2_SERVO_MAP
+        self.actuator_names = tuple(a.attrib["name"] for a in ElementTree.parse(SCENE).findall("actuator/*"))
         self.events = queue.SimpleQueue()
         self.latest, self.arrivals = {}, {}
+        self.guidance_sample = None
+        self.lost = {}
+        self.expected_setup = self.scene_digest = self.frame_length = None
+        # A managed station passes the same directory name to its runner as UUV_RUN_ID.
+        # Standalone benches without a recording path have no negotiated run identifier.
+        self._managed_run = options is not None and options.record_path is not None
+        self.run_id = options.record_path.name if self._managed_run else uuid4().hex[:16]
+        self.last_report = None
+        self.command_hash = hashlib.sha256()
         self.imu_queue = deque(maxlen=20)
         self.seq = 0
-        self.frame = None
+        self.frame = self.velocity = None
+        self.integration_steps = self.solver_contact_steps = self.max_contacts = None
         self.last_frame = 0.
         self.phase = "Warmup"
         self.current = None
@@ -143,11 +186,17 @@ class Pilot:
         self.results = []
         self.full = False
         self.last_send = 0.
+        self.arm_error = ""
         self.status = "Waiting for ArduSub"
         self.busy = False
         self.done = False
         self.peak_pitch = 0.
         self.manual = False
+        self.mission = None
+        self.recording = False
+        self._lease_retry = False
+        self.mission_token = 0
+        self.last_lease = 0.
         self.sticks = NEUTRAL
         self.last_input = self.last_activity = 0.
         self._last_sample = -1
@@ -156,15 +205,45 @@ class Pilot:
     def receive(self, sample):
         """Store incoming measurement and status packets by topic."""
         key = str(sample.key_expr).removeprefix(ROOT)
-        if key in ("clock", "battery", "dvl", "bar30", "imu", "ping360", "vehicle"):
-            self.latest[key] = json.loads(sample.payload.to_bytes())
+        if key in ("clock", "battery", "dvl", "bar30", "imu", "ping360", "vehicle", "tool", "echo", "runtime"):
+            try:
+                row = json.loads(sample.payload.to_bytes())
+            except (ValueError, RecursionError):
+                return
+            seq = row.get("seq") if isinstance(row, dict) else None
+            if type(seq) is not int or not 0 <= seq < 2**63:
+                return
+            if self._managed_run and (key == "runtime" or "run" in row) and row.get("run") != self.run_id:
+                return
+            previous = self.latest.get(key, {}).get("seq")
+            if previous is not None and seq <= previous:
+                return
+            epoch = self.latest.get("clock", {}).get("epoch")
+            if key == "clock" and epoch is not None and row.get("epoch") != epoch:
+                self.arrivals.clear()
+                self.imu_queue.clear()
+            if key == "echo" and epoch is not None and row.get("epoch") != epoch:
+                return
+            if previous is not None:
+                self.lost[key] = self.lost.get(key, 0) + seq - previous - 1
+            self.latest[key] = row
             self.arrivals[key] = time.monotonic()
-            if key == 'imu':
-                self.imu_queue.append(self.latest[key])
+            if key == "clock":
+                # Publish one coherent sensor snapshot. Zenoh may dispatch the next
+                # IMU packet before the corresponding simulation clock arrives.
+                self.guidance_sample = (
+                    {k: self.latest.get(k, {}) for k in ("clock", "imu", "bar30")},
+                    self.arrivals.copy(),
+                )
+            if key == "imu":
+                self.imu_queue.append(row)
 
     def fresh(self, key):
         """Return whether a packet has arrived within the topic's time limit."""
-        return key in self.arrivals and time.monotonic() - self.arrivals[key] < (2.5 if key == "battery" else 1.)
+        limit = 2.5 if key in ("battery", "runtime") else 1.
+        if key == "echo" and self.expected_setup and self.expected_setup.sonar == "echo":
+            limit = max(limit, 2. / self.expected_setup.echo_hz)
+        return key in self.arrivals and time.monotonic() - self.arrivals[key] < limit
 
     def steer(self, axes, stamp):
         """Accept only fresh, ordered sticks belonging to the armed simulation."""
@@ -185,6 +264,8 @@ class Pilot:
         self.seq += 1
         x, y, z, r, roll = _command(name) if axes is None else (*axes, 0.)
         row = dict(seq=self.seq, monotonic_s=time.monotonic(), x=x, y=y, z=z, r=r)
+        if self.full:
+            self.command_hash.update(json.dumps([x, y, z, r, roll], allow_nan=False).encode())
         if roll:
             row["roll"] = roll
         self.link.put(ROOT+"cmd/manual", json.dumps(row).encode())
@@ -193,16 +274,26 @@ class Pilot:
     def _read_frame(self):
         while True:
             try:
-                frame = np.frombuffer(self.sub._plant_socket.recv(65536), dtype="<f8")
+                frame, state = split_frame(np.frombuffer(self.sub._plant_socket.recv(65536), dtype="<f8"))
             except BlockingIOError:
                 return
-            if len(frame) < 15 or not np.isfinite(frame).all():
+            if (len(frame) < 2 + 7 + len(self.actuator_names) or not np.isfinite(frame).all() or frame[0] < 0
+                    or (getattr(self, "frame_length", None) is not None and len(frame) != self.frame_length)):
                 raise RuntimeError("Invalid local render frame")
+            # An old or replayed pose must not keep the control gate open.
+            if getattr(self, "frame", None) is not None and frame[0] <= self.frame[0]:
+                continue
+            if state is not None:
+                if self.integration_steps is not None and state[0] <= self.integration_steps:
+                    raise RuntimeError("Non-monotonic physics counter")
+                self.integration_steps, self.solver_contact_steps, self.max_contacts, self.velocity = state
+            elif getattr(self, "integration_steps", None) is not None:
+                raise RuntimeError("Missing local state counters")
             self.frame = frame
             self.last_frame = time.monotonic()
 
     def _sample(self):
-        if self.frame[0] == self._last_sample:
+        if self.frame is None or self.current is None or self.frame[0] == self._last_sample:
             return
         self._last_sample = self.frame[0]
         self.frames.append(self.frame)
@@ -223,8 +314,45 @@ class Pilot:
         except TimeoutError:
             pass
 
+    def publish_lease(self, active):
+        """Keep recording independent of the pilot source and revoke guidance on handover."""
+        from .bridge.plant_link import MISSION_PACKET
+        now = time.monotonic()
+        try:
+            self.sub._plant_socket.send(MISSION_PACKET.pack(
+                b"MISS", now, self.mission_token, active, self.recording))
+            self._lease_retry = False
+            self.last_lease = now
+            return True
+        except BlockingIOError:
+            self._lease_retry = True
+            self.last_lease = 0.
+            return False
+
+    def transfer(self, task, now):
+        """Change the command source without changing the firmware or physics epoch."""
+        if self.phase not in ("Mission", "Manual") or not self.busy or not self.events.empty():
+            raise RuntimeError("The pilot cannot transfer control right now")
+        self.sticks = NEUTRAL
+        self._send()
+        self.last_activity = self.last_input = now
+        if self.mission and self.mission.name == "reference" and not self.publish_lease(False):
+            self.mission.reason = "Could not revoke automatic control. Disarming."
+            self.stop()
+            return
+        self.manual = task is None
+        self.mission = task
+        if task is None:
+            self.phase, self.status = "Manual", "Manual control"
+        else:
+            self.phase, self.status = "Mission", f"Running {task.name}"
+
     def stop(self):
         """Cancel the sequence, send neutral, then request a normal disarm."""
+        if self.mission is not None:
+            self.mission.reason = self.mission.reason or "Stopped"
+            if self.mission.name == "reference":
+                self.publish_lease(False)
         self.sticks = NEUTRAL
         self.pending.clear()
         self.current = None
@@ -238,6 +366,7 @@ class Pilot:
     def _begin(self, request, now):
         self.manual = request == "Manual"
         self.full = request == "Test all"
+        self.command_hash = hashlib.sha256()
         self.pending = deque() if self.manual else deque(MOVES if self.full else [request])
         self.results, self.peak_pitch = [], 0.
         self.done = False
@@ -245,12 +374,44 @@ class Pilot:
         self.phase, self.status = "Arming", "Waiting for heartbeat"
         self.until = now + 5.
         self._send()
-        _set_armed(self.sub, True)
+        self.arm_error = ""
+        try:
+            _set_armed(self.sub, True)
+        except _ArmDenied as exc:
+            self.arm_error = str(exc)
+            self.manual = self.full = False
+            self.stop()
+
+    def runtime_identity(self):
+        """Confirm the device and resolved loadout reported by the active plant."""
+        from .physics.engines import _use_cuda_graph
+        from .station_setup import Setup
+
+        info = self.latest.get("runtime")
+        if not info:
+            return None
+        device = self.options.device
+        setup = self.expected_setup or Setup()
+        if ((self._managed_run and info.get("run") != self.run_id)
+                or info.get("engine") != self.options.engine or info.get("device") != device
+                or info.get("device_actual") != ("cuda:0" if device == "cuda" else "cpu")
+                or info.get("cuda_graph") is not _use_cuda_graph(self.options.engine, device, self.options.cuda_graph)
+                or info.get("setup") != setup.wire()
+                or self.scene_digest is not None and info.get("scene_sha256") != self.scene_digest):
+            raise RuntimeError("Station and plant identity mismatch")
+        return {k: v for k, v in info.items() if k != "seq"}
 
     def _complete(self):
         self.busy = False
         self.phase = "Ready"
         self.done = True
+        if self.arm_error:
+            self.status = self.arm_error
+            return
+        if self.mission is not None:
+            self.status = self.mission.reason
+            self.mission = None
+            return
         if self.manual:
             self.manual = False
             self.status = "Manual stopped"
@@ -259,16 +420,25 @@ class Pilot:
         count = len(MOVES) if self.full else 1
         self.status = f"{ok}/{count} passed" if len(self.results) == count else f"Stopped · {len(self.results)}/{count} run"
         if self.full and len(self.results) == len(MOVES):
-            from .physics.engines import _use_cuda_graph
-            data = dict(engine=self.options.engine, profile=self.options.profile,
-                        device=self.options.device,
-                        cuda_graph=_use_cuda_graph(self.options.engine, self.options.device, self.options.cuda_graph),
-                        vehicle="bluerov2_standard", armed=False, passed=ok,
+            identity = self.runtime_identity()
+            if not identity:
+                raise RuntimeError("Missing station runtime identity")
+            trial = uuid4().hex[:12]
+            setup = identity["setup"]
+            data = dict(identity, run=self.run_id, trial=trial, vehicle="bluerov2_" + setup["vehicle"],
+                        input_sha256=self.command_hash.hexdigest(), armed=False, passed=ok,
                         peak_pitch_deg=round(float(self.peak_pitch), 3), motions=self.results)
             if self.options.report:
-                path = self.options.report
+                base = self.options.report
+                label = "-".join((setup["vehicle"], setup["world"], setup["tool"], setup["sonar"],
+                                  "dvl" if setup["dvl"] else "no-dvl", identity["device"], self.run_id, trial))
+                path = base.with_name(f"{base.stem}-{label}.json")
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps(data, indent=2, allow_nan=False)+"\n")
+                with path.open("x") as stream:
+                    json.dump(data, stream, indent=2, allow_nan=False)
+                    stream.write("\n")
+                self.last_report = path
+                print(f"[motion] report={path}", flush=True)
             print(f"[motion] {self.status} • pitch peak {self.peak_pitch:.2f} deg • disarmed", flush=True)
 
     def tick(self):
@@ -280,17 +450,31 @@ class Pilot:
         vehicle = self.latest.get("vehicle", {})
         online = (self.fresh("vehicle") and vehicle.get("connected") and
                   self.fresh("clock") and now - self.last_frame < 1.)
+        if self.expected_setup is not None:
+            online = online and self.fresh("runtime") and self.runtime_identity() is not None
         armed = vehicle.get("armed")
+        reference = self.phase == "Mission" and self.mission.name == "reference"
+        # Retry the current intent, never an old guidance packet after handover.
+        if not reference and (self._lease_retry or self.recording and now - self.last_lease >= .045):
+            self.publish_lease(False)
         if self.phase == "Warmup" and now >= self.until and online and armed is False:
             self.phase, self.status = "Ready", "Choose a pulse or run all axes"
+        # A queued start and an emergency stop can arrive on different sockets
+        # in the same poll. Drain the batch before sending any arm request.
+        request = None
         while not self.events.empty():
             event = self.events.get()
-            if event == "Stop":
-                if self.busy and self.phase != "Disarming":
-                    self.stop()
+            if event == "Stop" or request is None:
+                request = event
+        if request == "Stop" and self.phase != "Disarming":
+            if self.busy or armed is True:
+                self.stop()
+            return
+        if (request is not None and self.phase == "Ready" and online and armed is False
+                and request in (*MOVES, "Test all", "Manual")):
+            self._begin(request, now)
+            if self.phase == "Disarming":
                 return
-            if self.phase == "Ready" and online and armed is False and event in (*MOVES, "Test all", "Manual"):
-                self._begin(event, now)
         if not self.busy:
             return
         if self.phase == "Disarming":
@@ -322,6 +506,15 @@ class Pilot:
         elif not armed:
             self.stop()
             return
+        if self.phase == "Mission":
+            demand = self.mission.demand(self, now)
+            if demand is None:
+                self.stop()
+            elif now - self.last_send >= .038:
+                self._send(axes=demand)
+                if reference:
+                    self.publish_lease(True)
+            return
         if self.phase == "Manual":
             age = now - self.last_input
             if age >= 1. or now - self.last_activity >= 30.:
@@ -346,6 +539,11 @@ class Pilot:
             self._sample()
             if now >= self.until:
                 self._send()
+                if self.actuator_names != self.propulsion_names:
+                    from .actuator_layout import channel_indices
+                    idx = np.asarray(channel_indices(self.actuator_names, self.propulsion_names))
+                    self.frames = [np.concatenate((f[:-len(self.actuator_names)], f[idx-len(self.actuator_names)]))
+                                   for f in self.frames]
                 row = score(self.current, self.frames, self.readings, self.motors)
                 self.results.append(row)
                 print("[motion]", json.dumps(row), flush=True)

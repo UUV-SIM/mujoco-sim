@@ -12,10 +12,22 @@ import numpy as np
 
 BeamRanges = tuple[float | None, float | None, float | None, float | None]
 BeamIncidences = tuple[float, float, float, float]
-# MuJoCo group 5 is reserved by the active scenes for transparent water and
-# other rendering-only geometry.  A DVL ray must see physical terrain and
-# obstacles, not the boundary of the visual water volume.
-DVL_RAY_GEOM_GROUPS = np.asarray((1, 1, 1, 1, 1, 0), dtype=np.uint8)
+# Group 4 is display hardware and group 5 is water. Neither is an acoustic
+# surface. Group 0 terrain remains observable independently of contact flags.
+DVL_RAY_GEOM_GROUPS = np.asarray((1, 1, 1, 1, 0, 0), dtype=np.uint8)
+
+
+class BeamReturns(NamedTuple):
+    """First physical intersections, before the A50 bottom-lock decision."""
+    ids: tuple
+    ranges: BeamRanges
+    incidence: BeamIncidences
+    reasons: tuple
+
+    @property
+    def tracked(self):
+        return (tuple(x if r == "ok" else None for x, r in zip(self.ranges, self.reasons)),
+                tuple(x if r == "ok" else 0. for x, r in zip(self.incidence, self.reasons)))
 
 
 class _BeamQuery(NamedTuple):
@@ -61,9 +73,39 @@ def prepare_beams(bridge, data):
 
 
 def cast_beams(query: _BeamQuery | None) -> tuple[BeamRanges, BeamIncidences]:
-    """Compute all four returns without advancing the sensor model or its RNG."""
+    """Give the device only stationary, non-self returns. Never see through an obstruction."""
+    return beam_returns(query).tracked
+
+
+def beam_returns(query: _BeamQuery | None) -> BeamReturns:
     if query is None:
-        return (None, None, None, None), (0., 0., 0., 0.)
+        return BeamReturns((-1,)*4, (None,)*4, (0.,)*4, ("dry",)*4)
+    ids, distances, valid, incidence = _ray_hits(query, DVL_RAY_GEOM_GROUPS)
+    model = query.model
+    reasons = []
+    for geom_id, hit in zip(ids, valid):
+        reason = "no_return"
+        if hit:
+            body = int(model.geom_bodyid[geom_id])
+            reason = "ok"
+            while body:
+                if body == query.exclude:
+                    reason = "self"
+                    break
+                if model.body_jntnum[body] or model.body_mocapid[body] >= 0:
+                    reason = "moving"
+                body = int(model.body_parentid[body])
+        reasons.append(reason)
+    ranges, cosines = _measurements(distances, valid, incidence)
+    return BeamReturns(tuple(ids.tolist()), ranges, cosines, tuple(reasons))
+
+
+def _measurements(distances, valid, incidence):
+    return (tuple(float(x) if ok else None for x, ok in zip(distances, valid)),
+            tuple(np.minimum(incidence, 1.).tolist()))
+
+
+def _ray_hits(query: _BeamQuery, groups: np.ndarray):
     model, data, origin_world, rotation_world_dvl, body_exclude, directions = query
     # All four beams share the same capture pose and exclusion mask.
     rays = np.asarray(directions, dtype=float) @ rotation_world_dvl.T
@@ -72,14 +114,37 @@ def cast_beams(query: _BeamQuery | None) -> tuple[BeamRanges, BeamIncidences]:
     ids = np.empty(n, dtype=np.int32)
     distances = np.empty(n)
     normals = np.zeros_like(rays)
-    mujoco.mj_multiRay(model, data, origin_world, rays.ravel(), DVL_RAY_GEOM_GROUPS,
+    mujoco.mj_multiRay(model, data, origin_world, rays.ravel(), groups,
                        True, body_exclude, ids, distances, normals.ravel(), n, np.inf)
     lengths = np.linalg.norm(normals, axis=1)
     valid = (ids >= 0) & (distances >= 0.) & np.isfinite(distances)
     projected = np.abs(np.einsum("ij,ij->i", rays, normals))
     incidence = np.divide(projected, lengths, out=np.zeros(n), where=valid & (lengths > 1e-12))
-    return (tuple(float(x) if ok else None for x, ok in zip(distances, valid)),
-            tuple(np.minimum(incidence, 1.).tolist()))
+    return ids, distances, valid, incidence
+
+
+def bottom_track(model: mujoco.MjModel, data: mujoco.MjData,
+                 site: str = "dvl_site", base: str = "base_link", *, surface_z: float = 0.):
+    """Return tracked ranges, incidences and rejection reasons at the sampled waterline.
+
+    The site orientation maps A50 FRD beam directions into world coordinates.
+    First hits on the vehicle or a moving body are rejected, never recast.
+    """
+    from .dvl_a50_sensor_model import beam_directions_frd
+
+    site_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, site)
+    base_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, base)
+    if site_id < 0 or base_id < 0:
+        raise ValueError("DVL site and base body must exist")
+    origin = np.asarray(data.site_xpos[site_id], dtype=float).copy()
+    if not np.isfinite(surface_z):
+        raise ValueError("Expected a finite DVL surface height")
+    query = None
+    if origin[2] < surface_z:
+        rotation = np.asarray(data.site_xmat[site_id], dtype=float).reshape(3, 3)
+        query = _BeamQuery(model, data, origin, rotation, base_id, beam_directions_frd())
+    hits = beam_returns(query)
+    return (*hits.tracked, hits.reasons)
 
 
 def dvl_beam_geometry_if_capture_due(
@@ -114,6 +179,9 @@ def dvl_capture_due(bridge: Any, sim_t: float) -> bool:
 
 
 __all__ = [
+    "BeamReturns",
+    "beam_returns",
+    "bottom_track",
     "BeamIncidences",
     "BeamRanges",
     "DVL_RAY_GEOM_GROUPS",

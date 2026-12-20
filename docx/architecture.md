@@ -4,6 +4,27 @@ See the [UT27 evidence and prior work](validation/ut27-evidence.md) for claim bo
 
 See the [UT27 experimental record](validation/ut27-stage2.md) for the integrated load path, CFD screening, DFKI errors, timing and reproduction steps.
 
+The [pilot station](communication.md#configure-the-vehicle-and-map) and [finite mission commands](subsea.md) use the same setup, scene builder, physics profile and actuator schedule. `make subsea` selects the Heavy pipeline preset. A live run uses one ArduSub pilot. Manual and guided control exchange ownership at neutral. Changing a view only consumes pose frames. A replacement must produce a matching frame, a disarmed heartbeat and the selected telemetry before the station switches to it.
+
+The old station launched a separate simulation for mission controls and dispatched headless flags before station selection. The shared path resolves options first. Each active world advances once per physics tick. A finite mission runs outside SITL and selects its own actuator targets. The recorder saves poses and sensor timing for replay. The matrix, Python session and finite CLI enter `open_mission`, which acquires the shared assembly, sensors and solver through `open_assembly`. The original semi-implicit Newton solver accepts only the stock Standard pool configuration on CPU. The legacy force adapter applies trim, drag and motor lag on the runner state in place of T200 and hull loads. The common step still owns integration, payload and contact accounting. The direct Python `Plant` API opens the same CPU assembly with the legacy force adapter. Call `close()` to release its observer and solver. A reset retires the entire previous assembly.
+
+Playback uses the same console in read-only mode. The recorded scene digest and sensor delivery times determine the view. The legacy station coroutine delegates to this console and opens no private listener. The original Python station class remains available for in-process offline use.
+
+```mermaid
+flowchart LR
+  Launch[make sim] --> Setup
+  Batch --> Setup
+  Setup --> Scene --> Runtime
+  Manual --> Pilot
+  Guidance --> Pilot
+  Pilot --> ArduSub --> Runtime
+  Finite[Finite reference control] --> Runtime
+  Runtime --> Step --> State
+  State --> Sensors --> Guidance
+  State --> LiveView
+  State --> Recording
+```
+
 ## BlueROV2 model boundaries
 
 | Component | Behavior | Record for comparisons |

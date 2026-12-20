@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ECHO field comparison · UUV-SIM</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;font:15px/1.45 system-ui,sans-serif;background:#10151a;color:#edf3f6;--edge:#38434c;--blue:#a2defc;--dim:#adbec9;--amber:#ffc36d}
+*{box-sizing:border-box}
+body{max-width:1720px;margin:0 auto;padding:0 clamp(14px,3vw,54px) 2rem}
+header,.strip,.controller,figcaption,.count,.labels,.frames{display:flex;align-items:center;gap:1rem}
+header{border-bottom:1px solid var(--edge);padding:1.3rem 0;flex-wrap:wrap}
+h1{font-size:1.28rem;margin:0}
+a{color:var(--blue);text-underline-offset:.23em}
+header a{margin-left:auto}
+.strip{padding:1.2rem 0;flex-wrap:wrap;gap:.6rem 1.4rem}
+small,.source,label,.labels,figcaption span,.notes{color:var(--dim)}
+.source{font-size:.95rem}
+time,output,.labels,.count,figcaption span{font: .91rem/1.25 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+#sample{font-weight:600;color:var(--amber)}
+.strip label{margin-left:auto}
+.controller{padding:.7rem 0;gap:.6rem}
+button,select{background:#202b34;color:#f6fbff;font:inherit;border:1px solid #495965;border-radius:4px;padding:.4rem .7rem;cursor:pointer;min-height:37px}
+button:hover,select:hover{border-color:var(--blue)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+#play{background:var(--blue);color:#0d2231;font-weight:680;min-width:92px}
+#seek{flex:1;min-width:50px;accent-color:var(--amber);cursor:pointer}
+.count{min-width:7.2rem;justify-content:center}
+.frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--edge);gap:1px;background:var(--edge);align-items:stretch}
+figure{margin:0;background:#141c23;min-width:0;display:flex;flex-direction:column}
+figcaption{padding:.72rem .85rem;font-weight:620;justify-content:space-between;gap:.2rem}
+figcaption span{font-size:.82rem}
+.frame{height:clamp(185px,20vw,345px);position:relative;overflow:hidden;background:#020609}
+.surface,.frame img{width:100%;height:100%;object-fit:contain;display:block}
+.surface{image-rendering:pixelated;background:#020609}
+img[hidden]{display:none}
+.labels{font-size:.82rem;justify-content:space-between;padding:.75rem .85rem}
+#offset{font-size:.84rem}
+#meta{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+#meta time{color:#cddce4}
+.profile{position:relative;background:#171f26;border-block:1px solid var(--edge);margin-top:1.2rem}
+#chart{width:100%;height:84px;display:block;cursor:crosshair;touch-action:none}
+#mark{position:absolute;top:0;bottom:0;width:2px;background:var(--amber);pointer-events:none}
+#split{position:absolute;border-left:1px dashed #879eae;top:0;bottom:0;pointer-events:none}
+.caption{display:flex;justify-content:space-between;gap:1rem;color:var(--dim);font-size:.85rem;margin-top:.4rem}
+.caption output{color:var(--blue)}
+.notes{max-width:100ch;margin:1.2rem 0;font-size:.92rem}
+.notes p{margin:.58rem 0}
+strong{color:#e6edf1}
+body.full .frame{height:clamp(320px,57vh,800px)}
+@media(max-width:950px){
+  .frames{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .frame{height:28vw}
+  figure:last-child{grid-column:1/-1}
+  figure:last-child .frame{height:clamp(210px,35vw,300px)}
+  .strip label{margin-left:0}
+  .strip{gap:1rem}
+}
+@media(max-width:650px){
+  :root{font-size:14px}
+  .frames{grid-template-columns:1fr}header{gap:.5rem}
+  header a{margin:0}
+  .frame{height:54vw}
+  .controller{flex-wrap:wrap}.controller input{order:4;flex-basis:100%;margin:.6rem 0}
+  .controller output{margin-left:auto}#play{min-width:76px}
+  .caption{font-size:.82rem;gap:.4rem}
+  #meta time{font-size:.83rem}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>ECHO field comparison</h1>
+  <span class="source">SOLAQUA · Fish farm</span>
+  <a href="comparison.html">Numerical comparison</a>
+</header>
+<main>
+  <div class="strip">
+    <div id="meta"><span id="sample"></span><output id="sequence"></output><time id="stamp"></time></div>
+    <label>Displayed rows
+      <select id="crop"><option value="64">0–63</option><option value="128" selected>0–127</option>
+        <option value="256">0–255</option><option value="0">Full array</option></select>
+    </label>
+  </div>
+  <div class="frames">
+    <figure>
+      <figcaption>Recorded ECHO <span>Processed</span></figcaption>
+      <div class="frame"><canvas class="surface" id="real" aria-label="Recorded ECHO samples"></canvas></div>
+      <div class="labels"><span>Beam index →</span><span class="rows"></span></div>
+    </figure>
+    <figure>
+      <figcaption>Simulated ECHO <span id="floor"></span></figcaption>
+      <div class="frame"><canvas class="surface" id="sim" aria-label="Simulated ECHO samples"></canvas></div>
+      <div class="labels"><span>Beam index →</span><span class="rows"></span></div>
+    </figure>
+    <figure>
+      <figcaption>Recorded camera <span>Nearest time</span></figcaption>
+      <div class="frame"><img id="camera" alt="Nearest recorded optical frame"></div>
+      <div class="labels"><span id="offset"></span></div>
+    </figure>
+  </div>
+  <div class="profile">
+    <canvas id="chart" aria-label="Estimated distance to the net over the paired pass, in metres"></canvas>
+    <i id="split"></i><i id="mark"></i>
+  </div>
+  <div class="caption"><span>Estimated net distance <output id="distance"></output></span>
+    <span>Dashed line marks the start of the holdout</span></div>
+  <div class="controller">
+    <button id="play">Play</button>
+    <button id="prev" aria-label="Previous frame">←</button><button id="next" aria-label="Next frame">→</button>
+    <input id="seek" type="range" step="1" min="0" value="0" aria-label="Frame">
+    <output id="counter" class="count"></output>
+  </div>
+  <aside class="notes">
+    <p><strong>Reading the images</strong> Both acoustic arrays show beam index to the right and row number downward.
+    The initial crop enlarges the near rows. Select Full array to see the entire capture.
+    Each image uses its own peak and an 8-bit square-root scale. Brightness cannot be compared directly.</p>
+    <p>The simulator follows estimated net distance at each recorded timestamp. Camera and sonar are paired by time.
+    Spatial alignment, sensor orientation, gain and the recorded range scale are unknown.
+    Only the simulated display has a floor fitted on the first half. The second half is held out.
+    Frames from this single pass are correlated.</p>
+  </aside>
+</main>
+<script>
+"use strict";
+const frames=@FRAMES@;
+const floor=@FLOOR@;
+const q=id=>document.getElementById(id);
+const seek=q("seek"), chart=q("chart"), crop=q("crop");
+const split=Math.floor(frames.length/2), last=frames.length-1;
+let current=0, playing=false, handle=0, startAt=0, revision=0;
+const elapsed=frames.map(row=>(row[0]-frames[0][0])/1e6);
+const span=elapsed[last]||1;
+seek.max=last;
+q("floor").textContent=floor+" dB floor";
+q("split").style.left=(100*elapsed[split]/span)+"%";
+
+function plot(){
+  chart.width=Math.max(10,Math.round(chart.clientWidth*devicePixelRatio));
+  chart.height=Math.max(10,Math.round(chart.clientHeight*devicePixelRatio));
+  const g=chart.getContext("2d"),w=chart.width,h=chart.height;
+  const d=Math.max(.01,...frames.map(r=>r[2]));
+  g.strokeStyle="#a2defc";g.lineWidth=1.4*devicePixelRatio;
+  g.beginPath();
+  frames.forEach((row,i)=>g.lineTo(w*elapsed[i]/span,h*(.9-.8*row[2]/d)));
+  g.stroke();
+}
+function paint(canvas, encoded, ticket){
+  const img=new Image();
+  img.onload=()=>{
+    if(ticket!==revision)return;
+    const rows=Math.min(img.height,Number(crop.value)||img.height);
+    canvas.width=img.width;canvas.height=rows;
+    canvas.getContext("2d",{alpha:false,willReadFrequently:true})
+      .drawImage(img,0,0,img.width,rows,0,0,img.width,rows);
+    canvas.parentNode.nextElementSibling.querySelector(".rows").textContent="Rows 0–"+(rows-1)+" ↓";
+  };
+  img.src="data:image/png;base64,"+encoded;
+}
+function show(i){
+  current=Math.min(last,Math.max(i,0));seek.value=current;
+  const r=frames[current], ticket=++revision;
+  q("counter").textContent=(current+1)+" / "+frames.length;
+  q("sample").textContent=current<split?'Fit':'Holdout';
+  q("sequence").textContent="Sequence "+r[1];
+  q("stamp").textContent=new Date(r[0]/1e6).toISOString().replace("T"," ").replace("Z"," UTC");
+  q("distance").textContent=r[2].toFixed(3)+" m";
+  q("mark").style.left=100*elapsed[current]/span+"%";
+  paint(q("real"),r[3],ticket);paint(q("sim"),r[4],ticket);
+  q("camera").hidden=!r[5];
+  if(r[5])q("camera").src="data:image/jpeg;base64,"+r[5];
+  q("offset").textContent=r[5]?"Offset "+(r[6]>0?"+":"")+(r[6]/1e6).toFixed(1)+" ms":"No optical frame within 70 ms";
+}
+function stop(){
+  clearTimeout(handle);playing=false;q("play").textContent="Play";
+}
+function jump(i){stop();show(i)}
+function tick(){
+  if(!playing)return;
+  let i=current;
+  const t=performance.now()-startAt;
+  while(i<last && elapsed[i+1]<=t)i++;
+  if(i!==current)show(i);
+  if(i===last){stop();return}
+  handle=setTimeout(tick,Math.max(1,elapsed[i+1]-t));
+}
+q("play").onclick=()=>{
+  if(playing){stop();return}
+  if(current===last)show(0);
+  playing=true;q("play").textContent="Pause";startAt=performance.now()-elapsed[current];tick();
+};
+q("prev").onclick=()=>jump(current-1);
+q("next").onclick=()=>jump(current+1);
+seek.oninput=()=>jump(Number(seek.value));
+crop.onchange=()=>{document.body.classList.toggle("full",crop.value==="0");show(current)};
+chart.onpointerdown=e=>{
+  const t=e.offsetX/chart.clientWidth*span;
+  const i=elapsed.findIndex(v=>v>=t);jump(i<0?last:i);
+};
+document.addEventListener("keydown",e=>{
+  if(e.target.matches("input,select"))return;
+  if(e.key==="ArrowRight")jump(current+1);
+  else if(e.key==="ArrowLeft")jump(current-1);
+  else if(e.key===" "&&!e.target.matches("button")){e.preventDefault();q("play").click()}
+});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
+window.addEventListener("resize",plot);
+plot();show(0);
+</script>
+</body>
+</html>

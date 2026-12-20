@@ -24,6 +24,7 @@ def _hull_load(
     twists: wp.array(dtype=wp.spatial_vector), body_f: wp.array(dtype=wp.spatial_vector),
     currents: wp.array(dtype=wp.vec3), reaction: wp.array(dtype=wp.vec3),
     fractions: wp.array(dtype=float), centroids: wp.array(dtype=wp.vec3),
+    buoyancy: wp.array(dtype=wp.vec4),
     coeff: wp.array(dtype=float), reference: wp.vec3, cob_offset: wp.vec3,
     displacement_center: wp.vec3, surface: float, half_height: float, linear: int,
     slope: float, blend: float, lift: float, torque_scale: float, heave_scale: float,
@@ -71,6 +72,7 @@ def _hull_load(
             ad = ad * (1.0 - wp.sign(av) * yaw_asymmetry)
         torque_body[axis] = -(ad + coeff[9 + axis] * wp.abs(av)) * av * wet
     buoy = wp.vec3(0.0, 0.0, lift * buoyancy_wet)
+    buoyancy[i] = wp.vec4(point[0], point[1], point[2], buoy[2])
     force = wp.quat_rotate(q, force_body) + buoy
     if surface_heave > 1.0e-9:
         force = force + wp.vec3(0.0, 0.0, -surface_heave * wp.max(0.0, 4.0 * wet * (1.0 - wet)) * vworld[2])
@@ -106,6 +108,12 @@ def _added_mass_load(ids: wp.array(dtype=int), poses: wp.array(dtype=wp.transfor
     wet = fractions[i]
     body_f[h] = body_f[h] + wp.spatial_vector(wp.quat_rotate(q, wp.vec3(force)) * wet,
                                               wp.quat_rotate(q, wp.vec3(torque)) * wet)
+
+
+@wp.kernel
+def _batch_interval(ticks: wp.array(dtype=int), dt: wp.float64, elapsed: wp.array(dtype=wp.float64)):
+    i = wp.tid()
+    elapsed[i] = wp.where(ticks[i] > 0, dt, wp.float64(0.0))
 
 
 class WarpVehicleHull:
@@ -144,8 +152,6 @@ class WarpVehicleHull:
         added = np.asarray(hyd.added_mass_diag, dtype=np.float64)
         if added.shape != (6,) or not np.isfinite(added).all() or np.any(added < 0):
             raise ValueError("added_mass_diag must contain six finite nonnegative coefficients")
-        if np.any(added) and self.count != 1:
-            unsupported.append("added mass requires one world")
         if hyd.current_field_runtime.field.config.active:
             unsupported.append("current_field")
         if hs.active_body_components or hs.active_buoyancy_points or hs.hydrostatic_restoring_active:
@@ -208,6 +214,7 @@ class WarpVehicleHull:
         else:
             self.fractions = wp.zeros(self.count, dtype=float, device=self.device)
             self.centroids = wp.zeros(self.count, dtype=wp.vec3, device=self.device)
+        self.buoyancy = wp.zeros(self.count, dtype=wp.vec4, device=self.device)
 
     def launch(self, state, reaction_world):
         """Accumulate water loads and the supplied world reaction torque."""
@@ -215,7 +222,7 @@ class WarpVehicleHull:
             self.geometry.launch(state)
         wp.launch(_hull_load, dim=self.count, device=self.device,
                   inputs=[self.ids, state.body_q, state.body_qd, state.body_f, self.currents,
-                          reaction_world, self.fractions, self.centroids, self.coeff, self.reference,
+                          reaction_world, self.fractions, self.centroids, self.buoyancy, self.coeff, self.reference,
                           self.cob, self.center, self.surface, self.half_height, self.linear,
                           self.slope, self.blend, self.lift, self.torque_scale, self.heave_scale,
                           self.surface_heave, self.yaw_asymmetry, int(self.geometry is not None)])
@@ -229,6 +236,17 @@ class WarpVehicleHull:
                           self.fractions, self.added, self.previous, self.elapsed])
         self._interval_ready = False
 
+    def set_batch_interval(self, ticks, dt):
+        """Recompute each interval on the device, including captured reset ticks."""
+        wp.launch(_batch_interval, self.count, device=self.device,
+                  inputs=[ticks, wp.float64(dt), self.elapsed])
+        self._interval_ready = True
+
+    def reset_history(self, world):
+        if self.added_mass_active:
+            self.previous[world:world+1].zero_()
+            self.elapsed[world:world+1].zero_()
+
     def set_history_interval(self, elapsed):
         """Set the next interval, with zero reseeding acceleration history.
 
@@ -238,7 +256,7 @@ class WarpVehicleHull:
         if self.added_mass_active:
             if not np.isfinite(elapsed) or elapsed < 0:
                 raise ValueError("History interval must be finite and nonnegative")
-            self._elapsed_view[0] = elapsed
+            self._elapsed_view[:] = elapsed
             wp.copy(self.elapsed, self._elapsed_host)
             self._interval_ready = True
 

@@ -9,7 +9,7 @@ from .battery import update_battery
 from .dvl_a50_sensor_model import A50SensorSample
 from .ros2_dvl_beam_geometry import dvl_capture_due, dvl_beam_geometry_from_mujoco
 from .ros2_dvl_sensor_runtime import advance_dvl_sensor_runtime
-from .simulation_clock import SimulationClock
+from .simulation_clock import clock_for
 
 
 class _A50Input(NamedTuple):
@@ -38,9 +38,7 @@ def _advance_a50(owner, geometry, sim_t, snapshot, due, worker=None, *, beams=No
 
 def publish_snapshot(owner, data, sim_t, snapshot, *, general_due=True):
     """Share a simulation clock and electrical estimate across consumers."""
-    clock = getattr(owner, "simulation_clock", None)
-    if clock is None:
-        clock = owner.simulation_clock = SimulationClock()
+    clock = clock_for(owner)
     clock.update(sim_t)
     journal = getattr(owner, "job_trace", None)
     if general_due:
@@ -51,6 +49,8 @@ def publish_snapshot(owner, data, sim_t, snapshot, *, general_due=True):
             journal.battery = time.perf_counter() - started
 
     native = getattr(owner, "native_sensors", None)
+    if general_due and (publish_assembly := getattr(native, "publish_assembly", None)) is not None:
+        publish_assembly(data)
     source = getattr(owner, "sensor_input", None)
     if source is not None and not owner._enable_ros:
         # The TCP device needs modeled A50 reports, not a complete ROS publish

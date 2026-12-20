@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "selection": {
+    "group": "mix01",
+    "nominal": "pairmix01",
+    "law": "mixed_pressure",
+    "study": "3ab9a3de8b22de1a460ce343b03e456aa292ae9e73a9f5677c27abf78c3eaaa2",
+    "firmware": "f2af3c7ed2907be914c41d8512654a77498d3870",
+    "purpose": "Fixed candidate for a generalization audit. No post-audit selection."
+  },
+  "sources_sha256": {
+    "surface/mesh01/surface.npy": "c67cbe62f8ce9be2e6e12449f9cfe2892fb80395b97a7af66942f0f616e253e1",
+    "wake/rays.npy": "a2fd284e5c031f1e709336bc0d7bd646ea1361fe9d935a03cfeb4e5c6323f71f",
+    "hydro410/mass.json": "5f5c2810dd5201c3c45f3e51555e0014c701c14f3535b09ea75e21c623e23d19",
+    "surface/fit01/law.json": "0970aa695c17cb56908abb67667c0e790ff9c1cda0499891032d1f5127ab8782",
+    "hydro410/selected.json": "1beebc7b7b71f9b8ee2769f97ad4a86ad8354e43d0f465550ba213ad1e486782",
+    "balance410/identification.json": "566f3dffb4c58ef757d6d70cdf4703bf53ffed2134975df6fdeeeeeb94201934"
+  },
+  "coefficients_sha256": "7fac7f4c7a600307796553a31dfcfdeb76ff80d18536606d65703e324ab39803",
+  "model": "Standard six, fully immersed, body FLU about COM, SI",
+  "facets": "rx ry rz (m), outward nx ny nz, area (m^2)",
+  "rays": "motor (0-based), direction, normal, moment arm cross normal (m), area share, jet speed (m/s/sqrt(N))",
+  "added": "symmetric 6x6, kg, kg m and kg m^2",
+  "pressure_scale": 1.2357330352676066,
+  "rotational_damping_Nms": [
+    2.9999999999892277,
+    2.6716295167458237,
+    2.2240939823433017
+  ],
+  "lift_N": 96.94349757037067,
+  "sealed_arm_m": [
+    0.005700716054482377,
+    -2.0617765567600803e-20,
+    0.045201802164832286
+  ],
+  "moment_offset_y_m": 0.0116742170787811
+}

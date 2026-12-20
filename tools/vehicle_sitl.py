@@ -76,7 +76,7 @@ class CustomConsole(Console):
     """Serve the standard control station with truthful custom-vehicle labels."""
 
     def __init__(self, pilot, port, vehicle, names, *, scene=None):
-        super().__init__(pilot, port, viewer_mode="none")
+        super().__init__(pilot, port, viewer_mode="none", missions=False)
         self.scene_path = scene
         self.vehicle = vehicle
         self.names = names

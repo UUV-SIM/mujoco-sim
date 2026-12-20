@@ -230,3 +230,20 @@ def test_batched_voltage_immersion_reversal_sweep(simulator, device, inflow):
     np.testing.assert_allclose(motors.rpm.numpy(), expected_rpm, rtol=1e-4, atol=.05)
     np.testing.assert_allclose(motors.force.numpy(), expected_force, rtol=1e-4, atol=.002)
     np.testing.assert_allclose(motors.amps.numpy(), expected_amps, rtol=1e-4, atol=.002)
+
+
+def test_propulsion_controls_do_not_overwrite_interleaved_payload(simulator):
+    sim = simulator('--engine', 'mujoco', '--profile', 'bluerov2_cfd')
+    actuator = sim.thruster_actuator
+    # Simulate a joint actuator inserted between six site actuators.
+    actuator.model = SimpleNamespace(nu=7, site_pos=actuator.model.site_pos,
+                                     body_ipos=actuator.model.body_ipos)
+    actuator.actuator_ids = {name: i + (i >= 3) for name, i in actuator.actuator_ids.items()}
+    actuator.actuator_ids["arm_motor"] = 3
+    actuator.ctrlrange = np.insert(actuator.ctrlrange, 3, [-8., 8.], axis=0)
+    motors = WarpT200(actuator, np.array([0], np.int32), 'cpu')
+    assert motors.nu == 6
+    state = SimpleNamespace(body_q=wp.array(np.array([[0, 0, -1, 0, 0, 0, 1]], np.float32), dtype=wp.transform, device='cpu'), body_qd=wp.zeros(1, dtype=wp.spatial_vector, device='cpu'))
+    ctrl = wp.full(7, 123., dtype=wp.float32, device='cpu')
+    motors.launch(state, SimpleNamespace(mujoco=SimpleNamespace(ctrl=ctrl)), wp.zeros((1, 6), dtype=float, device='cpu'), wp.zeros(1, dtype=float, device='cpu'), wp.zeros(1, dtype=wp.vec3, device='cpu'))
+    assert ctrl.numpy()[3] == 123.

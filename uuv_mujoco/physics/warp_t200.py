@@ -91,7 +91,7 @@ def _inverse_rpm(rpms: wp.array2d(dtype=wp.float64), forces: wp.array2d(dtype=wp
 
 
 @wp.kernel
-def _update(ids: wp.array(dtype=int), pose: wp.array(dtype=wp.transform), twist: wp.array(dtype=wp.spatial_vector),
+def _update(ids: wp.array(dtype=int), actuator_ids: wp.array(dtype=int), stride: int, pose: wp.array(dtype=wp.transform), twist: wp.array(dtype=wp.spatial_vector),
             targets: wp.array2d(dtype=wp.float32), dt: wp.array(dtype=wp.float32), currents: wp.array(dtype=wp.vec3),
             voltage: wp.array(dtype=wp.float32), grid: wp.array(dtype=wp.float64), pwm_grid: wp.array(dtype=wp.float64),
             rpm_surface: wp.array2d(dtype=wp.float64), force_surface: wp.array2d(dtype=wp.float64),
@@ -107,7 +107,7 @@ def _update(ids: wp.array(dtype=int), pose: wp.array(dtype=wp.transform), twist:
             force: wp.array2d(dtype=wp.float32), ctrl: wp.array(dtype=wp.float32),
             invalid: wp.array2d(dtype=int)):
     world, motor = wp.tid()
-    index = world * targets.shape[1] + motor
+    index = world * stride + actuator_ids[motor]
     step = dt[world]
     if step < 0.0:
         ctrl[index] = force[world, motor]
@@ -209,14 +209,18 @@ class WarpT200:
         if not perf.get("active") or not perf.get("direct") or any(k not in perf for k in
                 ("rpm_surface", "force_surface", "current_surface", "voltage_grid", "pwm")):
             raise ValueError("WarpT200 requires measured direct RPM, force and current surfaces")
-        count = actuator.model.nu
-        names = [None] * count
-        for name, aid in actuator.actuator_ids.items():
-            if aid < 0 or aid >= count or names[aid] is not None:
-                raise ValueError("invalid actuator index mapping")
-            names[aid] = name
-        if any(name is None or name not in actuator.all_thruster_names for name in names):
-            raise ValueError("all actuators must map to fixed T200 mounts")
+        stride = actuator.model.nu
+        pairs = sorted(((name, actuator.actuator_ids.get(name, -1)) for name in actuator.all_thruster_names),
+                       key=lambda item: item[1])
+        names = [name for name, _ in pairs]
+        indices = [index for _, index in pairs]
+        if (not names or len(set(indices)) != len(indices)
+                or any(index < 0 or index >= stride for index in indices)
+                or any(name not in actuator._fixed_mounts for name in names)):
+            raise ValueError("invalid actuator index mapping")
+        count = len(names)
+        self.names, self.stride = names, stride
+        self.actuator_ids = wp.array(np.asarray(indices, np.int32), dtype=int, device=device)
         bodies = [actuator._fixed_mounts[name][0] for name in names]
         if len(set(bodies)) != 1:
             raise ValueError("thrusters must share one fixed hull body")
@@ -241,7 +245,7 @@ class WarpT200:
         tau = [thruster_tau(actuator, n, params) for n in names]
         self.up, self.down = array64([t[0] for t in tau]), array64([t[1] for t in tau])
         self.scale = array64([actuator.thruster_direct_scale.get(n, 1.) for n in names])
-        self.low, self.high = array64(actuator.ctrlrange[:, 0]), array64(actuator.ctrlrange[:, 1])
+        self.low, self.high = array64(actuator.ctrlrange[indices, 0]), array64(actuator.ctrlrange[indices, 1])
         self.spin = wp.array(np.array([actuator.prop_spin_sign.get(n, 1.) for n in names], np.float32), dtype=wp.float32, device=device)
         yaw = [actuator.yaw_torque_thruster_scales.get(n, actuator.yaw_torque_scale) - 1. if n in actuator.yaw_thrusters else 0. for n in names]
         self.yaw = wp.array(np.asarray(yaw, np.float32), dtype=wp.float32, device=device)
@@ -258,10 +262,10 @@ class WarpT200:
         p = self.params
         f = p.inflow
         ctrl = control.mujoco.ctrl
-        if ctrl.ndim != 1 or ctrl.shape[0] != self.worlds * self.nu:
+        if ctrl.ndim != 1 or ctrl.shape[0] != self.worlds * self.stride:
             raise ValueError("expected flat Newton control array matching worlds and actuator count")
         wp.launch(_update, dim=(self.worlds, self.nu), device=self.device,
-                  inputs=[self.ids, state.body_q, state.body_qd, targets, motor_dt, currents, self.voltage,
+                  inputs=[self.ids, self.actuator_ids, self.stride, state.body_q, state.body_qd, targets, motor_dt, currents, self.voltage,
                           self.grid, self.pwm_grid, self.rpm_surface, self.force_surface, self.current_surface,
                           self.positions, self.axes, self.com, self.direction, self.up, self.down, self.scale,
                           self.low, self.high, self.air, self.half, self.water_z, self.linear, p.command_limit,

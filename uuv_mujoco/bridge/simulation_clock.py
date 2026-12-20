@@ -10,6 +10,14 @@ def to_nanoseconds(seconds: float) -> int:
     return round(seconds * 1_000_000_000)
 
 
+def clock_for(owner):
+    """Use the same clock whether the first consumer is a publisher or a snapshot."""
+    clock = getattr(owner, "simulation_clock", None)
+    if clock is None:
+        clock = owner.simulation_clock = SimulationClock()
+    return clock
+
+
 class SimulationClock:
     """Observe physics time without consulting the wall clock or a ROS node.
 

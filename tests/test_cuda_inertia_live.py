@@ -46,15 +46,23 @@ def test_live_wrench_and_history_matches_cpu(device):
         forces.zero_()
         hull.set_history_interval(0. if reseed else .0005)
         hull.launch(state, reaction)
+        np.testing.assert_allclose(hull.buoyancy.numpy()[0], np.r_[runtime.last_buoy_point,
+                                                                runtime.last_buoy_force[2]], atol=1.e-5)
         np.testing.assert_allclose(forces.numpy()[0, :3], expected[:3], atol=.005, rtol=1e-4)
         np.testing.assert_allclose(forces.numpy()[0, 3:], expected[3:], atol=.001, rtol=1e-4)
 
 
-def test_multiple_worlds_and_unstable_mass_rejected(device):
+def test_per_world_mass_history_and_unstable_mass_rejected(device):
     runtime = plant()
     runtime.hydrodynamics.added_mass_diag[0] = .2
-    with pytest.raises(ValueError, match="one world"):
-        WarpVehicleHull(runtime, np.array([0, 1]), device)
+    hull = WarpVehicleHull(runtime, np.array([0, 1]), device)
+    ticks = wp.array([0, 7], dtype=int, device=device)
+    hull.set_batch_interval(ticks, .0005)
+    np.testing.assert_allclose(hull.elapsed.numpy(), [0., .0005])
+    hull.previous.fill_(wp.spatial_vectord(1., 2., 3., 4., 5., 6.))
+    hull.reset_history(1)
+    np.testing.assert_array_equal(hull.previous.numpy(), [[1, 2, 3, 4, 5, 6], [0]*6])
+    np.testing.assert_array_equal(hull.elapsed.numpy(), [0., 0.])
     runtime.hydrodynamics.added_mass_diag[0] = runtime.model.body_mass[runtime.base_id] * 2
     with pytest.raises(ValueError, match="stability"):
         WarpVehicleHull(runtime, np.array([0]), device)

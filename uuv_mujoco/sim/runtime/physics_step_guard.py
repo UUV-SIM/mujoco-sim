@@ -7,7 +7,22 @@ from pathlib import Path
 import numpy as np
 
 
-def step_with_reset_guard(mujoco, model, data) -> None:
+def solver_contacts(driver, data):
+    """Return the last solver contact count before refreshing the query scene."""
+    if getattr(driver, "resident_cuda", False):
+        return int(driver.plant.frame.status[3])
+    return int(getattr(driver, "contact_data", data).ncon)
+
+
+def record_contacts(driver, data, counts):
+    contacts = solver_contacts(driver, data)
+    counts["steps"] = counts.get("steps", 0) + 1
+    if contacts:
+        counts["contact_steps"] = counts.get("contact_steps", 0) + 1
+        counts["max_contacts"] = max(counts.get("max_contacts", 0), contacts)
+
+
+def step_with_reset_guard(mujoco, model, data, counts=None) -> None:
     """Advance physics, saving the preceding state if MuJoCo resets or diverges."""
     previous_time = float(data.time)
     # Save a compact state, not the mesh/model or the full contact workspace.
@@ -39,6 +54,8 @@ def step_with_reset_guard(mujoco, model, data) -> None:
     )
     failed |= not (math.isfinite(data.time) and _finite(data.qpos) and _finite(data.qvel) and _finite(data.qacc))
     if not failed:
+        if counts is not None:
+            record_contacts(mujoco, data, counts)
         return
     folder = Path(__file__).resolve().parents[2] / "generated" / "physics_failures"
     folder.mkdir(parents=True, exist_ok=True)

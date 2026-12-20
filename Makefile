@@ -16,10 +16,16 @@ export NO_MKDOCS_2_WARNING := 1
 
 help:
 	@echo 'make agent-install | agent-status | agent-check | agent-verify | agent-handoff | agent-watch MODE=status'
+	@echo 'make fluid-r147 (optional local SIMD acceleration for the R147 panel sum)'
 	@echo 'make fluid-cpu  (optional Standard CPU loads, C++17 and OpenMP)'
-	@echo 'make research-setup | research | transport-check | ros2-adapter | blue-setup | blue | viser-setup | viser | motion-check | web-setup | web'
+	@echo 'make research-setup | research | transport-check | ros2-adapter | blue-setup | sim | blue | viser-setup | viser | subsea | motion-check | web-setup | web'
 	@echo 'make setup | run | sitl-setup | sitl | headless [ARGS="--steps 2000"] | test | test-jazzy | ros2-build | ros2'
 	@echo 'make docs-setup | docs | docs-serve | docs-check [BASE=origin/main] | docs-api | docs-snapshot VERSION=vX.Y.Z'
+
+.PHONY: fluid-r147
+fluid-r147:
+	$(CXX) -std=c++17 -O3 -march=native -fPIC -shared -fopenmp-simd -ffp-contract=off -fno-math-errno \
+		uuv_mujoco/physics/r147.cpp -o uuv_mujoco/physics/_r147.so
 
 .PHONY: fluid-cpu
 fluid-cpu:
@@ -63,18 +69,22 @@ transport-check:
 ros2-adapter:
 	SIM_ENV=$(SIM_ENV) bash ros2/zenoh_adapter.bash $(ARGS)
 
-.PHONY: blue-setup viser-setup viser blue motion-check
+.PHONY: blue-setup viser-setup sim viser subsea blue motion-check
 blue-setup: research-setup
 	$(PYTHON) -m pip install -r requirements-station.txt
 
 viser-setup: research-setup
 	$(PYTHON) -m pip install -r requirements-viser.txt
 
-viser:
-	$(PYTHON) -m uuv_mujoco.viser_app --viewer viser $(DEVICE_FLAGS) $(ARGS)
+# Opt in by placing trusted, generated local review files in the asset cache.
+SUBSEA_FLAGS = $(if $(and $(wildcard .subsea-assets/field-review/comparison.html),$(wildcard .subsea-assets/field-review/timeline.html)),--field-review .subsea-assets/field-review)
 
-blue:
-	$(PYTHON) -m uuv_mujoco.viser_app --profile bluerov2_cad $(DEVICE_FLAGS) $(ARGS)
+# All live sessions enter through the same scene, controller and station.
+subsea: SIM_PRESET := --preset subsea
+blue: SIM_PRESET = $(if $(filter --headless,$(ARGS)),,--viewer mujoco)
+sim viser subsea blue:
+	$(PYTHON) -m uuv_mujoco.simulator $(SIM_FLAGS) $(ARGS)
+SIM_FLAGS = $(if $(filter --trace --trace=%,$(ARGS)),,$(SIM_PRESET) $(DEVICE_FLAGS) $(if $(filter --headless,$(ARGS)),,$(SUBSEA_FLAGS)))
 
 motion-check:
 	$(PYTHON) -m tools.motion_check $(ARGS)

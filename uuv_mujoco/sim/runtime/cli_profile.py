@@ -13,6 +13,7 @@ def add_profile_args(
     profile_path: Path,
     thruster_perf_path: Path,
 ) -> None:
+    parser.add_argument("--station-loadout", help="Validated JSON vehicle, tool, sonar, DVL and map")
     parser.add_argument("--vehicle-manifest", help="Custom vehicle JSON motor mapping")
     parser.add_argument("--sitl-mixer", choices=("vectored",), default=None,
                         help="Explicitly validate a custom vehicle against the local ArduSub VECTORED mixer")

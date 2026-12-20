@@ -72,7 +72,7 @@ def test_readiness_uses_real_cuda_marker_and_graph():
 
 
 @pytest.mark.parametrize("device,engine,timeout", [
-    ("cpu", "mujoco", None), ("cpu", "newton-mujoco", 60.), ("cuda", "newton-mujoco", 60.),
+    ("cpu", "mujoco", None), ("cpu", "newton-mujoco", 60.), ("cuda", "newton-mujoco", 240.),
 ])
 def test_newton_solver_allows_cold_firmware_startup(tmp_path, monkeypatch, device, engine, timeout):
     from unittest.mock import Mock

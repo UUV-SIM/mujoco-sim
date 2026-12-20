@@ -47,7 +47,11 @@ def build_runtime_physics_setup_result(
         if getattr(bridge, "enable_sitl", False) and "UUV_LOCAL_PLANT_FD" in os.environ:
             import socket
             from bridge.plant_link import PlantLink
-            bridge._plant_link = PlantLink(
+            link_type = PlantLink
+            if getattr(args, "arm", None) is not None:
+                from uuv_mujoco.station_payload import ToolLink
+                link_type = ToolLink
+            bridge._plant_link = link_type(
                 socket.socket(fileno=int(os.environ.pop("UUV_LOCAL_PLANT_FD"))),
                 render=os.environ.pop("UUV_LOCAL_RENDER", "0") == "1",
             )

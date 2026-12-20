@@ -33,15 +33,18 @@ def apply_common_step_physics(
             owner.mujoco.pause_inertia_history()
         if not is_paused:
             started = time.perf_counter()
+            if getattr(owner, "payload", None) is not None:
+                owner.payload.apply()
             owner.mujoco.prepare(owner.data, thruster_due, thr_dt)
-            step_with_reset_guard(owner.mujoco, owner.model, owner.data)
+            step_with_reset_guard(owner.mujoco, owner.model, owner.data, getattr(owner, "contact_counts", None))
             record_step_phase(owner, "mj_step", time.perf_counter() - started)
             owner.apply_initial_depth_hold()
             owner.update_propeller_visuals(thr_dt)
         owner.emit_thruster_debug()
         owner.enforce_descent_contract()
         return
-    if thruster_due:
+    legacy = getattr(owner, "legacy", None)
+    if thruster_due and legacy is None:
         started = time.perf_counter()
         owner.update_thruster_forces(thr_dt)
         if journal is not None:
@@ -55,15 +58,24 @@ def apply_common_step_physics(
     owner.process_pending_initial_depth_release()
     owner.apply_initial_depth_hold()
     started = time.perf_counter()
-    owner.apply_underwater_wrench(owner.model.opt.timestep if not is_paused else 0.0)
+    if legacy is None:
+        owner.apply_underwater_wrench(owner.model.opt.timestep if not is_paused else 0.0)
+    elif not is_paused:
+        legacy.prepare_step(owner)
+    if getattr(owner, "payload", None) is not None and not is_paused:
+        owner.payload.apply()
     record_step_phase(owner, "wrenches", time.perf_counter() - started)
     owner.emit_thruster_debug()
     owner.enforce_descent_contract()
 
     if not is_paused:
         started = time.perf_counter()
-        step_with_reset_guard(owner.mujoco, owner.model, owner.data)
+        step_with_reset_guard(owner.mujoco, owner.model, owner.data, getattr(owner, "contact_counts", None))
         if owner.mujoco is mujoco:
+            # Position refresh invalidates the native solver's force addresses.
+            contacts = getattr(owner, "native_contact_data", None)
+            if contacts is not None:
+                mujoco.mj_copyData(contacts, owner.model, owner.data)
             # mj_step integrates after evaluating transforms. Refresh the next
             # load inputs without solving for acceleration or advancing again.
             mujoco.mj_fwdPosition(owner.model, owner.data)

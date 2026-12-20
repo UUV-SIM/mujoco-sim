@@ -1,5 +1,19 @@
 # Migration guide
 
+## One live simulator and finite missions
+
+Use `make sim` to start the shared station. The default is Standard in the pool with Ping360 and DVL. The `viser`, `blue` and `subsea` targets use the same command parser. The last target selects the Heavy pipeline preset. Pass simulator flags inside `ARGS`, for example `make sim ARGS="--headless --out ../runs/survey"`. The former independent mission server is no longer launched from the pilot. See [mission commands](subsea.md) for scored finite runs and recorded playback. The `subsea run` and `subsea serve` subcommands use the same launcher. The `subsea matrix` benchmark uses the same finite executor and defaults to the original CPU direct-force controller. Select `--engine mujoco` or `--engine newton-mujoco` to change the benchmark solver. Only `newton-mujoco` accepts `--device cuda`.
+
+The live station offers short guidance and full reference missions on the existing armed vehicle. **Return to manual** centers the sticks. A fixture change requires an idle, disarmed run and starts a new generation. A saved trace opens read-only with `--trace PATH`. Playback uses the same console. It opens the recorded scene and timeline without starting ArduSub or stepping a solver. The station keeps local field reports separate from live sensor frames.
+
+`viser_app.main(argv=None)` accepts the shared simulator flags. `viser_scene.PoolScene` is now an import alias of `station_session.LiveView`. Existing scene construction, `view(mode)` and `draw(frame)` work through that class. The old per-client `focus` method is no longer exposed. The shared display owns camera setup and teardown.
+
+`SensorRuntime` accepts `enable_dvl`, which defaults to true. `SensorPublisher` accepts optional keyword-only `setup` and `arm` arguments for assembly measurements. `NewtonMuJoCoStep` accepts keyword-only `composed=False`. Existing calls keep the default behavior. Pilot runtime identity and handover metadata are included in optional station logs. Existing replay bundles retain their recording format.
+
+Use `--engine newton` for the original CPU semi-implicit solver with the stock Standard pool loadout. The `--engine legacy` option selects native CPU MuJoCo with the original force allocation, drag, trim and motor lag. It defaults to Heavy pipeline inspection. Live SITL requires `--dt 0.0005`. Finite legacy trials retain `--dt 0.002` by default and accept values from 0.0001 to 0.002 seconds.
+
+For an isolated station, set `UUV_STATION_BASE_PORT` to the first of eight unused local ports. The active and staged runs use MAVSDK offsets 0 and 1, simulation pairs 2–3 and 4–5, Zenoh offsets 6 and 7, and SITL instances 180 and 181. Choose an independent HTTP port with `--port`. Omitting the environment variable preserves the original endpoints.
+
 ## Separate local viewer and web station
 
 `viser_app.Console(pilot, port)` now starts MuJoCo Viewer when the live station runs.

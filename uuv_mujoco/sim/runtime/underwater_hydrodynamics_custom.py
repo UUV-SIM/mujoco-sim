@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from physics.hull import diagonal_wrench
+from physics.hull import damping_coefficients, diagonal_wrench
 
 
 def apply_custom_hydrodynamics(
@@ -34,27 +34,10 @@ def apply_custom_hydrodynamics(
 
     rel_flow_world = hyd.water_current_world - (base_rot @ lin_vel_body)
     immersed_added_mass = hyd.added_mass_diag * coefficient_scales.added_mass_diag * submerged
-    immersed_linear_damping = (
-        hyd.linear_damping_diag * coefficient_scales.linear_damping_diag * submerged
+    immersed_linear_damping, immersed_quadratic_damping = damping_coefficients(
+        hyd, nu_rel_body, coefficient_scales.linear_damping_diag,
+        coefficient_scales.quadratic_damping_diag, submerged,
     )
-    immersed_quadratic_damping = (
-        hyd.quadratic_damping_diag * coefficient_scales.quadratic_damping_diag * submerged
-    )
-    reverse = getattr(hyd, "negative_velocity_damping", None)
-    if reverse is not None:
-        # Choose by vehicle velocity relative to water before applying heave scaling.
-        negative = nu_rel_body[:3] < 0.
-        for target, scale, coeff in (
-            (immersed_linear_damping, coefficient_scales.linear_damping_diag, reverse[0]),
-            (immersed_quadratic_damping, coefficient_scales.quadratic_damping_diag, reverse[1]),
-        ):
-            np.copyto(target[:3], coeff * scale[:3] * submerged, where=negative)
-    immersed_linear_damping[2] *= hyd.heave_damping_scale
-    immersed_quadratic_damping[2] *= hyd.heave_damping_scale
-    # Positive profile asymmetry increases drag during right turns (negative FLU yaw rate).
-    asymmetry = getattr(hyd, "yaw_damping_asymmetry", 0.0)
-    if asymmetry:
-        immersed_linear_damping[5] *= 1.0 - np.sign(nu_rel_body[5]) * asymmetry
 
     hydro_wrench_body = diagonal_wrench(
         nu_rel_body, rel_acc_body, immersed_linear_damping,

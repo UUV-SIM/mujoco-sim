@@ -123,3 +123,24 @@ def test_cuda_graph_uses_updated_state():
     wp.capture_launch(capture.graph)
     wp.synchronize_device('cuda:0')
     assert out.numpy()[55] == pytest.approx(-.75+model.site('bar30_site').pos[2],abs=1e-6)
+
+
+def test_optional_dvl_and_batched_offset():
+    spec=mj.MjSpec.from_file(str(SCENE))
+    for sensor in list(spec.sensors):
+        spec.delete(sensor)
+    spec.delete(spec.site('dvl_site'))
+    model=spec.compile()
+    mounts=WarpMounts(model,'cpu')
+    q=np.zeros((2,model.nq),np.float32)
+    q[:,3]=1.
+    q[:,2]=[-1.,-2.]
+    state=SimpleNamespace(qpos=wp.array(q,dtype=float,device='cpu'), qvel=wp.zeros((2,model.nv),dtype=float,device='cpu'), qacc=wp.zeros((2,model.nv),dtype=float,device='cpu'))
+    out=wp.full(29,777.,dtype=float,device='cpu')
+    mounts.launch(state,out,offset=5)
+    values=out.numpy()
+    assert mounts.has_dvl is False
+    np.testing.assert_array_equal(values[:5],777.)
+    np.testing.assert_array_equal(values[8:11],0.)
+    np.testing.assert_array_equal(values[20:23],0.)
+    assert values[13] != values[25]

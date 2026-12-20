@@ -2,9 +2,83 @@
 
 Handoff reviewed at `76362a8` on 16 December 2026. The Ping360 worker comparison uses `ec18ac6` as the baseline. Run `make agent-status` and inspect Git before using this summary. The agent state file is local and may be newer than this shared document. Update this page when a task changes priorities, design decisions or validated results, and link evidence rather than copying machine-generated histories.
 
-## Goal and current state
+## Common simulator integration
 
-Follow the [execution plan](blue-steps-1-8.md). The journal below supersedes the starting evidence and original priority list. All trials target Standard six on localhost. Physical equipment, other vehicles and the paper campaign remain deferred.
+20 December 2026. Core verified the frozen display handoff and reconciled the pool surfaces, initial forward kinematics, both Scout shapes and capture lifetime. The same live view now consumes every assembled scene. Physical controls have a 250 ms validity limit. View commands have their own run, generation and ordering checks.
+
+### Before integration
+
+```mermaid
+flowchart LR
+  Main --> LiveSelection --> Pilot --> LiveSolver
+  Main --> EarlyHeadlessDispatch --> SubseaDefaults --> FiniteSolver
+  Pilot --> PoolScene
+  Pilot --> LiveView
+  Pilot --> SeparateMissionServer --> AnotherPlant
+```
+
+### Live missions and replay
+
+```mermaid
+flowchart LR
+  Make --> Selection --> Setup
+  Batch --> Setup
+  Setup --> Scene --> Runtime
+  Manual --> Pilot
+  ShortGuidance --> Pilot
+  Pilot --> ArduSub --> Runtime
+  Pilot --> Lease --> FullMission --> Runtime
+  Runtime --> Step --> State
+  State --> Sensors --> FullMission
+  State --> Recorder --> Playback
+  State --> Console
+  Playback --> Console
+```
+
+The [station](../../docx/subsea.md) accepts both six-second guidance and full reference missions. Manual handback preserves one plant, run ID and recorder. Only explicit setup and reset replace the scene. Finite missions and the legacy Plant adapter use the shared stepping path. Playback uses recorded poses and delivery times with the original scene version. Camera water effects leave physics, DVL and sonar unchanged.
+
+The new Pipeline valve is at 14.7 m and the survey covers 55 quarter-metre cells. A live CPU Heavy inspection in Chrome completed 73,041 steps over 36.5205 simulated seconds. It found all three anomalies, covered 92.73% of the line and rotated the valve to 89.32 degrees with zero hull contacts. This is a shorter course. Use a fixed scene and command stream for timing comparisons. The Standard straight arm lift remains below the hold threshold.
+
+### Earlier integration measurements
+
+The following results describe the earlier handoff and its original pipeline.
+
+The CPU owner trial recorded 1,308 samples in one run, including moving handover, return, guidance completion, stop, disconnect and recovery. The displacement was 4.198 m. Reset alone started a new run. Standard pool and Scout pipeline surveys without ECHO passed transit scoring only. The finite Heavy inspection covered 95% with no misses or false positives. Heavy valve rotation reached 89.30 degrees and held for 3.063 s after release. With simulated proxy contacts, the Heavy and Standard grippers lifted 183.50 and 156.70 mm respectively. The straight Standard four-axis arm lifted only 1.24 mm and held for zero seconds. These commands kept the shoulder at zero. Physical hardware and R147 changes remain out of scope.
+
+### Earlier station verification on 20 December
+
+ArduSub SITL and Chrome kept one CUDA run across handover, return, six-second completion, stop and reconnect. The transfer report passed at its default RTF limit on 1,649 samples and 4.680 m displacement. With `--min-rtf 0.8` across the whole run, CPU passed and CUDA failed. All 50 low CUDA samples occurred during disarmed setup with a minimum of 0.7784. Moving armed minima were 0.9717 on CPU and 0.9920 on CUDA. The live CUDA maneuver start gate remains 0.8.
+
+The CPU campaign exercised all 24 hull and map pairs through a manual pulse, neutral disarm, sensor delivery and explicit reset. A separate 300-step CPU matrix completed 336 sensor and tool configurations. A short matrix cannot establish stable sustained control. Heavy on CPU passed the 60 s still-water release limits with all three tool choices.
+
+For both devices, a DVL toggle and a Scout wreck detour preserved the two Standard camera mounts and projections on return. The largest difference in the recorded projection and relative pose components was below 1e-15. The mounted cameras and virtual comparison view produced RGB, axial depth and water-processed images from recorded poses. Chrome used software WebGL. The raster results do not demonstrate RTX throughput.
+
+A single 60 s live trial per build and device used the same bounded stick policy, `bluerov2_cfd`, SolverMuJoCo, private ArduSub and no viewer. Realized feedback and packet times vary. Compute cost and finish-to-finish periods are reported separately. The 0.5 ms compute P99 and under-1% overrun gates failed for every row.
+
+| Device and build | Hz | RTF | Period P99 ms | Compute P99 ms | Compute > 0.5 ms | Late finishes | DVL transport P99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| CPU launch | 2000.000 | 1.000000 | 1.339 | 1.121 | 20765 | 47744 | 0.299 |
+| CPU candidate | 2000.017 | 1.000008 | 1.309 | 1.036 | 14615 | 27465 | 0.327 |
+| CUDA launch | 2000.100 | 1.000050 | 1.179 | 1.052 | 25010 | 58933 | 0.284 |
+| CUDA candidate | 2000.000 | 1.000000 | 1.175 | 1.012 | 21970 | 47931 | 0.688 |
+
+There were no observed clock, IMU, Bar30, DVL or Ping360 sequence gaps in these four trials. DVL latency and peak resident memory increased. The candidate had more finish-to-finish intervals over 0.5 ms on both devices. A mean rate of 2 kHz does not establish deadline compliance.
+
+## Live vehicle and map setup
+
+[Configure](../../docx/communication.md#configure-the-vehicle-and-map) changes the active ArduSub simulation in place. All three hulls can use all eight maps with optional DVL and a choice of Ping360, ECHO or no sonar. Standard and Heavy also take a Newton gripper or a four-axis arm. Scout has no tool mount. Changing the map retains the other fields. Only a fresh, idle and disarmed pilot can change setup.
+
+Run `python -m pytest -q tests/test_station_setup.py tests/test_flight_physics.py tests/test_live_dvl.py tests/test_live_ping.py` for the configuration and physics checks. The composed CPU model redistributes the six VECTORED commands for Heavy and Scout. It does not qualify those hulls for field use or extend the Standard pool calibration.
+
+## ArduSub flight modes in Viser
+
+The [ArduSub mode control](../../docx/communication.md#ardusub-flight-mode) works in both live pilot views. It uses the managed MAVSDK link and reports the flight controller's heartbeat mode. Only a disarmed idle station or the controlling manual pilot with centered sticks may request a change. Reproduce the access and confirmation checks with `python -m pytest -q tests/test_station_modes.py`. The independent Subsea Missions plant has no flight controller.
+
+## Subsea missions
+
+[Subsea missions](../../docx/subsea.md) documents finite inspection, survey, lift, valve and replay commands. In the live station, **Configure** selects a fixture. Only **Mission** transfers control of the current vehicle. The full reference controller requires simulated state and direct actuator targets and cannot drive a live ArduSub session.
+
+Prioritize independent field and load-cell validation. Record the actual four-axis arm geometry, inertia, mount, in-water trim and drag before making hardware claims. Verify housing fit, contact friction and force at multiple apertures. Recover ECHO range, gain, boresight and camera extrinsics before fitting a beam model. Calibrate underwater response, housing refraction and lamp output with a reference target. The present comparisons use simulated-state feedback and processed field images.
 
 ## Matched Standard-six open-loop regression
 
@@ -108,7 +182,7 @@ Base `76362a8`. Local evidence key `blue-s1-76362a8-VR85aJ` under the Ubuntu exp
 
 Develop a CPU/GPU underwater physics engine for BlueROV2 Standard and local ArduSub SITL. The current user priority is the six-motor BlueROV2; defer other vehicles and the additional UT27 paper-validation campaign unless requested. Existing profiles and use cases remain available.
 
-The six-motor `make blue` station keeps the original `bluerov2_cad` configuration. The optional `bluerov2_cad_fine` increases sealed-envelope resolution. Bundled CAD pools now accept explicit mass, center of mass and inertia. In four paired CPU/CUDA cases, the largest position RMSE was 0.1183 mm, peak separation was 0.1934 mm and contact classifications agreed throughout.
+The earlier six-motor `make blue` station selected `bluerov2_cad`. Use `make blue ARGS="--profile bluerov2_cad"` to select that profile in the shared launcher. The optional `bluerov2_cad_fine` increases sealed-envelope resolution. Bundled CAD pools now accept explicit mass, center of mass and inertia. In four paired CPU/CUDA cases, the largest position RMSE was 0.1183 mm, peak separation was 0.1934 mm and contact classifications agreed throughout.
 
 The [station](../../docx/communication.md#viser) now opens MuJoCo Viewer locally and starts the browser on Instruments. Use `make blue-setup` for local operation or `make viser-setup` to also install browser 3D. The original `make viser` command opens Viser directly. With a native viewer on virtual X11, CPU and CUDA Graph each passed eight stick tests. The CPU station also completed ten motion tests and a separate web command after the viewer closed.
 

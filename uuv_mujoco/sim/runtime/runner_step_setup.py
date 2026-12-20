@@ -103,7 +103,9 @@ def create_runner_step_setup(
         bridge = control_setup.ros_bridge_runtime.get()
         integrator = NewtonCudaStep(mujoco_module, initial_setup.model, initial_setup.data,
                                     args.scene, physics, graph=graph,
-                                    source=getattr(bridge, "sensor_input", None))
+                                    source=getattr(bridge, "sensor_input", None),
+                                    mounts=getattr(args, "device_mounts", False),
+                                    composed=getattr(args, "setup", None) is not None)
         if args.sitl:
             # Ping360 owns a frozen query scene. Its pending scan normally
             # runs on this same tick, just after the GPU returns.
@@ -118,7 +120,8 @@ def create_runner_step_setup(
         if getattr(args, "ros2", False):
             raise ValueError("Use the Zenoh ROS adapter with newton-mujoco")
         from physics.newton_mujoco_step import NewtonMuJoCoStep
-        integrator = NewtonMuJoCoStep(mujoco_module, initial_setup.model, args.scene)
+        integrator = NewtonMuJoCoStep(mujoco_module, initial_setup.model, args.scene,
+                                      composed=getattr(args, "setup", None) is not None)
     if (args.sitl and not plant_replay_direct_rcout and getattr(args, "engine", None) == "newton-mujoco"
             and os.environ.get("UUV_SITL_TICK_CLOCK") == "1"):
         from physics.sitl_clock import tick_time
@@ -167,6 +170,9 @@ def create_runner_step_setup(
         publish_ros_once=publish_ros_once,
         publish_qgc_video_once=publish_qgc_video_once,
     )
+    if getattr(args, "arm", None) is not None:
+        from uuv_mujoco.station_payload import Payload
+        step_runtime.payload = Payload(args.arm, step_runtime, physics, integrator)
     return RunnerStepSetup(
         step_runtime=step_runtime,
         run_step=step_runtime.run_step,

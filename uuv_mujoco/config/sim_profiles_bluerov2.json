@@ -141,6 +141,32 @@
     "profile_note": "Registered pressure tubes, camera dome and four float covers. Keep full-submersion trim and neutral volume.",
     "displacement_source": "bluerov2_cad"
   },
+  "bluerov2_r147": {
+    "extends": "bluerov2_cad",
+    "profile_note": "R147 mixed pressure, original sealed moment. Immersed Standard study reproduction only.",
+    "r147": "bluerov2_r147",
+    "mujoco_density_scale": 1.0073812179939846,
+    "linear_damping_linear": [0.0, 0.0, 0.0],
+    "linear_damping_angular": [0.0, 0.0, 0.0],
+    "quadratic_damping_linear": [0.0, 0.0, 0.0],
+    "quadratic_damping_angular": [0.0, 0.0, 0.0]
+  },
+  "bluerov2_r147_moment": {
+    "extends": "bluerov2_r147",
+    "profile_note": "R147 short01. Estimated transverse moment for the lumped DFKI configuration.",
+    "r147": "bluerov2_r147_moment"
+  },
+  "bluerov2_r147_neutral": {
+    "extends": "bluerov2_r147",
+    "profile_note": "R147 buoyshort01. Assumed neutral DFKI configuration without transverse correction.",
+    "r147": "bluerov2_r147_neutral"
+  },
+  "bluerov2_r147_pool": {
+    "extends": "bluerov2_r147",
+    "profile_note": "Unladen Standard CAD prior in still fresh water. Neutral at a 20 mm vertical arm. No DFKI fit. Full immersion required.",
+    "r147": "bluerov2_r147_pool",
+    "mujoco_density_scale": 1.0
+  },
   "bluerov2_cad_fine": {
     "extends": "bluerov2_cad",
     "profile_note": "Finer sealed float sections. Retain standard mass, trim and hydrodynamic coefficients.",

@@ -4,9 +4,12 @@ The script keeps simulation, controls, calibration, validation, and optional
 ROS2 publishing in a single entrypoint so that model tuning is reproducible.
 """
 
+from contextlib import contextmanager
 import faulthandler
 import os
 import signal
+import sys
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 import mujoco
@@ -44,6 +47,19 @@ def build_parser():
     )
 
 
+def assembly_profile(args, setup, config=None):
+    """Compile the same scene and parameters for SITL, finite and batched runs."""
+    from uuv_mujoco.subsea.scene import build
+
+    setup.validate_profile(args.profile)
+    args.setup = setup
+    args.no_ping360 = setup.sonar != "ping360"
+    args.assembly = build(config if config is not None else setup.scene_config(), profile=args.profile)
+    selected = load_runner_profile_setup(args, env_get=os.environ.get, env_flag=_env_flag)
+    selected.sim_profile["current_world"] = list(setup.current)
+    return selected
+
+
 def main() -> None:
     """Parse CLI options, initialize runtime state, and execute selected mode."""
     _install_debug_traceback_signal()
@@ -55,11 +71,23 @@ def main() -> None:
         parser.error("--ros2-mavros-compat requires --ros2")
     if args.unpaced and (not args.headless or not args.steps or args.sitl):
         parser.error("--unpaced requires --headless --steps N without SITL")
-    profile_setup = load_runner_profile_setup(
-        args,
-        env_get=os.environ.get,
-        env_flag=_env_flag,
-    )
+    if args.station_loadout:
+        import json
+        if (args.vehicle != "bluerov2_standard" or args.vehicle_manifest or args.pwm_layout != "standard"
+                or args.ros2
+                or Path(args.scene).resolve() != MODEL_PATH or args.fluid_model not in ("legacy", "current")):
+            parser.error("Station assemblies require the bundled vehicle, native sensors and custom hydrodynamics")
+        sys.path.insert(1, str(BASE_DIR.parent))
+        from uuv_mujoco.station_setup import Setup
+        try:
+            setup = Setup.parse(json.loads(args.station_loadout))
+            if args.engine == "newton" and (args.device != "cpu" or setup != Setup()):
+                parser.error("Stock Newton supports only the default Standard pool on CPU")
+            profile_setup = assembly_profile(args, setup)
+        except ValueError as error:
+            parser.error(str(error))
+    else:
+        profile_setup = load_runner_profile_setup(args, env_get=os.environ.get, env_flag=_env_flag)
     if profile_setup.listed_profiles:
         return
 
@@ -70,10 +98,27 @@ def main() -> None:
         parser.error(str(error))
     print(f"[physics] engine={args.engine} mujoco={mujoco.__version__} device={args.device}", flush=True)
     with ros_transport(args.ros2):
-        _run(args, profile_setup)
+        if not args.station_loadout:
+            _run(args, profile_setup)
+            return
+        with TemporaryDirectory(prefix="station-") as folder:
+            path = Path(folder) / "assembly.xml"
+            path.write_text(args.assembly.xml)
+            args.scene = str(path)
+            print(f"[assembly] {args.setup} hash={args.assembly.digest} "
+                  f"hydro={profile_setup.sim_profile.get('profile_note')}", flush=True)
+            _run(args, profile_setup)
 
 
-def _run(args, profile_setup):
+def _run(args, profile_setup, *, loop=None, batch_factory=None):
+    with open_runtime(args, profile_setup, batch=batch_factory is not None) as resources:
+        run = batch_factory if batch_factory is not None else loop or run_configured_simulation_loop
+        return run(**resources)
+
+
+@contextmanager
+def open_runtime(args, profile_setup, *, batch=False):
+    """Share initialization and shutdown across live, interactive and finite loops."""
     initial_setup = load_runner_initial_setup(
         args=args,
         mujoco_module=mujoco,
@@ -85,6 +130,9 @@ def _run(args, profile_setup):
         to_float_array=_to_float_array,
         to_float_matrix=_to_float_matrix,
     )
+    if getattr(args, "setup", None) is not None:
+        from uuv_mujoco.station_payload import prepare_arm
+        args.arm = prepare_arm(args, initial_setup, profile_setup.sim_profile)
     control_setup = create_runtime_control_bridge_setup(
         args=args,
         model=initial_setup.model,
@@ -116,6 +164,15 @@ def _run(args, profile_setup):
             to_float_array=_to_float_array,
             log=lambda message: print(message, flush=True),
         )
+        if getattr(args, "setup", None) is not None:
+            # Profile selection moved the CoB after the initial forward pass.
+            mujoco.mj_fwdPosition(initial_setup.model, initial_setup.data)
+            mujoco.mj_fwdVelocity(initial_setup.model, initial_setup.data)
+        if batch:
+            # A batch owns its solver, controllers and clocks. Do not construct
+            # a live integrator or park its arm on the shared model first.
+            yield dict(args=args, initial_setup=initial_setup, physics_setup=physics_setup)
+            return
         step_setup = create_runner_step_setup(
             args=args,
             mujoco_module=mujoco,
@@ -124,11 +181,36 @@ def _run(args, profile_setup):
             physics_setup=physics_setup,
             plant_replay_direct_rcout=profile_setup.plant_replay_direct_rcout,
         )
+        bridge = control_setup.ros_bridge_runtime.get()
+        runtime = step_setup.step_runtime
+        if getattr(args, "setup", None) is not None:
+            runtime.contact_counts = dict(steps=0, contact_steps=0, max_contacts=0)
+            if getattr(args.setup, "legacy_dt", None) is not None:
+                from uuv_mujoco.subsea.plant import attach_legacy
+                attach_legacy(args, initial_setup, runtime)
+        if args.sitl and args.zenoh and getattr(getattr(bridge, "_plant_link", None), "render", False):
+            if str(BASE_DIR.parent) not in sys.path:
+                sys.path.insert(1, str(BASE_DIR.parent))
+            from uuv_mujoco.station_setup import runtime_info
+
+            info = runtime_info(args, profile_setup, runtime)
+            bridge._plant_link.solver_counts = getattr(runtime, "contact_counts", None)
+            if getattr(args, "setup", None) is not None:
+                from uuv_mujoco.subsea.live_mission import LiveMission
+                from uuv_mujoco.subsea.mission_runtime import CommonMissionPlant
+
+                args.runtime_info = info
+                if os.environ.get("UUV_RUN_ID"):
+                    info["run"] = os.environ["UUV_RUN_ID"]
+                plant = CommonMissionPlant(args, initial_setup, runtime, physics_setup.physics)
+                runtime.live = LiveMission(plant, bridge, os.environ.get("UUV_RECORD_PATH"))
+                info["run"] = plant.identity["run"]
+            bridge.native_sensors.runtime_info = info
         # End a managed headless session at a step boundary. Interrupting a
         # Warp allocation can otherwise leave the solver half way through a tick.
-        if args.headless and args.sitl and os.environ.get("UUV_LOCAL_PLANT_FD"):
+        if args.headless and args.sitl and getattr(bridge, "_plant_link", None) is not None:
             signal.signal(signal.SIGINT, lambda *_: control_setup.stop_event.set())
-        run_configured_simulation_loop(
+        yield dict(
             args=args,
             mujoco_module=mujoco,
             initial_setup=initial_setup,
@@ -137,7 +219,11 @@ def _run(args, profile_setup):
             step_setup=step_setup,
         )
     finally:
-        control_setup.ros_bridge_runtime.shutdown()
+        try:
+            if "runtime" in locals() and getattr(runtime, "live", None) is not None:
+                runtime.live.close()
+        finally:
+            control_setup.ros_bridge_runtime.shutdown()
 
 
 def _install_debug_traceback_signal() -> None:

@@ -16,6 +16,28 @@ def buoyancy_world(com, center, displaced_m3, density, gravity, torque_scale=1.0
     return np.array((0., 0., force)), moment
 
 
+def damping_coefficients(hyd, nu_rel_body, linear_scale, quadratic_scale, submerged=1.):
+    """Resolve directional drag for the plant and steady-state allocation feed-forward."""
+    immersed_linear_damping = hyd.linear_damping_diag * linear_scale * submerged
+    immersed_quadratic_damping = hyd.quadratic_damping_diag * quadratic_scale * submerged
+    reverse = getattr(hyd, "negative_velocity_damping", None)
+    if reverse is not None:
+        # Choose by vehicle velocity relative to water before applying heave scaling.
+        negative = nu_rel_body[:3] < 0.
+        for target, scale, coeff in (
+            (immersed_linear_damping, linear_scale, reverse[0]),
+            (immersed_quadratic_damping, quadratic_scale, reverse[1]),
+        ):
+            np.copyto(target[:3], coeff * scale[:3] * submerged, where=negative)
+    immersed_linear_damping[2] *= hyd.heave_damping_scale
+    immersed_quadratic_damping[2] *= hyd.heave_damping_scale
+    # Positive profile asymmetry increases drag during right turns (negative FLU yaw rate).
+    asymmetry = getattr(hyd, "yaw_damping_asymmetry", 0.0)
+    if asymmetry:
+        immersed_linear_damping[5] *= 1.0 - np.sign(nu_rel_body[5]) * asymmetry
+    return immersed_linear_damping, immersed_quadratic_damping
+
+
 def diagonal_wrench(velocity, acceleration, linear, quadratic, added_mass):
     """Return body force and moment for submerged, already scaled coefficients.
 

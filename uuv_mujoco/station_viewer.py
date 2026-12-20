@@ -116,10 +116,11 @@ def apply_frame(model, data, frame):
     """Apply a complete private render frame without advancing physics."""
     import mujoco
 
-    if len(frame) != 2 + model.nq + model.nu or not np.isfinite(frame).all():
+    if len(frame) != 2 + model.nq + model.nu or not np.isfinite(frame).all() or frame[0] < 0:
         return False
     data.time = float(frame[0])
     data.qpos[:] = frame[2:2 + model.nq]
+    data.ctrl[:] = frame[2 + model.nq:]
     mujoco.mj_forward(model, data)
     return True
 

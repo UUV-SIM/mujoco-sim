@@ -123,6 +123,9 @@ def runtime_thruster_mapping(args):
     """Return the built-in or custom mapping and reject unknown SITL mixers."""
     vehicle = getattr(args, "vehicle", "bluerov2_standard")
     path = getattr(args, "vehicle_manifest", None)
+    if getattr(args, "setup", None) is not None:
+        from uuv_mujoco.station_propulsion import mapping
+        return mapping(args.setup)
     if vehicle == "custom":
         if not path:
             raise ValueError("--vehicle custom requires --vehicle-manifest")

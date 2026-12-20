@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 import json
 import math
+import socket
 import threading
 import time
 
@@ -18,7 +19,7 @@ class ArduSub:
         self._sysid = system.get_system_id()
         self._direct = MavlinkDirect(system)
         self._manual = ManualControl(system)
-        self._plant_socket = None
+        self._plant_socket: socket.socket | None = None
         self._packets = {}
         self._changed = threading.Condition()
 

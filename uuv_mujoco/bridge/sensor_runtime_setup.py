@@ -64,6 +64,11 @@ def initialize_sensor_runtime(
             ping360_overrides=init["ping360_overrides"],
         )
 
+        if not init.get("enable_dvl", True):
+            bridge._dvl_sensor_model_enabled = False
+            bridge._dvl_sensor_enabled = False
+            bridge._dvl_sensor_new_deliveries = ()
+
         if attach is None:
             bridge.sensor_input = FreeJointInput(bridge)
         bridge._sitl_transport = (

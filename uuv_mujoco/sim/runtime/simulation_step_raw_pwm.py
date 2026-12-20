@@ -25,6 +25,8 @@ def run_raw_pwm_runtime_step(
         thruster_dt=thruster_dt,
         auto_release_initial_hold=True,
     )
+    if not is_paused and getattr(runtime, "live", None) is not None:
+        runtime.live.after_step()
     if publish_ros or runtime.sitl_enabled:
         started = time.perf_counter()
         runtime.publish_ros_once()
@@ -37,6 +39,8 @@ def run_raw_pwm_runtime_step(
 
 def _apply_raw_pwm_control_inputs(runtime: Any) -> tuple[float, float, float, float]:
     now = time.monotonic()
+    if getattr(runtime, "live", None) is not None and runtime.live.before_step(now):
+        return 0.0, 0.0, 0.0, 0.0
     if _direct_command_active(runtime, now):
         return runtime.apply_direct_command_targets()
     runtime.sitl_servo_runtime.apply_to_targets(

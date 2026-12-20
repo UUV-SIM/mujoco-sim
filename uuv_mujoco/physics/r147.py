@@ -1,0 +1,266 @@
+"""R147 mixed pressure and instantaneous added inertia for immersed Standard six.
+
+All body wrenches are FLU at the dry COM. Newton/MuJoCo owns weight and the six
+nominal site forces. The normal actuator step adds the shaft torque once. Both
+are inputs to the momentum balance, never additional copies in the fluid output.
+"""
+import ctypes as ct
+from dataclasses import dataclass
+from functools import lru_cache
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+
+from .rigid_math import _cross
+from .thruster_mapping import BLUEROV2_SERVO_MAP
+
+ARCHIVE_PROFILES = ("bluerov2_r147", "bluerov2_r147_moment", "bluerov2_r147_neutral")
+PROFILES = ARCHIVE_PROFILES + ("bluerov2_r147_pool",)
+TERMS = ("pressure", "circulation", "damping", "wake", "active", "wet", "inertia", "world")
+ROOT = Path(__file__).resolve().parents[1] / "config" / "r147"
+MANIFEST = "8388d60694a56daedb88a9449aa6b0558665d46d2e0dec7257834eee9c816b31"
+RHO = 1007.3812179939846
+MASS, GRAVITY = 10.012, 9.81
+COM, INERTIA = (0., 0., .011), (.099, .178, .269)
+DISK = 2. * RHO * np.pi * (.0381**2 - .020**2)
+CD, CF = .9, .008
+
+
+def _fixed(value):
+    array = np.ascontiguousarray(value, dtype=np.float64)
+    array.setflags(write=False)
+    return array
+
+
+@lru_cache(maxsize=1)
+def _tables():
+    document = (ROOT / "model.json").read_bytes()
+    if hashlib.sha256(document).hexdigest() != MANIFEST:
+        raise ValueError("Unrecognized R147 manifest")
+    model = json.loads(document)
+    path = ROOT / "coefficients.npz"
+    if hashlib.sha256(path.read_bytes()).hexdigest() != model["coefficients_sha256"]:
+        raise ValueError("R147 coefficient hash mismatch")
+    with np.load(path, allow_pickle=False) as data:
+        facets, rays, added = (_fixed(data[k]) for k in ("facets", "rays", "added"))
+    if (facets.shape != (59004, 7) or rays.shape != (155, 10) or added.shape != (6, 6)
+            or not all(np.isfinite(a).all() for a in (facets, rays, added))
+            or np.any(facets[:, 6] <= 0.) or not np.isin(rays[:, 0], range(6)).all()
+            or not np.isin(rays[:, 1], (-1, 1)).all() or np.any(rays[:, 8:] <= 0.)
+            or not np.allclose(added.T, added, rtol=0., atol=1.e-12)
+            or np.linalg.eigvalsh(added).min() <= 0):
+        raise ValueError("Invalid R147 coefficients")
+    return model, facets, rays, added
+
+
+SITES = _fixed([[.1355, -.1, 0.], [.1355, .1, 0.], [-.1475, -.1, 0.], [-.1475, .1, 0.],
+                [.0025, -.1105, .0675], [.0025, .1105, .0675]])
+
+
+def _basis():
+    # The solver acts at the original XML sites. Preserve its rounded direction cosines.
+    c = .707106781
+    axes = np.array([[-c, -c, 0], [-c, c, 0], [c, -c, 0], [c, c, 0], [0, 0, -1], [0, 0, -1]])
+    return _fixed(np.c_[axes, np.cross(SITES - COM, axes)])
+
+
+@dataclass(frozen=True)
+class Parameters:
+    name: str
+    facets: np.ndarray
+    rays: np.ndarray
+    added: np.ndarray
+    dry: np.ndarray
+    basis: np.ndarray
+    arm: np.ndarray
+    lift: float
+    scale: float
+    damping: np.ndarray
+    rho: float = RHO
+    weight: float = MASS * GRAVITY
+
+    @property
+    def disk(self):
+        return DISK * (self.rho / RHO)
+
+    @classmethod
+    def for_profile(cls, name):
+        if name not in PROFILES:
+            raise ValueError("Select an explicit R147 profile")
+        model, facets, rays, added = _tables()
+        lift = model["lift_N"]
+        arm = np.array(model["sealed_arm_m"])
+        rho, scale = RHO, model["pressure_scale"]
+        damping = model["rotational_damping_Nms"]
+        if name == "bluerov2_r147_pool":
+            # Unladen engineering prior. Keep geometry, discard all fitted DFKI
+            # pressures, damping and trim. Match the stock neutral CAD assembly.
+            rho, scale, damping = 1000., 1., np.zeros(3)
+            lift, arm = MASS * GRAVITY, [0., 0., .02]
+            added = _fixed(added * (rho / RHO))
+            # For fixed thrust the ideal jet speed is proportional to rho^-1/2.
+            rays = rays.copy()
+            rays[:, 9] *= np.sqrt(RHO / rho)
+            rays = _fixed(rays)
+        elif name == "bluerov2_r147_moment":
+            arm[1] += model["moment_offset_y_m"]
+        elif name == "bluerov2_r147_neutral":
+            # The neutral assumption changes total lift but preserves its first moment.
+            arm *= lift / (MASS * GRAVITY)
+            lift = MASS * GRAVITY
+        return cls(name, facets, rays, added, _fixed(np.diag([MASS]*3 + list(INERTIA))),
+                   _basis(), _fixed(arm), lift, scale, _fixed(damping), rho)
+
+
+def cross_momentum(matrix, velocity):
+    p = matrix @ velocity
+    u, w = velocity[:3], velocity[3:]
+    return np.concatenate((_cross(w, p[:3]), _cross(u, p[:3]) + _cross(w, p[3:])))
+
+
+def disk_thrust(static, axial, disk=DISK):
+    """Constant ideal power on the wet annulus for positive advance only."""
+    x = np.maximum(0., np.sign(static) * axial) * np.sqrt(disk / np.where(static == 0., 1., np.abs(static)))
+    q = 1. + x
+    for _ in range(7):
+        q -= (q*q*(q-x) - 1.) / (q*(3.*q - 2.*x))
+    return static / q
+
+
+def surface_integral(facets, v, scale, rho=RHO):
+    """Reference pressure and tangential friction on the registered facets."""
+    r, n = facets[:, :3], facets[:, 3:6]
+    velocity = v[:3] + np.cross(v[3:], r)
+    speed = np.sum(velocity * n, axis=1, keepdims=True)
+    tangent = velocity - speed * n
+    pressure = CD * np.maximum(speed, 0.)**2 * n
+    shear = CF * np.linalg.norm(tangent, axis=1, keepdims=True) * tangent
+    force = (-.5 * rho * scale) * facets[:, 6:] * (pressure + shear)
+    return np.concatenate((force.sum(0), np.cross(r, force).sum(0)))
+
+
+class Loads:
+    """A single immersed load owner, with diagnostic terms for CPU/device audits."""
+
+    def __init__(self, params):
+        self.params = p = params
+        self.projection = p.added @ np.linalg.inv(p.dry + p.added)
+        translation = p.added[:3, :3]
+        self.deviator = translation - np.eye(3) * (np.trace(translation) / 3.)
+        self.indices = p.rays[:, 0].astype(int)
+        self.integral = _surface_solver(p)
+
+    def evaluate(self, rot, v, static, shaft):
+        p = self.params
+        surface = self.integral(v)
+        z = self.deviator @ v[:3]
+        circulation = np.concatenate((_cross(v[3:], z), _cross(v[:3], z)))
+        damping = np.zeros(6)
+        damping[3:] = -p.damping * v[3:]
+        active = disk_thrust(static, p.basis @ v, p.disk)
+        incident = active[self.indices] * p.rays[:, 1]
+        mask = incident > 0.
+        rows, thrust = p.rays[mask], incident[mask]
+        speed = rows[:, 9] * np.sqrt(thrust)
+        before = rows[:, 2:8] @ v
+        change = np.maximum(before + speed, 0.)**2 - np.maximum(before, 0.)**2
+        intercepted = np.clip(.45 * change / speed**2, 0., 1.) * thrust * rows[:, 8]
+        wake = -intercepted @ rows[:, 2:8]
+        wet = surface + circulation + damping + wake + p.basis.T @ (active - static)
+        lift = p.lift * rot[2]
+        moment = _cross(p.arm, lift)
+        rhs = wet + p.basis.T @ static
+        rhs[:3] += lift - p.weight * rot[2]
+        rhs[3:] += moment + shaft
+        added_transport = cross_momentum(p.added, v)
+        inertia = -self.projection @ (rhs - cross_momentum(p.dry, v) - added_transport) - added_transport
+        reaction = wet + inertia
+        world = np.concatenate((rot @ (reaction[:3] + lift), rot @ (reaction[3:] + moment)))
+        return dict(pressure=surface, circulation=circulation, damping=damping, wake=wake, active=active,
+                    wet=wet, inertia=inertia, world=world)
+
+    def apply(self, runtime, origin, rot, com, surface, velocity, linear_velocity):
+        hull = runtime.hydrodynamics.displacement_hull
+        if surface - origin[2] < hull.radius and hull.submerged(origin, rot, surface)[0] < 1. - 1.e-7:
+            raise ValueError("R147 reproduction requires full immersion")
+        actuator = runtime.thruster_actuator_runtime
+        terms = self.evaluate(rot, velocity, runtime.data.ctrl, actuator.last_reaction_torque_body)
+        self.last_terms = terms
+        runtime.data.xfrc_applied[runtime.base_id] = terms["world"]
+        runtime.last_buoy_force = np.array([0., 0., self.params.lift])
+        runtime.last_buoy_point = com + rot @ self.params.arm
+        runtime.last_distributed_hydrodynamics_result = None
+        runtime.last_full_matrix_wrench_body.fill(0.)
+
+
+def _surface_solver(p):
+    library = Path(__file__).with_name("_r147.so")
+    if not library.is_file():
+        return lambda v: surface_integral(p.facets, v, p.scale, p.rho)
+    solve = ct.CDLL(str(library)).uuv_r147_facets_v1
+    vector = np.ctypeslib.ndpointer(dtype=np.float64, ndim=1, shape=(6,), flags="C_CONTIGUOUS")
+    solve.argtypes = [ct.c_void_p, ct.c_size_t, vector, ct.c_double, ct.c_double, ct.c_double, vector]
+    solve.restype = None
+    rows = p.facets.T.copy()
+
+    def integral(v):
+        out = np.empty(6)
+        solve(rows.ctypes.data, rows.shape[1], np.ascontiguousarray(v, dtype=np.float64),
+              -.5 * p.rho * p.scale, CD, CF, out)
+        return out
+
+    return integral
+
+
+def check_transmissions(m):
+    """Require direct unit-gain site forces in the registered FLU axes."""
+    import mujoco as mj
+
+    sites = [m.site("thr_" + name).id for name in BLUEROV2_SERVO_MAP]
+    if (m.nu != 6 or np.any(m.actuator_trntype != mj.mjtTrn.mjTRN_SITE)
+            or not np.array_equal(m.actuator_trnid[:, 0], sites) or np.any(m.actuator_trnid[:, 1] != -1)
+            or np.any(m.site_bodyid[sites] != 1) or np.any(m.actuator_gear[:, 3:])
+            or np.any(m.actuator_gaintype) or np.any(m.actuator_biastype) or np.any(m.actuator_dyntype)
+            or np.any(m.actuator_gainprm[:, 0] != 1.) or np.any(m.actuator_forcelimited)
+            or np.any(m.actuator_ctrllimited & ((m.actuator_ctrlrange[:, 0] > -60.)
+                                               | (m.actuator_ctrlrange[:, 1] < 60.)))
+            or not np.allclose(m.site_quat[sites], [1., 0., 0., 0.], atol=1.e-10, rtol=0.)
+            or not np.allclose(m.body_iquat[1], [1., 0., 0., 0.], atol=1.e-10, rtol=0.)):
+        raise ValueError("R147 requires the registered Standard transmission and inertia axes")
+
+
+def bind(name, runtime):
+    """Reject an unregistered scene or a second owner before either solver starts."""
+    from sim.runtime.thruster_actuator_params import global_thruster_update_params
+    from .cpu_fluid import _check_model
+
+    _check_model(runtime)
+    m, h = runtime.model, runtime.hydrodynamics
+    hull = h.displacement_hull
+    p = Parameters.for_profile(name)
+    if (runtime.base_id != 1 or m.opt.timestep != .0005 or m.opt.density or m.opt.viscosity
+            or h.thruster_loop_hz not in (80., 100.) or h.current_field_runtime.field.config.active
+            or np.any(h.current_field_runtime.field.config.base_velocity_world_mps)
+            or getattr(getattr(h, "free_surface", None), "active", False)
+            or abs(runtime.rho - p.rho) > 1.e-9 or abs(runtime.gravity - GRAVITY) > 1.e-10
+            or abs(m.body_subtreemass[1] - MASS) > 1.e-9 or len(hull.solids) != 62
+            or tuple(m.actuator(i).name for i in range(m.nu)) != BLUEROV2_SERVO_MAP
+            or runtime.cpu_fluid is not None or h.cob_torque_scale != 1. or h.buoyancy_scale != 1.
+            or global_thruster_update_params(runtime.thruster_actuator_runtime).inflow.enabled
+            or np.any(h.linear_damping_diag) or np.any(h.quadratic_damping_diag)):
+        raise ValueError("R147 requires the registered Standard six in still water with a single fluid owner")
+    check_transmissions(m)
+    axes = m.actuator_gear[:, :3]
+    locations = np.array([m.site("thr_" + n).pos for n in BLUEROV2_SERVO_MAP])
+    basis = np.c_[axes, np.cross(locations - COM, axes)]
+    sealed = RHO * GRAVITY * hull.volume * (hull.center - COM)
+    reference = Parameters.for_profile("bluerov2_r147")
+    for value, expected in ((m.body_ipos[1], COM), (m.body_inertia[1], INERTIA),
+                            (m.site("bar30_site").pos, (-.15, .04, .0925)), (basis, p.basis),
+                            (locations, SITES),
+                            (sealed, reference.arm * reference.lift)):
+        if not np.allclose(value, expected, rtol=0., atol=1.e-10):
+            raise ValueError("R147 mass, mount, input axes or sealed displacement changed")
+    runtime.cpu_fluid = Loads(p)

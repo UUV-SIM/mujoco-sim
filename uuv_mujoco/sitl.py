@@ -79,7 +79,7 @@ def _session_options(sim_args, ros2):
 
 @contextmanager
 def simulation(ardupilot_root, *, sdk_port=14540, sim_port=9002, ros2=False,
-               qgc=False, sim_args=()):
+               qgc=False, sim_args=(), record_path=None):
     """Yield a MAVSDK client and MuJoCo process for one local SITL run.
 
     In sim_args, --zenoh adds MAVSDK heartbeat telemetry to the sensor peer.
@@ -100,10 +100,28 @@ def simulation(ardupilot_root, *, sdk_port=14540, sim_port=9002, ros2=False,
     _ports(sdk_port, sim_port)
     if qgc and 14550 in (sim_port, sim_port + 1, sdk_port):
         raise ValueError("UDP 14550 is reserved for QGroundControl")
-    logs = ROOT / "logs" / "sitl"
+    logs = Path(os.environ.get("UUV_SITL_LOG_DIR", ROOT / "logs" / "sitl"))
     logs.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(dir=logs, prefix="session-"))
     print(f"[sitl] firmware logs: {work}", flush=True)
+    if "--station-loadout" in sim_args:
+        import json
+        from .station_setup import Setup
+        from .station_propulsion import FRAMES, mapping
+
+        if ros2 or not options.zenoh_manual or "--render-frames" not in sim_args:
+            raise ValueError("A station loadout needs a managed local pilot")
+        setup = Setup.parse(json.loads(sim_args[sim_args.index("--station-loadout") + 1]))
+        frame, label = FRAMES[setup.vehicle]
+        count = len(mapping(setup)[2])
+        # Keep overrides private to this SITL process. The supplied sub.parm
+        # assigns output 8 to a camera servo, which would displace motor 8.
+        overrides = [f"FRAME_CONFIG {frame}"]
+        overrides.extend(f"SERVO{i}_FUNCTION {32+i}" for i in range(1, count+1))
+        local = work / "station.parm"
+        local.write_text(defaults.read_text() + "\n" + "\n".join(overrides) + "\n")
+        defaults = local
+        print(f"[sitl] {label} FRAME_CONFIG={frame} motors={count}", flush=True)
     with ExitStack() as cleanup:
         log = cleanup.enter_context((work / "ardusub.log").open("w"))
         fcu = subprocess.Popen([
@@ -125,19 +143,37 @@ def simulation(ardupilot_root, *, sdk_port=14540, sim_port=9002, ros2=False,
         parent.setblocking(False)
         render = "--render-frames" in sim_args
         sim_args = [a for a in sim_args if a != "--render-frames"]
-        sim = subprocess.Popen([
-            *runner, "--sitl", "--sitl-ip", "127.0.0.1", "--sitl-port", str(sim_port),
+        runner.extend([
+            "--sitl", "--sitl-ip", "127.0.0.1", "--sitl-port", str(sim_port),
             "--sitl-send-port", str(sim_port + 1), "--sitl-mavlink-endpoint", "none",
             "--ros2-sensor-hz", "100", "--thruster-loop-hz", "100", *sim_args,
-        ], cwd=ROOT, start_new_session=True, pass_fds=(child.fileno(),),
-           env=dict(os.environ, UUV_LOCAL_PLANT_FD=str(child.fileno()),
-                    UUV_LOCAL_RENDER=str(int(render))))
+        ])
+        env = dict(os.environ, UUV_LOCAL_PLANT_FD=str(child.fileno()), UUV_LOCAL_RENDER=str(int(render)))
+        if "--station-loadout" in sim_args:
+            env["ROS2_UUV_SITL_LOOPBACK_ONLY"] = "1"
+        if record_path is not None:
+            env.update(UUV_RECORD_PATH=str(record_path.resolve()), UUV_RUN_ID=record_path.name)
+        sim = subprocess.Popen(runner, cwd=ROOT, start_new_session=True, pass_fds=(child.fileno(),),
+           env=env)
         child.close()
         cleanup.callback(_stop, sim, group=True)
-        # A cold CPU import can also exceed the standalone 10 s link timeout.
-        connection = connect_ardusub(sdk_port, timeout=60.) if options.engine == "newton-mujoco" else connect_ardusub(sdk_port)
+        # First-use CUDA compilation can delay the first JSON reply for minutes.
+        # This affects startup only. Heartbeat freshness and control timeouts stay fixed.
+        if options.engine == "newton-mujoco":
+            connection = connect_ardusub(sdk_port, timeout=240. if options.device == "cuda" else 60.)
+        else:
+            connection = connect_ardusub(sdk_port)
         sub = cleanup.enter_context(connection)
         sub._plant_socket = parent
+        if "--station-loadout" in sim_args:
+            from mavsdk.plugins.param import Param
+
+            parameters = Param(sub.system)
+            actual = parameters.get_param_int("FRAME_CONFIG")
+            outputs = tuple(parameters.get_param_int(f"SERVO{i}_FUNCTION") for i in range(1, count+1))
+            if actual != frame or outputs != tuple(range(33, 33+count)):
+                raise RuntimeError(f"ArduSub frame or motor assignment mismatch: {actual}, {outputs}")
+            print(f"[sitl] confirmed FRAME_CONFIG={actual} servo_functions={outputs}", flush=True)
         if fcu.poll() is not None or sim.poll() is not None:
             raise RuntimeError(f"Startup failed, check {work}/ardusub.log and simulator output")
         if options.zenoh:

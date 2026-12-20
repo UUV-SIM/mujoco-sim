@@ -1,24 +1,43 @@
 """BlueROV2 web controls and instruments with a separate MuJoCo Viewer or optional Viser."""
-import argparse
 import asyncio
 from collections import deque
 from importlib.util import find_spec
 import json
 import math
 from pathlib import Path
-import signal
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
+from .actuator_layout import frame_thrust
 from .calibration_jobs import VehicleJobs
-from .physics.engines import DEFAULT_ENGINE, ENGINES
-from .pilot import MOVES, Options, SCENE, bench
+from .physics.thruster_mapping import BLUEROV2_SERVO_MAP
+from .pilot import MOVES, NEUTRAL, SCENE
+from .station_session import LiveView, Simulation
+from .station_setup import Setup, ToolFeedback, current_echo, tool_packet
+from .station_modes import FlightModes
+from .station_transport import relay, viser_protocol
 from .station_viewer import NativeViewer
-from .viser_scene import PoolScene
+from .station_visual import VisualFeed, sensor_reports
+from .subsea.gateway import MissionGateway
 
 STATIC = Path(__file__).with_name("station")
 SENSORS = ("imu", "bar30", "dvl", "ping360")
 VIEWER_MODES = ("mujoco", "viser", "none")
+MISSIONS = "/missions"
+
+
+def _measurements(packet):
+    imu, bar, dvl, ping = map(packet, SENSORS)
+    angle = ping.get("angle_grad")
+    valid = dvl.get("valid")
+    return dict(
+        sensor_seq=[s.get("seq") for s in (imu, bar, dvl, ping)],
+        capture=[s.get("capture_s") for s in (imu, bar, dvl)],
+        gyro=imu.get("gyro_rad_s"), accel=imu.get("accel_m_s2"),
+        frd=dvl.get("velocity_frd_m_s") if valid else None,
+        alt=dvl.get("altitude_m") if valid else None,
+        pressure=bar.get("pressure_pa"), ping=None if angle is None else .9*angle,
+    )
 
 
 def panel(pilot):
@@ -40,11 +59,10 @@ def panel(pilot):
 
     stamp = time.monotonic()
     vehicle, power = packet("vehicle"), packet("battery")
-    imu, bar, dvl, ping = map(packet, SENSORS)
-    valid = dvl.get("valid")
     clock = packet("clock")
     frame = pilot.frame if stamp - pilot.last_frame < .4 else None
-    angle = ping.get("angle_grad")
+    channels = getattr(pilot, "propulsion_names", BLUEROV2_SERVO_MAP)
+    actuators = getattr(pilot, "actuator_names", channels)
     attitude = fcu("ATTITUDE", ("roll", "pitch", "yaw"))
     return dict(
         stamp=stamp, sim=clock.get("sim_ns"), phase=pilot.phase, status=pilot.status,
@@ -55,16 +73,11 @@ def panel(pilot):
         enabled=vehicle.get("manual_enabled"), feedback=vehicle.get("manual_active"),
         input_seq=vehicle.get("last_manual_seq"), rejected=vehicle.get("rejected"),
         result=pilot.results[-1] if pilot.results else None,
-        sensor_seq=[s.get("seq") for s in (imu, bar, dvl, ping)],
-        capture=[s.get("capture_s") for s in (imu, bar, dvl)],
-        gyro=imu.get("gyro_rad_s"), accel=imu.get("accel_m_s2"),
-        frd=dvl.get("velocity_frd_m_s") if valid else None,
-        alt=dvl.get("altitude_m") if valid else None,
-        pressure=bar.get("pressure_pa"), ping=None if angle is None else .9*angle,
+        **_measurements(packet),
         power=power.get("power_w"), amps=power.get("current_a"), volts=power.get("voltage_v"),
         attitude=[math.degrees(a) for a in attitude] if attitude else None,
-        pwm=fcu("SERVO_OUTPUT_RAW", [f"servo{i}_raw" for i in range(1,7)]),
-        force=frame[-6:].round(3).tolist() if frame is not None else None,
+        pwm=fcu("SERVO_OUTPUT_RAW", [f"servo{i}_raw" for i in range(1, len(channels)+1)]),
+        force=frame_thrust(frame, actuators, channels),
     )
 
 
@@ -96,71 +109,519 @@ def _request_servo_stream(sub):
     print("[station] FCU accepted SERVO_OUTPUT_RAW at 20 Hz", flush=True)
 
 
+def write_station_sample(stream, pilot, row):
+    """Sample the private plant pose alongside delivered instruments and FCU telemetry."""
+    truth = None
+    frame = pilot.frame
+    if frame is not None and 0. <= time.monotonic() - pilot.last_frame < .4:
+        truth = dict(t_s=float(frame[0]), display_contacts=int(frame[1]),
+                     position_m=frame[2:5].tolist(), wxyz=frame[5:9].tolist(),
+                     qpos=frame[2:len(frame)-len(pilot.actuator_names)].tolist(),
+                     qvel=pilot.velocity.tolist() if pilot.velocity is not None else None,
+                     layout=getattr(pilot, "joint_layout", None),
+                     steps=pilot.integration_steps, contact_steps=pilot.solver_contact_steps,
+                     max_contacts=pilot.max_contacts)
+    visual = {k: v for k, v in row.get("visual_v1", {}).items() if k != "frames"}
+    identity = pilot.runtime_identity() if pilot.fresh("runtime") else None
+    sample = dict(row, visual_v1=visual, truth=truth, runtime=identity, sticks=pilot.sticks,
+                  command_seq=pilot.seq, source="mission" if pilot.phase == "Mission" else
+                  "manual" if pilot.phase == "Manual" else "test" if pilot.phase == "Moving" else "idle")
+    stream.write(json.dumps(sample, allow_nan=False, separators=(",", ":")) + "\n")
+
+
+def _echo_image(pilot, packet, frame, gain, floor, mono):
+    """Apply the display transfer function to a delivered linear image only."""
+    from types import SimpleNamespace
+    import numpy as np
+    from .bridge.assembly_observations import ECHO_STAMP, echo_key
+    from .station_visual import _jpeg
+    from .subsea.echo import EchoConfig, fan_rgb
+
+    if frame is None:
+        # Query the existing local peer only for custom display settings. The
+        # default view and the flight loop carry no raw image traffic.
+        setup = pilot.expected_setup
+        config = EchoConfig.live(setup.seed, range_m=setup.echo_range_m, hz=setup.echo_hz,
+                                 mode="near" if setup.echo_range_m <= 30 else "far")
+        stamp = ECHO_STAMP.pack(packet["epoch"], packet["seq"], packet["capture_s"])
+        for reply in pilot.link.get(echo_key(pilot.run_id), payload=stamp, timeout=.15):
+            if reply.ok is None:
+                continue
+            raw = reply.ok.payload.to_bytes()
+            if len(raw) != len(stamp) + 4 * config.bins * config.beams or not raw.startswith(stamp):
+                continue
+            pixels = np.frombuffer(raw, dtype="<f4", offset=len(stamp)).reshape(config.bins, config.beams)
+            if np.isfinite(pixels).all() and pixels.min() >= 0:
+                frame = SimpleNamespace(intensity=pixels, config=config, valid=True)
+                break
+    if frame is None:
+        return None
+    return _jpeg(fan_rgb(frame, width=560, gain_db=gain, floor_db=floor, color=not mono))
+
+
+def _echo_response(run, packet, image):
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+
+    return Response(200, "OK", Headers({
+        "Content-Type": "image/jpeg", "Cache-Control": "no-store", "Connection": "close",
+        "Content-Length": str(len(image)), "X-UUV-Run": run, "X-UUV-Seq": str(packet["seq"]),
+        "X-UUV-Valid": "true", "X-UUV-Capture-S": str(packet["capture_s"]),
+        "X-UUV-Wave-Return-S": str(packet["wave_return_s"]),
+        "X-UUV-Arrival-S": str(packet["arrival_s"])}), image)
+
+
 class Console:
     """Coordinate one operator and any number of observers on one SSH forward."""
 
-    def __init__(self, pilot, port, *, offline=False, viewer_mode="mujoco"):
+    def __init__(self, pilot, port, *, offline=False, viewer_mode="mujoco", missions=True, field_review=None, reference=None,
+                 no_camera=False, water="coastal"):
         if viewer_mode not in VIEWER_MODES:
             raise ValueError("Invalid station viewer")
         self.viewer_mode = viewer_mode
+        self.no_camera, self.water = no_camera, water
+        self.reference = None if no_camera else reference
+        self.replay = None
+        self.replay_serial = 0
+        self._echo_lock = asyncio.Lock()
+        self._echo_pending = 0
+        self.record_owner = None
+        self.saving = False
         self.native = None
         self.has_viser = not offline and find_spec("viser") is not None
+        self.has_missions = not offline and missions
         self.offline = offline
         self.pilot, self.port = pilot, port
         self.vehicles = VehicleJobs()
+        self.missions = MissionGateway(field_review if self.has_missions else None)
         self.owner = None
+        self.modes = FlightModes()
+        self.simulation: Simulation | None = None
+        self.configuring = None
+        self.setup_error = ""
+        self._accept_after = 0.
+        self._closing = False
         self.viewer = self.scene = None
         self.scene_path = SCENE
         self.show_path = True
         self.samples = deque(maxlen=24)
         self.screen = {}
+        self.station_log = None
         self.next_sample = 0.
         self.clients = set()
+        self.last_command = {}
         self._imu_seq = -1
+        self.visual = None
+        self.visual_seq = 0
+        self.tool_feedback = ToolFeedback()
+
+    def _live_pilot(self, armed):
+        """Use current pilot data even after navigation closes the pilot socket."""
+        p = self.pilot
+        vehicle = p.latest.get("vehicle", {})
+        return (p.fresh("clock") and p.fresh("vehicle") and vehicle.get("connected") is True
+                and vehicle.get("armed") is armed and 0 <= time.monotonic() - p.last_frame < .4)
+
+    def _idle(self):
+        p = self.pilot
+        return (p is not None and self.owner is None and not self.modes.pending
+                and not p.busy and p.phase == "Ready" and self._live_pilot(False))
+
+    def _can_enter_missions(self):
+        p = self.pilot
+        return bool(self.has_missions and not self.configuring and p is not None and self.owner is not None
+                    and p.busy and p.manual and p.phase == "Manual" and self._live_pilot(True)
+                    and not self.modes.pending and p.events.empty())
+
+    def _record_status(self):
+        """Latch Stop through the asynchronous write and release ownership on terminal reports."""
+        report = self.pilot.latest.get("runtime", {}).get("mission", {})
+        if report.get("saved") or report.get("record_error"):
+            self.saving = self.pilot.recording = False
+            self.record_owner = None
+        elif report.get("saving"):
+            self.saving = True
+        return report
+
+    def _can_configure(self):
+        if self.simulation is None:
+            return False
+        report = self._record_status()
+        return (not self.configuring and not self.missions.busy and not self.saving
+                and not self.pilot.recording and not report.get("recording")
+                and self._idle() and self.pilot.events.empty())
+
+    async def _replace(self, setup, launch=None):
+        old = self.simulation
+        if old is None:
+            return
+        staged = None
+        try:
+            build = asyncio.create_task(asyncio.to_thread(
+                Simulation, launch or old.launch, _request_servo_stream, setup, old.generation + 1))
+            try:
+                staged = await asyncio.shield(build)
+            except asyncio.CancelledError:
+                staged = await build
+                raise
+            if self._closing or not self._idle() or self.missions.busy or not self.pilot.events.empty():
+                self.setup_error = "The pilot changed during setup. Current simulation kept."
+                return
+            self._close_scene()
+            if self.native:
+                self.native.close()
+                self.native = None
+            previous_visual, self.visual = self.visual, None
+            self.simulation, self.pilot = staged, staged.pilot
+            self.scene_path = staged.path
+            staged = None
+            self.modes = FlightModes()
+            self.missions.reset()
+            self.tool_feedback = ToolFeedback()
+            self.screen = {}
+            self.samples.clear()
+            self._imu_seq = -1
+            self.show_path = True
+            self.next_sample = 0.
+            self._accept_after = time.monotonic()
+            try:
+                if self.viewer_mode == "mujoco" and not self.replay:
+                    self.native = NativeViewer(self.scene_path)
+                    self.native.start()
+            finally:
+                try:
+                    if previous_visual:
+                        await asyncio.to_thread(previous_visual.close)
+                finally:
+                    await asyncio.to_thread(old.close)
+        except Exception as exc:
+            self.setup_error = ("Could not start the new setup. Current simulation kept."
+                                if self.simulation is old else "Setup loaded. Check the station log.")
+            print(f"[station] {self.setup_error} {exc!r}", flush=True)
+        finally:
+            if staged is not None:
+                await asyncio.to_thread(staged.close)
+            self.configuring = None
+
+    def _configure(self, msg):
+        if self.simulation is None or not self._can_configure():
+            return
+        generation = msg.get("generation")
+        if type(generation) is not int or generation != self.simulation.generation:
+            return
+        setup, launch = self.simulation.setup, self.simulation.launch
+        if msg["action"] == "reset":
+            if msg.get("run") != self.pilot.run_id or {"setup", "visual_request", "runtime"} & msg.keys():
+                return
+        else:
+            try:
+                setup, launch = setup.reconfigure(msg.get("setup"), msg.get("visual_request", {}),
+                                                  msg.get("runtime", {}), launch)
+            except (TypeError, ValueError) as exc:
+                self.setup_error = str(exc)
+                return
+            if setup == self.simulation.setup and launch == self.simulation.launch:
+                return
+        self.setup_error = ""
+        self.configuring = asyncio.create_task(self._replace(setup, launch))
+
+    def _tool(self, client, msg):
+        p = self.pilot
+        if (self.simulation is None or client is not self.owner or not p.manual
+                or p.phase != "Manual" or not p.events.empty() or self.modes.pending
+                or not self._live_pilot(True)):
+            return
+        now = time.monotonic()
+        kind = self.simulation.setup.tool
+        command = tool_packet(kind, msg, now)
+        if not command:
+            return
+        state = p.latest.get("tool")
+        fresh = 0 <= now - p.arrivals.get("tool", -math.inf) < .25
+        if not self.tool_feedback.accepts(kind, msg, state, fresh):
+            return
+        sock = p.sub._plant_socket
+        if sock is not None:
+            try:
+                sock.send(command)
+                self.tool_feedback.sent(msg)
+                p.last_activity = now
+            except BlockingIOError:
+                pass
+
+    def _change_mode(self, client, name, stamp):
+        p = self.pilot
+        if not self.screen.get("online") or not self.screen.get("enabled") or not p.events.empty():
+            return
+        idle = p.phase == "Ready" and not p.busy and self.owner is None
+        driving = (p.phase == "Manual" and p.manual and p.busy
+                   and self.owner is client and p.sticks == NEUTRAL)
+        if (idle or driving) and self.screen.get("armed") is driving and self._live_pilot(driving):
+            self.modes.request(p.sub, name, driving, stamp)
+
+    def _switch_source(self, replay):
+        """Retire only the observer. A parked, disarmed live run retains its identity."""
+        self._close_scene()
+        if self.visual:
+            self.visual.close()
+            self.visual = None
+        self.replay = replay
+        self.samples.clear()
+        self.screen = {}
+        self._accept_after = time.monotonic()
+        self.next_sample = 0.
+        self.setup_error = ""
+
+    def _open_recording(self, source):
+        from .station_replay import Playback
+        if source == "saved" and self.screen.get("saved"):
+            path = self.simulation.record_path
+            key = None
+        elif self.reference and source in ("chase", "valve"):
+            path = self.reference / "trace"
+            key = source
+        else:
+            return
+        try:
+            self.replay_serial += 1
+            self._switch_source(Playback(path, 2**32 + self.replay_serial, key))
+        except (ValueError, OSError, RuntimeError) as exc:
+            self.setup_error = f"Cannot open recording: {exc}"
 
     def command(self, client, msg):
         """Only the active browser may steer. All local clients may stop the simulation."""
-        p = self.pilot
-        if not isinstance(msg, dict):
+        p = self.replay or self.pilot
+        source = self.replay or self.simulation
+        if p is None or not isinstance(msg, dict):
             return
         action = msg.get("action")
-        if action == "Stop":
+        if action == "Stop" and not self.replay:
             p.events.put("Stop")
             return
-        stamp = msg.get("stamp")
-        if type(stamp) not in (int, float) or not 0 <= time.monotonic() - stamp < .25:
+        # A recording reserves the same operator slot even before the pilot arms.
+        if self.record_owner is not None and self.record_owner is not client:
             return
-        if action == "sticks":
-            if self.owner is client:
-                p.steer(msg.get("axes"), stamp)
-        elif action in ("Pool", "Orbit", "Side") and self.scene:
-            self.scene.view(action)
-        elif action == "trail" and type(msg.get("value")) is bool:
-            self.show_path = msg["value"]
-        elif (action in (*MOVES, "Manual", "Test all") and p.phase == "Ready"
+        # Scene transforms are shared. Never move another observer's view.
+        # Connected clients keep their independent orbit, optics and water controls.
+        if action in ("Orbit", "Side", "Pool", "Tool", "trail"):
+            if (not self.scene or self.configuring or len(self.clients) > 1 or
+                    (self.owner is not None and self.owner is not client)):
+                return
+            if source:
+                number = msg.get("command_id")
+                if (msg.get("run") != p.run_id or type(msg.get("generation")) is not int
+                        or msg["generation"] != source.generation
+                        or type(number) is not int or not self.last_command.get(client, -1) < number < 2**53):
+                    return
+                self.last_command[client] = number
+            if action == "trail":
+                if type(msg.get("value")) is bool:
+                    self.show_path = msg["value"]
+            elif action != "Tool" or (source and source.setup.tool != "none"):
+                self.scene.view(action)
+            return
+        if self.configuring or (self.missions.busy and action in
+                                (*MOVES, "Manual", "Test all", "sticks", "set_mode", "tool", "configure", "reset")):
+            return
+        stamp = msg.get("stamp")
+        if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) or not 0 <= time.monotonic() - stamp < .25:
+            return
+        if stamp < self._accept_after:
+            return
+        if source:
+            visual = self.screen.get("visual_v1")
+            if visual:
+                number, seq = msg.get("command_id"), msg.get("seq")
+                if (type(number) is not int or not self.last_command.get(client, -1) < number < 2**53
+                        or msg.get("run") != p.run_id or type(msg.get("generation")) is not int
+                        or msg["generation"] != source.generation
+                        or type(seq) is not int or not 0 <= visual["seq"] - seq <= 5
+                        or not any(s["stamp"] == stamp and s.get("visual_v1", {}).get("seq") == seq
+                                   for s in reversed(self.samples))):
+                    return
+                self.last_command[client] = number
+            if (("run" in msg and msg["run"] != p.run_id) or
+                    ("generation" in msg and msg["generation"] != source.generation)):
+                return
+            if self.replay:
+                if not visual or len(self.clients) > 1:
+                    return
+                if action == "replay_exit" and self.pilot:
+                    self._switch_source(None)
+                elif action in ("replay_seek", "replay_play", "replay_rate"):
+                    self.replay.control(action, msg.get("value"), time.monotonic())
+                return
+            if action == "replay_open":
+                if visual and len(self.clients) == 1 and self._can_configure():
+                    self._open_recording(msg.get("source", "saved"))
+                return
+            if action in ("record_start", "record_stop"):
+                report = self._record_status()
+                if (self.saving or report.get("record_error") or not visual or not report or not p.options.record_path or not p.events.empty()
+                        or self.owner not in (None, client) or self.record_owner not in (None, client)
+                        or not self.screen.get("online") or not p.fresh("runtime") or report.get("saved")):
+                    return
+                starting = action == "record_start"
+                if starting == p.recording or starting == bool(report.get("recording")):
+                    return
+                p.recording = starting
+                self.saving = not starting
+                self.record_owner = client if starting else None
+                p.publish_lease(p.phase == "Mission" and p.mission.name == "reference")
+                return
+            if action in ("mission_start", "mission_keep", "mission_manual"):
+                if msg.get("mission") == "reference" and not visual:
+                    return
+                if (not self.has_missions or client is not self.owner or self.modes.pending
+                        or msg.get("run") != p.run_id or type(msg.get("generation")) is not int
+                        or not p.events.empty() or not self._live_pilot(True)
+                        or not self.screen.get("online") or not self.screen.get("enabled")):
+                    return
+                if action == "mission_start":
+                    if msg.get("mission") == "reference" and self.simulation.setup.fixture == "inspection":
+                        echo = current_echo(p)
+                        if not echo or not echo["valid"]:
+                            self.missions.error = "Inspection needs a fresh, valid ECHO observation"
+                            return
+                    if self.simulation.setup.tool != "none" and (
+                            not p.fresh("tool") or p.latest["tool"].get("pwm") != 1500):
+                        self.missions.error = "Wait for fresh manipulator feedback and neutral jaws"
+                        return
+                    if p.options.device == "cuda" and (self.screen.get("rtf") or 0.) < .8:
+                        self.missions.error = "CUDA clock below 0.8 RTF"
+                        return
+                if self.missions.transfer(p, msg, self.screen.get("flight_mode"), time.monotonic()):
+                    if action != "mission_keep":
+                        self._accept_after = time.monotonic()
+                return
+        if self.simulation and action in (*MOVES, "Test all") and not self.simulation.setup.motion_tests:
+            return
+        if action in ("configure", "reset"):
+            self._configure(msg)
+        elif action == "tool":
+            self._tool(client, msg)
+        elif action == "set_mode":
+            self._change_mode(client, msg.get("mode"), stamp)
+        elif action == "sticks":
+            axes = msg.get("axes")
+            if self.owner is client and (not self.modes.pending or axes == [0, 0, 0, 0]):
+                if (self.simulation and self.simulation.setup.vehicle == "scout"
+                        and isinstance(axes, list) and len(axes) == 4 and axes[1] != 0):
+                    return
+                p.steer(axes, stamp)
+        elif (action in (*MOVES, "Manual", "Test all") and not self.modes.pending and p.phase == "Ready"
               and self.owner is None and self.screen.get("online")
               and self.screen.get("armed") is False and self.screen.get("enabled")):
             self.owner = client
             p.events.put(action)
 
+    def _visual_report(self, row):
+        from .subsea.arm_envelope import MIN_FOLD
+
+        source = self.replay or self.simulation
+        p, setup = self.replay or self.pilot, source.setup
+        identity = self.replay.identity if self.replay else (p.runtime_identity() if p.fresh("runtime") else None)
+        if identity is None:
+            row.update(online=False, enabled=False, setup_allowed=False)
+        if self.visual is None:
+            if source.scene is not None:
+                model = source.scene.model
+            else:
+                import mujoco
+                model = mujoco.MjModel.from_xml_path(str(self.scene_path))
+            self.visual = VisualFeed(p.run_id, model)
+            self.visual.water = self.water
+            if self.replay and self.replay.clip:
+                self.visual.clip = self.replay.clip
+                self.visual.camera_ids.append("recorded_rtx")
+        self.visual_seq += 1
+        active = row["online"] and not row["configuring"]
+        if active and not self.no_camera:
+            frames = self.visual.publish(self.visual_seq, p.frame, p.last_frame)
+            if frames and not self.replay and row.get("armed") is False:
+                self.visual.prewarm(self.visual_seq)
+        else:
+            self.visual.clear()
+            frames = []
+        count = len(p.propulsion_names)
+        values = (row["force"], row["pwm"])
+        commands = (active and not self.replay and not row["missions_open"] and count == len(setup.labels)
+                    and all(x is None or len(x) == count for x in values))
+        info = identity or {}
+        report = dict(run=p.run_id, seq=self.visual_seq, backend=info.get("engine"),
+                      profile=info.get("profile"), device=info.get("device_actual"),
+                      motor_count=count, can_control=commands, capabilities={"request": True},
+                      camera_ids=[] if self.no_camera else self.visual.camera_ids, frames=frames, sensors=sensor_reports(p, row["sim"]))
+        if identity:
+            report.update(scene_sha256=info["scene_sha256"], profile_sha256=info.get("profile_sha256"))
+            if setup.tool != "none":
+                report.update(asset_id="newton-r3", quality=setup.quality, asset_status="ready")
+            if setup.sonar == "echo":
+                report["echo_tilt_deg"] = setup.echo_tilt_deg
+        row.update(visual_v1=report, arm_min_fold_rad=MIN_FOLD)
+
     def update(self):
         """Keep the local view live without a browser and sample instruments at 20 Hz."""
         p = self.pilot
+        if self.replay:
+            if p:
+                p.tick()
+            now = time.monotonic()
+            if now < self.next_sample:
+                return
+            self.next_sample = now + .05
+            # Seek once before reading all channels at the same recorded instant.
+            row = self.replay.panel(now, p is not None)
+            row.update(_measurements(lambda key: self.replay.latest.get(key, {})))
+            self.replay.setup.panel(self.replay, row)
+            if self.viewer and self.viewer.get_clients() and self.scene:
+                self.scene.trail = self.show_path
+                self.scene.draw(self.replay.frame)
+            row.update(view=self.scene.camera_mode if self.scene else "Orbit", trail=self.show_path,
+                       scene=bool(self.viewer and self.viewer.get_clients()), native_viewer="off")
+            self._visual_report(row)
+            self.samples.append(row)
+            self.screen = row
+            return
         p.tick()
+        self.modes.poll(p.sub)
         if not p.busy:
             self.owner = None
+            if self.tool_feedback.previous is not None or self.tool_feedback.last_stamp >= 0.:
+                self.tool_feedback = ToolFeedback()
         if self.native is not None:
             self.native.update(p.frame)
-        if self.viewer and self.viewer.get_clients():
+        if self.viewer and self.viewer.get_clients() and self.scene:
+            self.scene.trail = self.show_path
             self.scene.draw(p.frame)
-            track = self.scene.track
-            if track is not None and track.visible != self.show_path:
-                track.visible = self.show_path
         now = time.monotonic()
         if now < self.next_sample or not self.clients:
             return
         self.next_sample = now + .05
-        row = panel(p)
+        row: dict = panel(p)
+        self.modes.display(p.sub, row)
+        if p.phase == "Mission" and p.mission.mode != row["flight_mode"]:
+            p.mission.reason = "Flight mode changed or heartbeat expired"
+            p.stop()
+            row.update(phase=p.phase, status=p.status)
+        if self.simulation:
+            row.update(generation=self.simulation.generation, configuring=bool(self.configuring),
+                       setup_allowed=self._can_configure(), setup_error=self.setup_error or p.arm_error)
+            self.simulation.setup.panel(p, row)
+            row["has_reference"] = bool(self.reference)
+            report = self._record_status()
+            if report.get("record_error"):
+                row["setup_error"] = report["record_error"]
+            if report and p.options.record_path:
+                row.update(recording=bool(report.get("recording")), saved=bool(report.get("saved")),
+                           saving=self.saving, record_error=report.get("record_error"),
+                           record_pending=self.saving or p.recording != bool(report.get("recording")))
+                if report.get("active") and report.get("pwm"):
+                    row["pwm"] = report["pwm"]
+            if p.phase == "Manual" and self.owner is not None and self.simulation.setup.tool == "arm":
+                self.tool_feedback.observe(row["tool_state"])
+            if self.configuring:
+                row.update(enabled=False, status="Preparing simulation…")
         # Preserve every delivered IMU sample between screen refreshes.
         row["imu_batch"] = []
         while self.pilot.imu_queue:
@@ -180,14 +641,29 @@ class Console:
         row["trail"] = self.show_path
         row["scene"] = bool(self.viewer and self.viewer.get_clients())
         row["native_viewer"] = self.native.status if self.native is not None else "off"
+        row["missions_allowed"] = self._can_enter_missions()
+        row["missions_open"] = self.missions.busy
+        row["mission"] = self.missions.state(p)
+        row["mission"]["available"] = self.has_missions
+        if self.simulation:
+            if self.missions.task and self.missions.task.name == "reference" and (
+                    self.missions.task.token == report.get("token")):
+                row["mission"].update(score=report.get("score"), observation=report.get("observation"))
+            self._visual_report(row)
         self.screen = row
+        if self.station_log is not None:
+            write_station_sample(self.station_log, p, row)
 
     async def _send(self, ws):
         last = None
         while True:
             row = self.screen
             if row and row is not last:
-                await ws.send(json.dumps(dict(row, mine=ws is self.owner), allow_nan=False, separators=(",", ":")))
+                packet = dict(row, mine=ws is self.owner, record_allowed=(
+                    self.record_owner in (None, ws) and self.owner in (None, ws)))
+                if "visual_v1" in row and not packet["record_allowed"]:
+                    packet["visual_v1"] = dict(row["visual_v1"], can_control=False)
+                await ws.send(json.dumps(packet, allow_nan=False, separators=(",", ":")))
                 last = row
             await asyncio.sleep(.02)
 
@@ -204,11 +680,27 @@ class Console:
                     continue
         finally:
             self.clients.discard(ws)
+            self.last_command.pop(ws, None)
             sender.cancel()
             await asyncio.gather(sender, return_exceptions=True)
+            if self.record_owner is ws:
+                self.record_owner = None
+                self.pilot.recording = False
+                self.saving = bool(self._record_status().get("recording"))
+                if self.owner is None or self.owner is ws:
+                    self.pilot.publish_lease(False)
             if self.owner is ws:
                 self.pilot.events.put("Stop")
                 self.owner = None
+
+    def _close_scene(self):
+        if self.viewer:
+            try:
+                if self.scene:
+                    self.scene.close()
+            finally:
+                self.viewer.stop()
+                self.viewer = self.scene = None
 
     def _open_scene(self):
         import viser
@@ -216,26 +708,24 @@ class Console:
             self.viewer = viser.ViserServer(host="127.0.0.1", port=self.port+1, verbose=False)
             self.viewer.gui.configure_theme(dark_mode=True, show_logo=False, show_share_button=False)
             self.viewer.gui.main_panel.minimize()
-            self.scene = PoolScene(self.viewer, self.scene_path)
+            try:
+                source = self.replay or self.simulation
+                scene = source.scene if source else None
+                self.scene = LiveView(self.viewer, scene or self.scene_path, (self.replay or self.pilot).frame)
+            except Exception:
+                self._close_scene()
+                raise
 
     async def _render(self, ws):
         from websockets.asyncio.client import connect
 
-        async def relay(source, destination):
-            async for message in source:
-                await destination.send(message)
-
         self._open_scene()
+        if not self.viewer:
+            return
         url = f"ws://127.0.0.1:{self.viewer.get_port()}/"
         async with connect(url, proxy=None, compression=None, max_size=None, close_timeout=1,
                            subprotocols=[ws.subprotocol] if ws.subprotocol else None) as upstream:
-            tasks = {asyncio.create_task(relay(ws, upstream)), asyncio.create_task(relay(upstream, ws))}
-            try:
-                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            finally:
-                for task in tasks:
-                    task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
+            await relay(ws, upstream)
 
     async def _handle(self, ws):
         from websockets.exceptions import ConnectionClosed
@@ -245,10 +735,45 @@ class Console:
                 await self.vehicles.websocket(ws)
             elif path == "/scene":
                 await self._render(ws)
-            else:
+            elif path == "/control" and not self.offline:
                 await self._control(ws)
         except ConnectionClosed:
             pass
+
+    async def _camera(self, ws, request):
+        from websockets.datastructures import Headers
+        from websockets.http11 import Response
+
+        visual = self.visual
+        if visual is not None and not self.configuring and self.screen.get("online"):
+            image = await visual.get(request.path)
+            if image is not None and self.visual is visual and not self.configuring and self.screen.get("online"):
+                return Response(200, "OK", Headers({
+                    "Content-Type": "application/octet-stream" if request.path.startswith("/camera.npz?") else "image/jpeg",
+                    "Content-Length": str(len(image)),
+                    "Cache-Control": "no-store", "Connection": "close"}), image)
+        return ws.respond(404, "No matching live camera frame")
+
+    async def _custom_echo(self, ws, source, packet, gain, floor, mono):
+        pilot = self.replay or self.pilot
+        frame = self.replay.session.ping if self.replay else None
+        # Settings may change several times while the first render is in flight.
+        # Keep one worker and a bounded backlog, including for a paused replay.
+        if self._echo_pending >= 8 or (self.replay and frame is None):
+            return ws.respond(404, "Sonar preview unavailable")
+        self._echo_pending += 1
+        try:
+            async with self._echo_lock:
+                if (self.configuring or source is not (self.replay or self.simulation)
+                        or current_echo(pilot) is not packet):
+                    return ws.respond(404, "Sonar frame expired")
+                image = await asyncio.to_thread(_echo_image, pilot, packet, frame, gain, floor, mono)
+        finally:
+            self._echo_pending -= 1
+        if (image is None or self.configuring or source is not (self.replay or self.simulation)
+                or current_echo(pilot) is not packet):
+            return ws.respond(404, "Sonar frame expired")
+        return _echo_response(str(source.generation), packet, image)
 
     def _request(self, ws, request):
         from websockets.datastructures import Headers
@@ -262,9 +787,43 @@ class Console:
         if request.headers.get("Upgrade", "").lower() == "websocket":
             allowed = ("/calibrate",) if self.offline else (
                 "/calibrate", "/control", "/scene")
+            if self.replay and path == "/calibrate":
+                return ws.respond(403, "Read-only replay")
             if path in allowed and request.headers.get("Origin") == f"http://{host}":
                 return None
             return ws.respond(403, "Local station only")
+        if self.has_missions and path in (MISSIONS, MISSIONS + "/"):
+            return Response(303, "See Other", Headers({"Location": "/", "Content-Length": "0"}), b"")
+        if self.has_missions and path.startswith((MISSIONS + "/maps/", MISSIONS + "/field/")):
+            return self.missions.request(ws, path[len(MISSIONS):])
+        source = self.replay or self.simulation
+        if source and path.startswith("/maps/"):
+            return self.missions.request(ws, path)
+        if path in ("/camera.jpg", "/camera.npz") and source:
+            return self._camera(ws, request)
+        if path == "/echo.jpg" and source:
+            from base64 import b64decode
+            packet = current_echo(self.replay or self.pilot) if source.setup.sonar == "echo" else None
+            run = str(source.generation)
+            query = parse_qs(urlsplit(request.path).query, keep_blank_values=True)
+            if (self.configuring or not packet or not packet["valid"]
+                    or query.pop("run", None) != [run] or query.pop("seq", None) != [str(packet["seq"])]
+                    or query.keys() - {"gain", "floor", "mono"} or any(len(v) != 1 for v in query.values())):
+                return ws.respond(404, "No matching live imaging sonar")
+            try:
+                gain = float(query.get("gain", ["8"])[0])
+                floor = float(query["floor"][0]) if "floor" in query else None
+                mono = query.get("mono", ["0"])[0]
+                if not -18 <= gain <= 30 or floor not in (None, -42.) or mono not in ("0", "1"):
+                    return ws.respond(404, "Invalid sonar display settings")
+                if gain != 8 or floor is not None or mono == "1":
+                    return self._custom_echo(ws, source, packet, gain, floor, mono == "1")
+                image = b64decode(packet["jpeg"], validate=True)
+            except (TypeError, ValueError):
+                return ws.respond(404, "Invalid sonar image")
+            if not image.startswith(b"\xff\xd8") or not image.endswith(b"\xff\xd9"):
+                return ws.respond(404, "Invalid sonar image")
+            return _echo_response(run, packet, image)
         if path == "/health":
             return ws.respond(200, "uuv-sim-station")
         if path == "/" and self.offline:
@@ -282,6 +841,8 @@ class Console:
             data = (STATIC / (path[1:] or "index.html")).read_bytes()
             if path == "/":
                 extra = "" if self.has_viser else ' data-viser="unavailable"'
+                if self.has_missions:
+                    extra += ' data-missions="enabled"'
                 data = data.replace(b"<body>", f'<body data-viewer="{self.viewer_mode}"{extra}>'.encode(), 1)
         else:
             return ws.respond(404, "Not found")
@@ -289,19 +850,26 @@ class Console:
                            "Cache-Control": "no-store", "Connection": "close", "X-Frame-Options": "SAMEORIGIN"})
         return Response(200, "OK", headers, data)
 
+    @staticmethod
+    def _check_response(ws, request, response):
+        """Cancel the HTTP handshake if the browser already abandoned an image."""
+        from websockets.protocol import State
+
+        if ws.state is State.CLOSED and urlsplit(request.path).path in ("/echo.jpg", "/camera.jpg", "/camera.npz"):
+            raise asyncio.CancelledError
+
     async def run(self):
         """Expose the instruments and the optional Viser client on one loopback port."""
         from websockets.asyncio.server import serve
-        def protocol(ws, offered):
-            return next((v for v in offered if v.startswith("viser-v")), None)
         try:
             async with serve(self._handle, "127.0.0.1", self.port, process_request=self._request,
-                             select_subprotocol=protocol, compression=None, max_size=65536,
+                             process_response=self._check_response, select_subprotocol=viser_protocol,
+                             compression=None, max_size=65536,
                              close_timeout=1, ping_timeout=10):
                 print(f"[station] http://127.0.0.1:{self.port}/", flush=True)
                 if self.offline:
                     await asyncio.Future()
-                if self.viewer_mode == "mujoco":
+                if self.viewer_mode == "mujoco" and not self.replay:
                     self.native = NativeViewer(self.scene_path)
                     self.native.start()
                     if self.native.status == "unavailable":
@@ -310,51 +878,31 @@ class Console:
                     self.update()
                     await asyncio.sleep(.01)
         finally:
+            self._closing = True
+            if self.configuring:
+                await asyncio.shield(self.configuring)
             if self.native is not None:
                 self.native.close()
+            if self.visual:
+                await asyncio.to_thread(self.visual.close)
             self.vehicles.stop()
-            if self.viewer:
-                self.viewer.stop()
+            self._close_scene()
 
 
-def main():
-    """Start local SITL with a manual control station on the forwarded port."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--viewer", choices=VIEWER_MODES, default="mujoco",
-                        help="Start a separate MuJoCo window (default), open Viser in the browser, "
-                             "or use none for instruments without a local window")
-    parser.add_argument("--calibration-only", action="store_true", help="Serve offline builds without starting SITL")
-    parser.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE)
-    parser.add_argument("--profile", default="bluerov2_cfd")
-    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
-    parser.add_argument("--cuda-graph", action=argparse.BooleanOptionalAction, default=None)
-    args = parser.parse_args()
-    if not 1 <= args.port < 65535:
-        parser.error("Choose a valid port below 65535")
-    if not args.calibration_only and args.viewer == "viser" and find_spec("viser") is None:
-        parser.error("Install the optional web 3D client with make viser-setup")
-    from .physics.engines import _use_cuda_graph
-    try:
-        graph = _use_cuda_graph(args.engine, args.device, args.cuda_graph)
-    except ValueError as exc:
-        parser.error(str(exc))
-    options = Options(engine=args.engine, profile=args.profile, device=args.device, cuda_graph=graph, instance=75,
-                      sdk_port=14642, sim_port=9106, zenoh_port=7550,
-                      report=Path(f"logs/viser-{args.engine}.json"))
-    def shutdown(*_):
-        raise KeyboardInterrupt
-    signal.signal(signal.SIGTERM, shutdown)
-    try:
-        if args.calibration_only:
-            asyncio.run(Console(None, args.port, offline=True).run())
-            return
-        with bench(options) as pilot:
-            _request_servo_stream(pilot.sub)
-            asyncio.run(Console(pilot, args.port, viewer_mode=args.viewer).run())
-    except KeyboardInterrupt:
-        pass
+def replay_console(path, port, viewer, *, reference=None, no_camera=False, water="coastal", field_review=None):
+    """Open a recording in the shared station without constructing a live simulation."""
+    from .station_replay import Playback
+    console = Console(None, port, viewer_mode=viewer, field_review=field_review,
+                      no_camera=no_camera, water=water)
+    console._switch_source(Playback(path))
+    return console
+
+
+def main(argv=None):
+    """Compatibility entry point for the local station."""
+    from .simulator import main as launch
+    return launch(argv, viewer="mujoco")
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

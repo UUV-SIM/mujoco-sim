@@ -26,7 +26,7 @@ def main():
             time.sleep(.01)
         if len(pilot.results) != len(MOVES) or not all(m["passed"] for m in pilot.results):
             raise SystemExit("Incomplete or failed motion test")
-        print("Passed all directions:", output, flush=True)
+        print("Passed all directions:", pilot.last_report, flush=True)
 
 
 if __name__ == "__main__":

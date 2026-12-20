@@ -1,4 +1,4 @@
-# UUV-SIM · BlueROV2 Standard
+# UUV-SIM · BlueROV2 and Scout
 
 Simulate a six-thruster BlueROV2 Standard in a 10 × 5 × 5 m pool. The default CPU solver is Newton 1.9.0 SolverMuJoCo with MuJoCo 4.1.0. Each thruster uses a T200 model. You can run the vehicle on its own, connect a local ArduSub flight controller, or replay recorded motor commands.
 
@@ -15,13 +15,61 @@ The default pool uses a 0.5 ms physics step. The DFKI replay scene uses 1 ms. Us
 
 | Task | Where to start |
 | --- | --- |
-| Pilot the six-thruster CAD model | [Local ArduSub and web instruments](#pilot-bluerov2-with-mujoco-viewer-and-web-instruments) |
+| Pilot the six-thruster Standard model | [Local ArduSub and web instruments](#pilot-bluerov2-with-mujoco-viewer-and-web-instruments) |
+| Change the vehicle, manipulator, sensors or map while piloting | [Configure the simulation](docx/communication.md#configure-the-vehicle-and-map) |
+| Run a scripted pipe survey or turn a valve | [Subsea missions and Viser replay](docx/subsea.md) |
 | Compare the simulation with recordings | [DFKI replay and Real2Sim](#dfki-replay-and-real2sim) |
 | Bring your own vehicle geometry and bags | [Import and calibration](#import-a-vehicle-and-calibrate-it) |
 | Choose a CPU solver or use CUDA | [Engine selection](#engine-selection) |
 | Connect an application | [MAVSDK](#run-ardusub-sitl-with-mavsdk) or the [ROS 2 bridge](#optional-ros-2-sensor-bridge) |
 
 See the [installation and release notes](docx/validation/blue-standard-release.md) for tested configurations and known limits.
+
+## Run the shared simulator
+
+`make sim` starts one local station with a shared physics scene, clock, sensor feed and pilot. It uses ArduSub SITL for live manual control and mission guidance. `make blue` keeps the native MuJoCo viewer, `make viser` selects browser 3D, and `make subsea` selects the Heavy subsea preset. Each command forwards its options into the same launcher. A display view is a read-only copy of the current physical state.
+
+```bash
+export ARDUPILOT_ROOT=/path/to/ardupilot
+make sim
+```
+
+Open [the station](http://127.0.0.1:8765/). The default is Standard in the Pool. To run a complete inspection, follow these steps.
+
+1. While disarmed, open **Configure**. Select **BlueROV2 Heavy**, **4-axis arm + Newton**, **ECHO imaging sonar**, **Pipeline** and **Pipeline inspection** under **Full mission**. Select **Apply setup**. The shortcut `make subsea` starts with this loadout.
+2. Once ready, select **Record** if you want a replay. Choose **MANUAL**, select **Start control** and wait for arming. Keep the vehicle near the start to cover the full route.
+3. Open **Mission** and select **Full · Pipeline inspection**, then **Start mission**. Follow the stage, target, coverage and detections. The two six-second choices run short guidance exercises.
+4. Select **Return to manual** during a mission to take over the same vehicle. **Stop & disarm** or Escape ends control. Completion or failure requests disarming. Confirm **Disarmed** before leaving.
+5. Select **Stop recording**, wait for **Replay** and use the timeline. **Return to live** restores the disarmed station view. Only **Apply setup** or **Reset** explicitly starts a new simulation.
+
+![Live Heavy pipeline inspection in the shared station](docx/validation/live-inspection.png)
+
+See [mission requirements and scoring](docx/subsea.md) and [control handover](docx/communication.md#manual-and-mission-handover). The controller uses simulated navigation state and known current. Its results apply to simulated vehicles only.
+
+The station's numeric instruments come from modeled sensors and ArduSub telemetry. RGB, depth and water-filtered camera previews are simulated products of the same sampled pose. They are not independent measurements or a photoreal RTX stream. See [camera and underwater rendering limits](docx/subsea.md#camera-water-and-offline-rendering).
+
+```mermaid
+flowchart LR
+  Browser[Station controls] --> Owner[Single pilot and control owner]
+  Manual[Manual input] --> Owner
+  Guidance[Six-second guidance] --> Owner
+  Owner --> FCU[ArduSub SITL]
+  Owner -->|Short lease| Reference[Full mission]
+  FCU -->|Servo targets and arm state| Gate[Target selection]
+  Reference -->|Thruster and tool targets| Gate
+  Gate --> Scene[Single physics scene and clock]
+  Scene --> Sensors[Modeled sensors]
+  Scene --> View[Read-only display and camera frames]
+  Sensors --> Browser
+  View --> Browser
+```
+
+Use `make sim DEVICE=cuda GRAPH=1` to request CUDA SolverMuJoCo. Check the reported device and clock before arming. Native MuJoCo and the legacy force model run on CPU. Stock Newton supports the default Standard pool on CPU. For a finite run without a browser or ArduSub, choose a new output directory. Open it afterward with the same station in read-only mode.
+
+```bash
+make sim ARGS="--headless --task inspection --vehicle heavy --world pipeline --tool arm --sonar echo --save-echo --out ../runs/inspection"
+make sim ARGS="--trace ../runs/inspection"
+```
 
 ## Pilot BlueROV2 with MuJoCo Viewer and web instruments
 
@@ -34,7 +82,7 @@ export ARDUPILOT_ROOT=/path/to/ardupilot
 make blue
 ```
 
-`make blue` opens a local MuJoCo Viewer window for the [six-motor CAD model](docx/validation/bluerov2-cad.md). The browser opens on **Instruments**. Both displays follow a single simulation. The viewer has its own camera. Closing it leaves the web station running. On hosts without a display the instruments remain available. Use `make blue DEVICE=cuda GRAPH=1` for CUDA Graph or `make blue ARGS="--profile bluerov2_cad_fine"` for the finer buoyancy grid.
+`make blue` opens MuJoCo Viewer for the six-motor Standard assembly with the same default CFD profile as `make sim`. Use `make blue ARGS="--profile bluerov2_cad"` for the [CAD configuration](docx/validation/bluerov2-cad.md). The browser opens on **Instruments**. Both displays follow a single simulation. The viewer has its own camera. Closing it leaves the web station running. On hosts without a display the instruments remain available. Use `make blue DEVICE=cuda GRAPH=1` for CUDA Graph or `make blue ARGS="--profile bluerov2_cad_fine"` for the finer buoyancy grid.
 
 [Open the control station](http://127.0.0.1:8765/) and wait for **Disarmed** and **Zenoh 4/4**. Select **Start control** to arm the dedicated SITL instance.
 
@@ -50,6 +98,8 @@ make blue
 ![Web dashboard with manual controls, six thrusters and live sensor plots](docx/validation/station-instruments.png)
 
 For browser 3D, install `make viser-setup` before launch. Select **Viser 3D** in the web station or run `make blue ARGS="--viewer viser"` on a remote host. Use `make blue ARGS="--viewer none"` for instruments without a local window. The existing `make viser` shortcut starts the web 3D view with the original CFD profile.
+
+In the pilot station, wait for **Ready** and **Disarmed**, then open [**Configure**](docx/communication.md#configure-the-vehicle-and-map). Choose the hull, manipulator, sonar, DVL and map together. **Apply setup** and **Reset** start a fresh disarmed run in the same station. `make subsea` selects the Heavy pipeline preset through the same shared station launcher. For saved finite runs and playback, see [Subsea missions](docx/subsea.md).
 
 ## DFKI replay and Real2Sim
 

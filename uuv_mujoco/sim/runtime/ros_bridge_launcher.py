@@ -35,7 +35,8 @@ def create_ros_bridge_or_exit(
         if native:
             from bridge.zenoh_sensors import SensorPublisher
             try:
-                runtime.native_sensors = SensorPublisher(runtime, args.zenoh_port)
+                runtime.native_sensors = SensorPublisher(runtime, args.zenoh_port, setup=getattr(args, "setup", None),
+                                                         arm=getattr(args, "arm", None))
             except Exception:
                 runtime.shutdown()
                 raise

@@ -50,6 +50,7 @@ class SensorRuntime:
         sitl_mavlink_source_sysid: int = 255,
         sitl_mavlink_source_compid: int = 190,
         enable_ping360: bool = True,
+        enable_dvl: bool = True,
         ping360_config_path: str = "",
         ping360_overrides: dict | None = None,
     ) -> None:

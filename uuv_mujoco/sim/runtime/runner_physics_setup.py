@@ -63,6 +63,11 @@ def create_runner_physics_setup(
         to_float_array=to_float_array,
         log=log,
     )
+    if "r147" in sim_profile or str(getattr(args, "profile", "")).startswith("bluerov2_r147"):
+        from physics.r147 import bind
+        if sim_profile.get("r147") != args.profile:
+            raise ValueError("R147 requires an explicit, unambiguous study profile")
+        bind(args.profile, physics.underwater_wrench_runtime)
     return RunnerPhysicsSetup(
         model_io=model_io,
         physics=physics,

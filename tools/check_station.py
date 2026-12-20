@@ -101,7 +101,15 @@ def test(ws, args, report, clock):
                 return state
         raise TimeoutError(str((state['status'], state['armed'], state['online'])))
 
+    command_id = 0
+
     def send(action, state, **extra):
+        nonlocal command_id
+        command_id += 1
+        if "visual_v1" in state:
+            report = state["visual_v1"]
+            extra.update(run=report["run"], seq=report["seq"], generation=state["generation"],
+                         command_id=command_id)
         ws.send(json.dumps(dict(action=action, stamp=state["stamp"], **extra)))
 
     def ready(s):

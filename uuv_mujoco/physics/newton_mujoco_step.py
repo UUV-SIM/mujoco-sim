@@ -1,4 +1,4 @@
-"""CPU Newton SolverMuJoCo bridge for single-free-body vehicle scenes."""
+"""CPU Newton SolverMuJoCo bridge for a vehicle and optional free fixtures."""
 
 from pathlib import Path
 
@@ -13,32 +13,68 @@ def _rotation(mj, q):
     return flat.reshape(3, 3)
 
 
-def _validate_import(mj, source, converted):
+def _free_joints(mj, model):
+    """Validated MuJoCo coordinates shared by CPU, CUDA and batch seeding."""
+    return tuple((int(model.jnt_qposadr[j]), int(model.jnt_dofadr[j]),
+                  model.body_ipos[model.jnt_bodyid[j]].copy())
+                 for j in np.flatnonzero(model.jnt_type == mj.mjtJoint.mjJNT_FREE))
+
+
+def _write_free_joint(mj, rot, data, q, qd, qi, vi, com):
+    # Newton stores xyzw and a world-space COM twist. MuJoCo stores wxyz,
+    # world origin velocity and angular velocity in the local body frame.
+    pos, vel = data.qpos, data.qvel
+    mj.mju_quat2Mat(rot, pos[qi+3:qi+7])
+    r = rot.reshape(3, 3)
+    q[qi+3:qi+6] = pos[qi+4:qi+7]
+    q[qi+6] = pos[qi+3]
+    omega = r @ vel[vi+3:vi+6]
+    qd[vi:vi+3] = vel[vi:vi+3] + _cross(omega, r @ com)
+    qd[vi+3:vi+6] = omega
+
+
+def _validate_import(mj, source, converted, *, composed=False):
     """Reject incompatible inertias, actuator mappings and collision geometry."""
     def match(label, a, b):
         if a.shape != b.shape or not np.allclose(a, b, rtol=2e-5, atol=2e-6):
             raise ValueError(f"Newton import changed {label}")
 
+    # A profile can move the passive hydrostatic marker after XML loading.
+    cob = mj.mj_name2id(source, mj.mjtObj.mjOBJ_SITE, "cob_site")
+    sites = source.actuator_trntype == mj.mjtTrn.mjTRN_SITE
+    if (0 <= cob < converted.nsite and source.site_bodyid[cob] == 1
+            and cob not in source.actuator_trnid[sites, 0]
+            and converted.site(cob).name.rsplit("/", 1)[-1].rsplit("_", 1)[0] == "cob_site"):
+        converted.site_pos[cob] = source.site_pos[cob]
     if (source.nbody < 2 or source.njnt < 1 or source.nu < 1
             or source.body_parentid[1] != 0
             or source.jnt_bodyid[0] != 1
             or source.jnt_qposadr[0] != 0 or source.jnt_dofadr[0] != 0
             or source.jnt_type[0] != mj.mjtJoint.mjJNT_FREE
-            or np.count_nonzero(source.jnt_type == mj.mjtJoint.mjJNT_FREE) != 1
-            or np.any(source.actuator_trntype != mj.mjtTrn.mjTRN_SITE)
+            or (not composed and np.count_nonzero(source.jnt_type == mj.mjtJoint.mjJNT_FREE) != 1)
+            or (not composed and np.any(source.actuator_trntype != mj.mjtTrn.mjTRN_SITE))
             or converted.nq != source.nq or converted.nv != source.nv or converted.nu != source.nu
             or converted.njnt != source.njnt
             or converted.nbody != source.nbody or converted.nsite != source.nsite
             or converted.nsensor
-            or source.neq or source.ntendon or source.na):
+            or (source.neq and not composed) or source.ntendon or source.na):
         raise ValueError("Expected a single free-root vehicle with direct site actuators")
-    for key in ("body_mass", "body_ipos", "body_parentid", "body_pos", "jnt_type",
+    if composed:
+        if np.any(source.jnt_type == mj.mjtJoint.mjJNT_BALL):
+            raise ValueError("Composed Newton supports free, hinge and slide joints")
+        if converted.neq < source.neq or np.any(converted.eq_active0[source.neq:]):
+            raise ValueError("Newton import changed active constraints")
+        for key in ("eq_type", "eq_obj1id", "eq_obj2id", "eq_data", "eq_active0", "eq_solref", "eq_solimp"):
+            match(key, getattr(source, key), getattr(converted, key)[:source.neq])
+    for key in ("body_mass", "body_parentid", "body_pos", "jnt_type",
                 "jnt_bodyid", "jnt_qposadr", "jnt_dofadr", "jnt_pos", "jnt_axis",
                 "dof_armature", "dof_damping", "actuator_gear", "actuator_ctrlrange",
                 "actuator_ctrllimited", "actuator_trntype", "actuator_gaintype", "actuator_biastype",
                 "actuator_dyntype", "actuator_gainprm", "actuator_biasprm", "actuator_forcerange",
                 "actuator_forcelimited", "site_bodyid", "site_pos"):
         match(key, getattr(source, key), getattr(converted, key))
+    dynamic = source.body_mass > 0 if composed else np.ones(source.nbody, dtype=bool)
+    match("body_ipos", source.body_ipos[dynamic], converted.body_ipos[dynamic])
     for i in range(1, source.nbody):
         name = source.body(i).name
         if not name or not converted.body(i).name.endswith("_" + name):
@@ -60,20 +96,23 @@ def _validate_import(mj, source, converted):
         match(name, _rotation(mj, source.site_quat[i]), _rotation(mj, converted.site_quat[i]))
     match("actuator sites", source.actuator_trnid[:, 0], converted.actuator_trnid[:, 0])
     match("actuator reference sites", source.actuator_trnid[:, 1], converted.actuator_trnid[:, 1])
-    mask = (source.geom_contype != 0) | (source.geom_conaffinity != 0)
-    for key in ("geom_contype", "geom_conaffinity", "geom_type", "geom_bodyid", "geom_pos"):
-        match(key, getattr(source, key)[mask], getattr(converted, key))
-    # Some importers fill unused primitive size slots with repeated values.
-    for i, kind in enumerate(converted.geom_type):
-        # MuJoCo planes collide infinitely. Their sizes are rendering extents
-        # and grid spacing. Type, body, mask, position and rotation still match.
-        if kind == mj.mjtGeom.mjGEOM_PLANE:
-            continue
-        columns = (1 if kind == mj.mjtGeom.mjGEOM_SPHERE else
-                   2 if (kind == mj.mjtGeom.mjGEOM_CYLINDER or kind == mj.mjtGeom.mjGEOM_CAPSULE) else 3)
-        match("collision dimensions", source.geom_size[mask][i, :columns], converted.geom_size[i, :columns])
-    for a, b in zip(source.geom_quat[mask], converted.geom_quat, strict=True):
-        match("collision orientation", _rotation(mj, a), _rotation(mj, b))
+    # Composed integration binds the original collision model, so converted
+    # collision transforms and mesh approximations do not enter the step.
+    if not composed:
+        mask = (source.geom_contype != 0) | (source.geom_conaffinity != 0)
+        for key in ("geom_contype", "geom_conaffinity", "geom_type", "geom_bodyid", "geom_pos"):
+            match(key, getattr(source, key)[mask], getattr(converted, key))
+        # Some importers fill unused primitive size slots with repeated values.
+        for i, kind in enumerate(converted.geom_type):
+            # MuJoCo planes collide infinitely. Their sizes are rendering extents
+            # and grid spacing. Type, body, mask, position and rotation still match.
+            if kind == mj.mjtGeom.mjGEOM_PLANE:
+                continue
+            columns = (1 if kind == mj.mjtGeom.mjGEOM_SPHERE else
+                       2 if (kind == mj.mjtGeom.mjGEOM_CYLINDER or kind == mj.mjtGeom.mjGEOM_CAPSULE) else 3)
+            match("collision dimensions", source.geom_size[mask][i, :columns], converted.geom_size[i, :columns])
+        for a, b in zip(source.geom_quat[mask], converted.geom_quat, strict=True):
+            match("collision orientation", _rotation(mj, a), _rotation(mj, b))
     match("gravity", source.opt.gravity, converted.opt.gravity)
 
 
@@ -243,7 +282,7 @@ class NewtonMuJoCoStep:
 
     _tick_time = None
 
-    def __init__(self, mj, model, scene):
+    def __init__(self, mj, model, scene, *, composed=False):
         if not mj.__version__.startswith("4.1."):
             raise RuntimeError("Run make setup to install MuJoCo 4.1 for newton-mujoco")
         import newton
@@ -252,6 +291,7 @@ class NewtonMuJoCoStep:
         if model.opt.density or model.opt.viscosity:
             raise ValueError("Select custom hydrodynamics with native drag disabled")
         self.mj, self.model = mj, model
+        self.composed = composed
         builder = newton.ModelBuilder()
         SolverMuJoCo.register_custom_attributes(builder)
         builder.add_mjcf(str(Path(scene).resolve()), ctrl_direct=True)
@@ -264,16 +304,16 @@ class NewtonMuJoCoStep:
             rigid, use_mujoco_cpu=True, use_mujoco_contacts=True,
             integrator="implicit", density=0., viscosity=0.,
         )
-        # The profile moves only this passive hydrostatic marker after XML
-        # loading. Newton rereads the original XML, so mirror it before the
-        # same strict comparison of all sites, inertias and actuators.
-        cob = mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE, "cob_site")
         converted = self.solver.mj_model
-        if (0 <= cob < converted.nsite and model.site_bodyid[cob] == 1
-                and cob not in model.actuator_trnid[:, 0]
-                and converted.site(cob).name.rsplit("/", 1)[-1].rsplit("_", 1)[0] == "cob_site"):
-            converted.site_pos[cob] = model.site_pos[cob]
-        _validate_import(mj, model, converted)
+        _validate_import(mj, model, converted, composed=composed)
+        if composed:
+            if model.nmocap or np.any(converted.eq_active0[model.neq:]):
+                raise ValueError("Composed Newton requires inactive generated welds and no mocap")
+            self.solver._kinematic_weld_eq = None
+            self.solver.mj_model = model
+            self.solver.mj_data = mj.MjData(model)
+        self.contact_model = self.solver.mj_model
+        self.contact_data = self.solver.mj_data
         self.warning_data = self.solver.mj_data
         self.src, self.dst, self.ctrl = rigid.state(), rigid.state(), rigid.control()
         self.q = self.src.joint_q.numpy()
@@ -283,7 +323,10 @@ class NewtonMuJoCoStep:
         if solver_type is not SolverMuJoCo:
             self.solver.bind_direct(self.src, self.ctrl, self.forces, self.control)
             self.solver.bind_state_cache(self.src, self.dst)
-        self.com = model.body_ipos[1].copy()
+        if composed and (solver_type is SolverMuJoCo or self.solver._direct is None
+                         or self.solver._state_cache is None):
+            raise ValueError("Composed scenes require validated direct CPU state and control mappings")
+        self.free_joints = _free_joints(mj, model)
         self.rot = np.empty(9)
         print("[physics] Newton SolverMuJoCo CPU, custom loads, zero imported sensors", flush=True)
 
@@ -294,19 +337,14 @@ class NewtonMuJoCoStep:
         """Push free-joint state and world COM loads, then mirror the single integrated step."""
         if model is not self.model or np.any(data.qfrc_applied):
             raise ValueError("Newton needs the original scene and Cartesian loads only")
+        if self.composed and not self.solver._state_cache_valid(self.solver.model, self.solver.mj_data):
+            raise RuntimeError("Composed Newton direct state mapping became invalid")
         dt = float(model.opt.timestep)
         mj = self.mj
-        mj.mju_quat2Mat(self.rot, data.qpos[3:7])
-        r = self.rot.reshape(3, 3)
-        self.q[:3] = data.qpos[:3]
-        self.q[3:6] = data.qpos[4:7]
-        self.q[6] = data.qpos[3]
-        self.q[7:] = data.qpos[7:]
-        # Newton free joints use a world-space COM twist in linear, angular order.
-        omega = r @ data.qvel[3:6]
-        self.qd[:3] = data.qvel[:3] + _cross(omega, r @ self.com)
-        self.qd[3:6] = omega
-        self.qd[6:] = data.qvel[6:]
+        self.q[:] = data.qpos
+        self.qd[:] = data.qvel
+        for qi, vi, com in self.free_joints:
+            _write_free_joint(mj, self.rot, data, self.q, self.qd, qi, vi, com)
         self.forces[:] = data.xfrc_applied[1:]
         self.control[:] = data.ctrl
         result = self.solver.mj_data

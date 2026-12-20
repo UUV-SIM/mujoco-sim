@@ -68,12 +68,17 @@ def load_model_runtime_setup(
             log=lambda message: print(message, flush=True),
         )
     _apply_render_quality_override(model, env_float=env_float)
-    _apply_timestep_override(
-        model,
-        mujoco_module=mujoco_module,
-        env_float=env_float,
-        env_flag=env_flag,
-    )
+    legacy_dt = getattr(getattr(args, "setup", None), "legacy_dt", None)
+    if legacy_dt is not None and not getattr(args, "sitl", False):
+        # Offline legacy traces retain their declared force integration period.
+        model.opt.timestep = legacy_dt
+    else:
+        _apply_timestep_override(
+            model,
+            mujoco_module=mujoco_module,
+            env_float=env_float,
+            env_flag=env_flag,
+        )
     if bool(getattr(args, "sitl", False)):
         loop_hz = float(env_float("SITL_SCHED_LOOP_RATE", 400.0))
         if not math.isfinite(loop_hz) or loop_hz <= 0.0:

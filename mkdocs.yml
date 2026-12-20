@@ -24,6 +24,7 @@ theme:
 nav:
   - Getting started: index.md
   - BlueROV2 CAD profile: validation/bluerov2-cad.md
+  - Subsea missions: subsea.md
   - Standard qualification:
       - Installation and release notes: validation/blue-standard-release.md
       - Timing and application checks: validation/blue-standard-timing.md
