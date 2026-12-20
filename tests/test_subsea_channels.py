@@ -19,7 +19,7 @@ def test_display_reorders_only_named_motors(slot):
     names.insert(slot, "jaw_left_motor")
     controls = np.insert(np.arange(1., 7.), slot, 30.)
     pilot = SimpleNamespace(
-        options=SimpleNamespace(device="cpu", engine="mujoco", cuda_graph=None),
+        options=SimpleNamespace(device="cpu", engine="newton-mujoco", cuda_graph=None),
         fresh=lambda _: False, sub=Packets(), frame=np.r_[0., 0., np.zeros(12), controls],
         last_frame=monotonic(), phase="Ready", status="", manual=False,
         results=[], actuator_names=tuple(names), propulsion_names=BLUEROV2_SERVO_MAP,

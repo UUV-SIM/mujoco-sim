@@ -43,3 +43,11 @@ def test_schedule_rejects_finite_host_values_that_overflow_device_precision():
     plant = SimpleNamespace(worlds=1, device="cpu", motors=SimpleNamespace(nu=3))
     with pytest.raises(ValueError, match="finite"):
         BatchRunner(plant, [9], commands=np.full((1, 1, 3), 1.e50))
+
+
+def test_resident_batch_does_not_substitute_t200_for_direct_forces():
+    from tools.vehicle_worlds import setup_assemblies
+    from uuv_mujoco.station_setup import Setup
+
+    with pytest.raises(ValueError, match="T200"):
+        setup_assemblies([Setup(direct_force_dt=.0005)], [9])

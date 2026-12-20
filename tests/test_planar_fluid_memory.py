@@ -43,11 +43,10 @@ def test_clock_gap_and_dry_reset():
         step(float('nan'))
 
 
-@pytest.mark.parametrize("engine", ["mujoco", "newton-mujoco"])
-def test_paused_water_memory_preserves_the_next_free_step(engine):
+def test_paused_water_memory_preserves_the_next_free_step():
     def motion(pauses):
         _, initial, _, setup, steps, _ = load_plant([
-            "--headless", "--engine", engine, "--profile", "bluerov2_cad",
+            "--headless", "--profile", "bluerov2_cad",
             "--initial-depth-m", "2", "--hold-initial-depth-until-release",
             "--release-linear-velocity-body", ".23", "-.12", ".02",
         ])

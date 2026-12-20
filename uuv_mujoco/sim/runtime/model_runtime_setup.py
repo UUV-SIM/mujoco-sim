@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from pathlib import Path
 from typing import Any, Callable
 
 from sim.physics.model_setup import (
@@ -43,6 +44,11 @@ def load_model_runtime_setup(
 ) -> ModelRuntimeSetup:
     """Load MJCF, apply runtime fluid overrides, and derive base-state helpers."""
 
+    # Resolve the original scene before CAD preprocessing creates a temporary
+    # path. Custom scenes can carry constraints and extra free bodies.
+    scenes = Path(__file__).resolve().parents[2] / "scenes"
+    args.external_scene = (getattr(args, "setup", None) is None and Path(args.scene).resolve() not in
+                           (scenes / "bluerov2_research_pool_scene.xml", scenes / "bluerov2_dfki_scene.xml"))
     if sim_profile.get("displacement_source") == "bluerov2_cad":
         if args.vehicle != "bluerov2_standard":
             raise ValueError("The BlueROV2 CAD profile requires the standard six-motor vehicle")
@@ -51,27 +57,21 @@ def load_model_runtime_setup(
     elif "cad_body" in sim_profile or "cad_refined" in sim_profile:
         raise ValueError("cad_body and cad_refined require bluerov2_cad displacement")
 
-    model_cache_dir = env_get("UUV_MUJOCO_MODEL_CACHE_DIR")
-    if getattr(args, "engine", "") == "newton-mujoco":
-        # Keep the source geometry for ray queries and display. Discard all
-        # MJCF channels so neither the source scene nor the solver can supply them.
-        spec = mujoco_module.MjSpec.from_file(str(args.scene))
-        for sensor in list(spec.sensors):
-            spec.delete(sensor)
-        model = spec.compile()
-    else:
-        model = load_model_with_binary_cache(
-            mujoco_module=mujoco_module,
-            scene=args.scene,
-            enabled=env_flag("UUV_MUJOCO_MODEL_CACHE", True),
-            cache_dir=model_cache_dir,
-            log=lambda message: print(message, flush=True),
-        )
+    # Keep site and geometry metadata for queries. All instruments consume
+    # the same solver state, without an MJCF sensor channel as a second source.
+    model = load_model_with_binary_cache(
+        mujoco_module=mujoco_module,
+        scene=args.scene,
+        enabled=env_flag("UUV_MUJOCO_MODEL_CACHE", True) and getattr(args, "setup", None) is None,
+        cache_dir=env_get("UUV_MUJOCO_MODEL_CACHE_DIR"),
+        sensorless=True,
+        log=lambda message: print(message, flush=True),
+    )
     _apply_render_quality_override(model, env_float=env_float)
-    legacy_dt = getattr(getattr(args, "setup", None), "legacy_dt", None)
-    if legacy_dt is not None and not getattr(args, "sitl", False):
-        # Offline legacy traces retain their declared force integration period.
-        model.opt.timestep = legacy_dt
+    direct_force_dt = getattr(getattr(args, "setup", None), "direct_force_dt", None)
+    if direct_force_dt is not None and not getattr(args, "sitl", False):
+        # Offline direct-force traces retain their declared force integration period.
+        model.opt.timestep = direct_force_dt
     else:
         _apply_timestep_override(
             model,

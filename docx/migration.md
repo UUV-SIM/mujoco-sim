@@ -1,14 +1,24 @@
 # Migration guide
 
+## Sensor layouts and hull profiles
+
+Existing sensor layouts and recorded traces need no conversion. The optional final field `sensor_mounts` on `Setup` and `SceneConfig` defaults to an empty tuple. Empty layouts retain the original wire keys, model and scene digest. A [nonempty list](communication.md#sensor-mounts) becomes part of the scene identity. Use `--sensor-layout layout.json` when creating a session. Playback reads its layout from the recording. Restore factory poses and remove extra devices by applying an empty list. Enabling a primary override requires the corresponding factory instrument.
+
+Original sensor topics keep their names. Consumers of [named measurements](api/python.md#sensor-layouts) should read by ID and delivery time. The recorder writes each new named sequence once. Use `Replay.measurements(time_s)` to recover held values between deliveries. The station clears old readings on reset. The primary mission imager binds to the source clock before its first capture, including after a session reload.
+
+Hull selection retains the existing defaults. Heavy and Scout reject incompatible Standard-only profile fields. For diagonal delayed added mass, each linear term in kg must be below the rigid body mass and each angular term in kg m² below its smallest principal inertia. The host and resident paths enforce the same conservative bound. Contact stability still requires testing. `physics.hull.cross_momentum` accepts either diagonal coefficients or a coupled matrix in forward, left, up axes about the centre of mass. `bridge.rigid_sensors.specific_force_at` includes rotational acceleration at a mounted offset. The Zenoh publisher uses `measurement_values` for payloads and `SensorPublisher.reset_named()` to clear mounted observations.
+
+Verify these paths with `.venv/bin/python -B -m pytest -q tests/test_station_sensor_mounts*.py tests/test_sensor_layout.py tests/test_hull_dynamics_assembly.py`.
+
 ## Standard vehicle profile selection
 
-The shared launcher now passes `pilot.Options(profile=None)` when you omit `--profile`. The station resolves that choice for each new assembly. The unladen Standard CAD vehicle in still water uses `bluerov2_r147_live` with Newton SolverMuJoCo on CPU and CUDA across all eight maps. Other configurations keep the previous selection. The standalone `Options()` constructor still defaults to `bluerov2_cfd`.
+The shared launcher now passes `pilot.Options(profile=None)` when you omit `--profile`. The station resolves that choice for each new assembly. With the default T200 controller, the unladen Standard CAD vehicle in still water uses `bluerov2_r147_live` with Newton SolverMuJoCo on CPU and CUDA across all eight maps. Other configurations keep the previous selection. The standalone `Options()` constructor still defaults to `bluerov2_cfd`.
 
 To retain the earlier profile, use `make sim ARGS="--profile bluerov2_cfd"`. Explicit selections persist through setup changes. An incompatible forced profile fails validation. The [fixed-load replay](validation/r147-replay.md#live-standard-and-dfki-replay) uses a separate, fully immersed model.
 
 ## One live simulator and finite missions
 
-Use `make sim` to start the shared station. The default is Standard in the pool with Ping360 and DVL. The `viser`, `blue` and `subsea` targets use the same command parser. The last target selects the Heavy pipeline preset. Pass simulator flags inside `ARGS`, for example `make sim ARGS="--headless --out ../runs/survey"`. The former independent mission server is no longer launched from the pilot. See [mission commands](subsea.md) for scored finite runs and recorded playback. The `subsea run` and `subsea serve` subcommands use the same launcher. The `subsea matrix` benchmark uses the same finite executor and defaults to the original CPU direct-force controller. Select `--engine mujoco` or `--engine newton-mujoco` to change the benchmark solver. Only `newton-mujoco` accepts `--device cuda`.
+Use `make sim` to start the shared station. The default is Standard in the pool with Ping360 and DVL. The `viser`, `blue` and `subsea` targets use the same command parser. The last target selects the Heavy pipeline preset. Pass simulator flags inside `ARGS`, for example `make sim ARGS="--headless --out ../runs/survey"`. The former independent mission server is no longer launched from the pilot. See [mission commands](subsea.md) for scored finite runs and recorded playback. The `subsea run` and `subsea serve` subcommands use the same launcher. The `subsea matrix` benchmark uses the same finite executor and defaults to the original CPU direct-force controller. Select `--device cuda` for a GPU run or `--controller t200` for the T200 inverse curve.
 
 The live station offers short guidance and full reference missions on the existing armed vehicle. **Return to manual** centers the sticks. A fixture change requires an idle, disarmed run and starts a new generation. A saved trace opens read-only with `--trace PATH`. Playback uses the same console. It opens the recorded scene and timeline without starting ArduSub or stepping a solver. The station keeps local field reports separate from live sensor frames.
 
@@ -16,7 +26,7 @@ The live station offers short guidance and full reference missions on the existi
 
 `SensorRuntime` accepts `enable_dvl`, which defaults to true. `SensorPublisher` accepts optional keyword-only `setup` and `arm` arguments for assembly measurements. `NewtonMuJoCoStep` accepts keyword-only `composed=False`. Existing calls keep the default behavior. Pilot runtime identity and handover metadata are included in optional station logs. Existing replay bundles retain their recording format.
 
-Use `--engine newton` for the original CPU semi-implicit solver with the stock Standard pool loadout. The `--engine legacy` option selects native CPU MuJoCo with the original force allocation, drag, trim and motor lag. It defaults to Heavy pipeline inspection. Live SITL requires `--dt 0.0005`. Finite legacy trials retain `--dt 0.002` by default and accept values from 0.0001 to 0.002 seconds.
+Use `make subsea ARGS="--controller direct-force"` for the original Heavy pipeline inspection with force allocation, drag, trim and motor lag. The controller works on either device. Live SITL requires `--dt 0.0005`. Finite direct-force trials default to `--dt 0.002` and accept 0.0001 to 0.002 seconds. Leave `--profile` unset in this mode. The pool and subsea presets choose the scene independently of the controller.
 
 For an isolated station, set `UUV_STATION_BASE_PORT` to the first of eight unused local ports. The active and staged runs use MAVSDK offsets 0 and 1, simulation pairs 2–3 and 4–5, Zenoh offsets 6 and 7, and SITL instances 180 and 181. Choose an independent HTTP port with `--port`. Omitting the environment variable preserves the original endpoints.
 
@@ -41,28 +51,40 @@ describes the optional import file and the existing version 1 package route.
 
 ## Optional CUDA execution
 
-The two trailing fields on `pilot.Options` are `device="cpu"` and
+The device fields on `pilot.Options` are `device="cpu"` and
 `cuda_graph=None`. Existing CPU invocations need no changes. Select
-`--device cuda` with `--engine newton-mujoco` to use MJWarp on the first
+`--device cuda` or `make sim DEVICE=cuda` to use MJWarp on the first
 visible CUDA GPU. Graph replay is on by default for this device. Use
-`--no-cuda-graph` for plain execution. The device is selected at startup.
-Restart the simulation to change it. Unsupported combinations fail explicitly.
+`--no-cuda-graph` for plain execution. A disarmed station can change **Device** under **Configure**.
+Applying a change starts a new run and resets the pose. Unsupported combinations fail explicitly.
 
 ## Mounted sensor inputs
 
-After `75d2227`, the native runtime requires a free `base_link` with rigidly attached `imu_site`, `bar30_site` and `dvl_site`. Enable the IMU, Bar30 and A50 models. When using Ping360, provide its configured mount. Preserve these sites when editing a scene. The old XML measurement channels remain available for comparison and direct ROS compatibility. The native path ignores `ROS2_UUV_IMU_ACCEL_SOURCE` and uses motion at the IMU mount.
+After `75d2227`, the native runtime requires a free `base_link` with rigidly attached `imu_site`, `bar30_site` and `dvl_site`. Enable the IMU, Bar30 and A50 models. When using Ping360, provide its configured mount. Preserve these sites when editing a scene. Direct ROS 2 and Zenoh use the mounted input for sensorless scenes. The mounted input ignores `ROS2_UUV_IMU_ACCEL_SOURCE` and uses motion at the IMU mount.
 
 ## Default CPU engine after d0935b1
 
 Create a fresh Python 3.12 environment with `make setup` and `make viser-setup`. Keep the old environment and source together for rollback. The engine used for a run is logged at startup.
 
-| Entry point | Engine when omitted |
-| --- | --- |
-| Standard research pool with custom loads, including managed SITL, Viser, research, motion and transport checks | `newton-mujoco` (Newton 1.9.0 SolverMuJoCo CPU, MuJoCo 4.1.0) |
-| Direct ROS 2, custom scenes or vehicles, general replay and native fluid | `mujoco` (native MuJoCo) |
-| Paired DFKI `evaluate_bag.py` | `newton-mujoco` on the validated plane scene, at 1 ms |
+Newton SolverMuJoCo is the only integrator for new simulations. Omit `--engine` or use `--engine newton-mujoco`. The retired values `mujoco`, `newton` and `legacy` fail at selection. Historical recordings retain the original solver name and physical timestamps. Opening a station trace does not start a solver.
 
-Use `--engine mujoco` for native integration, or `--engine newton` for the original semi-implicit adapter. Its implementation moved to `physics.legacy.semi_implicit`. The old import remains valid. `pilot.Options.engine` now defaults to `newton-mujoco`. The hydrodynamic model named `legacy` denotes external forces and is independent of engine selection. Native fluid density and viscosity remain zero on the Newton CPU path. Explicit requests for incompatible engine options fail rather than switching engines. Use the Zenoh adapter to publish ROS topics from SolverMuJoCo.
+| Earlier use | Current entry point |
+| --- | --- |
+| Standard pool, manual control or missions | `make sim` on CPU or `make sim DEVICE=cuda` |
+| Heavy inspection with the original controller | `make subsea ARGS="--controller direct-force"` |
+| Benchmarks | `.venv/bin/python -m uuv_mujoco.subsea matrix --device cpu --out ../runs/matrix` |
+| Direct ROS 2, custom vehicles or recorded PWM | Use the corresponding runner with `--device cpu` or `--device cuda`. Each scene must pass the Newton import checks. |
+| Paired DFKI `evaluate_bag.py` | Select a device for the plane scene and its 1 ms step. |
+
+The old `physics.newton_step.NewtonStep` and `physics.legacy.semi_implicit` imports have been removed. Use the [shared runtime](api/python.md#newton-and-zenoh) for assembled scenes. The hydrodynamic model named `legacy` denotes external forces. The passive MuJoCo viewer and the native renderer remain available. Neither advances a second state.
+
+The CUDA path can evaluate loads on the host and solve rigid motion on the GPU. This applies to direct forces, custom vehicles and certain external profiles. In that mode graph capture covers the solver only. The fully coupled added-mass calculation still requires CPU. A CUDA request cannot silently select CPU.
+
+### Research and calibration outputs
+
+The `vehicle_sitl`, `verify_native_sitl`, `replay_bluerov2_dfki.py` and `evaluate_bag.py` launchers accept `--device cpu` or `--device cuda` and the CUDA graph flags. CUDA screening in the vehicle lab still uses a reduced model before Newton CPU confirmation. A calibration device choice does not switch a running station.
+
+For a new device comparison, `compare_engines.py prepare` creates `newton-cpu` and `newton-cuda` cases. Use `run --device cpu` and `run --device cuda` for the respective runs. Cohort and extension comparisons now use the CPU reference. New wrench replay outputs use `newton-cpu.txt`, `reference_sha256` and `rmse_against_newton_cpu_proxy`. Keep earlier artifacts in their original directories with their recorded identities.
 
 For a full rollback, check out `d0935b1` in a separate worktree and install that revision's requirements. Keep the original virtual environment at its original path when restoring it because entry points can contain absolute paths. Zenoh keys and units are unchanged.
 

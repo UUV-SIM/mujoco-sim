@@ -96,13 +96,15 @@ class Payload:
         self.wrench = physics.underwater_wrench_runtime
         self.current = self.wrench.hydrodynamics.water_current_world
         self.link = getattr(owner.get_ros_bridge(), "_plant_link", None)
+        # Only the resident plant computes payload loads on the device.
+        # CUDA with host loads uses the same arm and brake updates as CPU.
         self.device = integrator if getattr(integrator, "resident_cuda", False) else None
         self.uploaded_version = -1
         self.enabled = False
         self.arm.contact_samples = getattr(integrator, "contact_samples", None)
         self.arm.contact_data = getattr(integrator, "contact_data", None)
         if self.arm.contact_data is None and self.arm.contact_samples is None:
-            owner.native_contact_data = self.arm.contact_data = mujoco.MjData(owner.model)
+            raise RuntimeError("SolverMuJoCo did not provide solved contacts")
         self.sample = mujoco.mj_name2id(owner.model, mujoco.mjtObj.mjOBJ_BODY, "test_bar")
         self.stop()
 

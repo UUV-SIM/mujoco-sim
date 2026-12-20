@@ -54,7 +54,7 @@ def test_reference_packet_never_rearms_or_renews_a_retired_token():
 def test_live_reference_on_existing_solver_with_lease_and_recording(tmp_path):
     path = tmp_path / "run"
     cfg = Setup("heavy", "arm", "echo", False, "pipeline", fixture="inspection", cad=False).scene_config()
-    with open_assembly(cfg, engine="mujoco") as env:
+    with open_assembly(cfg, engine="newton-mujoco") as env:
         runtime = env["step_setup"].step_runtime
         plant = CommonMissionPlant(env["args"], env["initial_setup"], runtime, env["physics_setup"].physics)
         inbox = Inbox()
@@ -118,7 +118,7 @@ def test_live_transit_uses_delivered_measurements_without_a_second_imager(tmp_pa
 
     path = tmp_path / "survey"
     setup = Setup(cad=False)
-    with open_assembly(setup.scene_config(), engine="mujoco") as env:
+    with open_assembly(setup.scene_config(), engine="newton-mujoco") as env:
         runtime = env["step_setup"].step_runtime
         plant = CommonMissionPlant(env["args"], env["initial_setup"], runtime, env["physics_setup"].physics)
         inbox = Inbox()

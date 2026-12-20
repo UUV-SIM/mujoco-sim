@@ -1,4 +1,4 @@
-"""Matched, bounded submerged engine-only native/Newton CPU/MJWarp adapter.
+"""Matched, bounded submerged engine-only Newton SolverMuJoCo CPU/CUDA adapter.
 
 The common 6-DOF load is the existing isolated probe equation. Every measured
 step includes force evaluation, solver work and a host copy of world pose and
@@ -72,7 +72,7 @@ def scene_bundle(scene):
 
 
 def prepare(directory, duration=.1, warmup=.02, repeats=3):
-    """Create a frozen common configuration and three paired native run entries."""
+    """Create a frozen common configuration and paired Newton CPU and CUDA run entries."""
     if repeats < 1:
         raise ValueError("repeats must be positive")
     config = dict(scene_path=str(ROOT / "uuv_mujoco/scenes/bluerov2_research_pool_scene.xml"), profile_path=str(ROOT / "uuv_mujoco/config/sim_profiles_bluerov2.json"), profile_name="bluerov2_cfd", timestep_s=.0005, duration_s=duration, warmup_s=warmup, current_world_mps=[.2, -.1, .05], command=[-1., -1., 1., 1., .5, -.3], readback="world_pose_com_twist_each_step")
@@ -90,18 +90,21 @@ def prepare(directory, duration=.1, warmup=.02, repeats=3):
     versions = {name: version(name) for name in ("mujoco", "newton", "mujoco-warp", "warp-lang", "numpy")}
     runs = []
     # Rotate platform order to reduce a fixed ordering bias over repeats.
-    engines = ["native", "newton-cpu", "mjwarp"]
+    devices = ["cpu", "cuda"]
     for repeat in range(1, repeats + 1):
-        order = engines[(repeat - 1) % 3:] + engines[:(repeat - 1) % 3]
-        for engine in order:
-            runs.append(dict(id=f"{engine}-{repeat}", platform=engine, version=versions, repeat=repeat, command=[sys.executable, str(Path(__file__).resolve()), "run", "--config", str(path), "--engine", engine], cwd=str(ROOT), configuration_path=str(path), configuration_sha256=config_hash, process_scope="native_tree", ready_marker="ENGINE_COMPARATOR_READY", timeout_s=180, conditions=conditions))
+        order = devices if repeat % 2 else reversed(devices)
+        for device in order:
+            engine = f"newton-{device}"
+            runs.append(dict(id=f"{engine}-{repeat}", platform=engine, version=versions, repeat=repeat, command=[sys.executable, str(Path(__file__).resolve()), "run", "--config", str(path), "--device", device], cwd=str(ROOT), configuration_path=str(path), configuration_sha256=config_hash, process_scope="native_tree", ready_marker="ENGINE_COMPARATOR_READY", timeout_s=180, conditions=conditions))
     manifest = dict(schema_version=1, purpose="comparison", conditions=conditions, runs=runs)
     validate_manifest(manifest)
     (directory / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return directory / "manifest.json"
 
 
-def run(config, engine):
+def run(config, device):
+    if device not in ("cpu", "cuda"):
+        raise ValueError("Choose cpu or cuda for Newton SolverMuJoCo")
     validate_config(config)
     if scene_bundle(config["scene_path"]) != config["source_bundle"] or hashlib.sha256(Path(config["profile_path"]).read_bytes()).hexdigest() != config["profile_sha256"]:
         raise ValueError("scene assets or profile changed since preparation")
@@ -110,15 +113,6 @@ def run(config, engine):
         raise ValueError("run through compare_platforms.py with the paired manifest")
     import mujoco as mj
     import numpy as np
-    # Same COM conversion as the isolated probe, without importing Newton on
-    # the native startup path. MuJoCo free-joint angular velocity is body-local.
-    def com_twist(model, data, hull):
-        mj.mj_kinematics(model, data)
-        rotation = data.xmat[hull].reshape(3, 3)
-        angular = rotation @ data.qvel[3:6]
-        linear = data.qvel[:3] + np.cross(angular, rotation @ model.body_ipos[hull])
-        return rotation, np.r_[linear, angular]
-
     profiles = json.loads(Path(config["profile_path"]).read_text())
     cfg = {**profiles["bluerov2_standard"], **profiles[config["profile_name"]]}
     if any(cfg["added_mass_linear"] + cfg["added_mass_angular"]):
@@ -136,47 +130,31 @@ def run(config, engine):
     flow = np.array(config["current_world_mps"])
     command = np.array(config["command"], dtype=np.float32)
     dt = config["timestep_s"]
-    if engine == "native":
-        data = mj.MjData(ref)
-        data.ctrl[:] = command
-        buoyancy = np.array([0., 0., lift])
-        def step():
-            rotation, twist = com_twist(ref, data, h)
-            relative = np.r_[rotation.T @ (twist[:3] - flow), rotation.T @ twist[3:]]
-            resistance = -(a + b * np.abs(relative)) * relative
-            data.xfrc_applied[h, :3] = rotation @ resistance[:3] + buoyancy
-            data.xfrc_applied[h, 3:] = rotation @ resistance[3:] + np.cross(rotation @ lever, buoyancy)
-            mj.mj_step(ref, data)
-            if data.ncon:
-                raise RuntimeError("bounded free-water adapter encountered contact")
-            _, twist = com_twist(ref, data, h)
-            return np.r_[data.qpos[:3], data.qpos[4:7], data.qpos[3]].copy(), twist.copy()
-    else:
-        import newton
-        from newton.solvers import SolverMuJoCo
-        import warp as wp
-        from uuv_mujoco.physics.warp_submerged import submerged_load
-        device = "cpu" if engine == "newton-cpu" else "cuda:0"
-        builder = newton.ModelBuilder()
-        SolverMuJoCo.register_custom_attributes(builder)
-        builder.add_mjcf(config["scene_path"], ctrl_direct=True)
-        hull, = [i for i, name in enumerate(builder.body_label) if name.endswith("/base_link")]
-        model = builder.finalize(device=device)
-        solver = SolverMuJoCo(model, use_mujoco_cpu=engine == "newton-cpu", use_mujoco_contacts=True, integrator="implicit", density=0., viscosity=0., update_data_interval=1)
-        state, output = model.state(), model.state()
-        newton.eval_fk(model, state.joint_q, state.joint_qd, state)
-        control = model.control()
-        control.mujoco.ctrl.assign(command.reshape(control.mujoco.ctrl.shape))
-        coeff = wp.array(np.r_[a, b], dtype=float, device=device)
-        current, arm = wp.vec3(*flow), wp.vec3(*lever)
-        def step():
-            nonlocal state, output
-            state.clear_forces()
-            wp.launch(submerged_load, dim=1, device=device, inputs=[state.body_q, state.body_qd, state.body_f, coeff, current, hull, float(lift), arm])
-            solver.step(state, output, control, None, dt)
-            state, output = output, state
-            # Every step includes device synchronization and host transfer.
-            return state.body_q.numpy()[hull].copy(), state.body_qd.numpy()[hull].copy()
+    import newton
+    from newton.solvers import SolverMuJoCo
+    import warp as wp
+    from uuv_mujoco.physics.warp_submerged import submerged_load
+    device = wp.get_device("cuda:0" if device == "cuda" else "cpu")
+    builder = newton.ModelBuilder()
+    SolverMuJoCo.register_custom_attributes(builder)
+    builder.add_mjcf(config["scene_path"], ctrl_direct=True)
+    hull, = [i for i, name in enumerate(builder.body_label) if name.endswith("/base_link")]
+    model = builder.finalize(device=device)
+    solver = SolverMuJoCo(model, use_mujoco_cpu=device.is_cpu, use_mujoco_contacts=True, integrator="implicit", density=0., viscosity=0., update_data_interval=1)
+    state, output = model.state(), model.state()
+    newton.eval_fk(model, state.joint_q, state.joint_qd, state)
+    control = model.control()
+    control.mujoco.ctrl.assign(command.reshape(control.mujoco.ctrl.shape))
+    coeff = wp.array(np.r_[a, b], dtype=float, device=device)
+    current, arm = wp.vec3(*flow), wp.vec3(*lever)
+    def step():
+        nonlocal state, output
+        state.clear_forces()
+        wp.launch(submerged_load, dim=1, device=device, inputs=[state.body_q, state.body_qd, state.body_f, coeff, current, hull, float(lift), arm])
+        solver.step(state, output, control, None, dt)
+        state, output = output, state
+        # Every step includes device synchronization and host transfer.
+        return state.body_q.numpy()[hull].copy(), state.body_qd.numpy()[hull].copy()
     for _ in range(round(config["warmup_s"] / dt)):
         pose, twist = step()
     print("ENGINE_COMPARATOR_READY", flush=True)
@@ -190,7 +168,7 @@ def run(config, engine):
     wall = (time.perf_counter_ns() - started) / 1e9
     if not np.all(np.isfinite(pose)) or not np.all(np.isfinite(twist)):
         raise FloatingPointError("nonfinite endpoint")
-    result = dict(condition_sha256=identity, warmup_s=config["warmup_s"], steps=count, simulated_seconds=count * dt, wall_seconds=wall, compute_ms=timings, evidence={"engine": engine, "profile": config["profile_name"], "state_copy": "world pose xyzw and COM twist linear then angular, every step", "position_world_m": pose[:3].tolist(), "quaternion_xyzw": pose[3:].tolist(), "com_twist_world": twist.tolist(), "scope": "bounded submerged rigid-body plus external buoyancy/diagonal damping; no T200/SITL/sensors/pacing"})
+    result = dict(condition_sha256=identity, warmup_s=config["warmup_s"], steps=count, simulated_seconds=count * dt, wall_seconds=wall, compute_ms=timings, evidence={"engine": "newton-mujoco", "device": str(device), "profile": config["profile_name"], "state_copy": "world pose xyzw and COM twist linear then angular, every step", "position_world_m": pose[:3].tolist(), "quaternion_xyzw": pose[3:].tolist(), "com_twist_world": twist.tolist(), "scope": "bounded submerged rigid-body plus external buoyancy/diagonal damping; no T200/SITL/sensors/pacing"})
     print("PLATFORM_METRICS=" + json.dumps(result, allow_nan=False), flush=True)
 
 
@@ -199,7 +177,7 @@ def main():
     parser.add_argument("action", choices=("prepare", "run"))
     parser.add_argument("--output", type=Path)
     parser.add_argument("--config", type=Path)
-    parser.add_argument("--engine", choices=("native", "newton-cpu", "mjwarp"))
+    parser.add_argument("--device", choices=("cpu", "cuda"))
     parser.add_argument("--duration", type=float, default=.1)
     parser.add_argument("--warmup", type=float, default=.02)
     parser.add_argument("--repeats", type=int, default=3)
@@ -209,9 +187,9 @@ def main():
             parser.error("prepare requires --output")
         print(prepare(args.output, args.duration, args.warmup, args.repeats))
     else:
-        if args.config is None or args.engine is None:
-            parser.error("run requires --config and --engine")
-        run(json.loads(args.config.read_text()), args.engine)
+        if args.config is None or args.device is None:
+            parser.error("run requires --config and --device")
+        run(json.loads(args.config.read_text()), args.device)
 
 
 if __name__ == "__main__":

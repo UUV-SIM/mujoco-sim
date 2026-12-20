@@ -31,6 +31,8 @@ def test_station_exposes_environment_display_and_playback_options():
         assert (fields[axis]["min"], fields[axis]["max"]) == ("-3", "3")
     assert fields["echoRange"]["max"] == "200" and fields["echoHz"]["max"] == "25"
     assert (fields["echoGain"]["min"], fields["echoGain"]["max"]) == ("-18", "30")
+    assert options["setupDevice"] == ["cpu", "cuda"]
+    assert "setupSolver" not in fields
     assert options["replayRate"] == ["0.25", "0.5", "1", "2"]
     assert options["waterProfile"] == ["", "clear", "coastal", "dark"]
     assert {"echoFilter", "echoMono", "echoProfile", "cameraLamps", "jawContact"} <= fields.keys()
@@ -47,10 +49,10 @@ def test_setup_roundtrip_and_echo_adjustments_are_separate():
     subprocess.run([node, "-"], text=True, check=True, input="""
 const assert=require("node:assert/strict"),fields={};
 const $=id=>fields[id]??={},show=(id,text)=>$(id).textContent=text,whole=Number.isSafeInteger;
-const state={runtime_options:{engine:"mujoco",device:"cpu",fixture:"survey",seed:31,
+const state={runtime_options:{engine:"newton-mujoco",device:"cpu",fixture:"survey",seed:31,
              current:[0,.2,0],echo_range_m:60,echo_hz:10},setup:{sonar:"echo"}};
 const setupFields={sonar:{value:"echo"}},visualRequest=()=>null;
-$("setupSolver").value="mujoco/cpu";
+$("setupDevice").value="cpu";
 $("setupFixture").value="survey";
 $("setupSeed").valueAsNumber=31;
 $("echoRange").valueAsNumber=60;
@@ -58,6 +60,11 @@ $("echoHz").valueAsNumber=10;
 """ + draft + echo + """
 flowFields.forEach((f,i)=>f.valueAsNumber=state.runtime_options.current[i]);
 assert.equal(setupChanged(),false);
+assert(!("engine" in runtimeDraft()));
+$("setupDevice").value="cuda";
+assert.equal(setupChanged(),true);
+assert.equal(runtimeDraft().device,"cuda");
+$("setupDevice").value="cpu";
 flowFields[2].valueAsNumber=-.1;
 assert.equal(setupChanged(),true);
 assert.deepEqual(runtimeDraft().current,[0,.2,-.1]);

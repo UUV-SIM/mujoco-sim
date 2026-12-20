@@ -29,7 +29,21 @@ def recording(tmp_path):
     return path
 
 
-def test_read_only_playback_blocks_controls_and_stale_seeks(recording, monkeypatch):
+@pytest.mark.parametrize("recorded_engine", ["newton-mujoco", "legacy", "newton", "mujoco"])
+def test_read_only_playback_blocks_controls_and_stale_seeks(recording, monkeypatch, recorded_engine):
+    import json
+    from uuv_mujoco.subsea import mission_runtime
+
+    # Historical solver names are provenance only, never live selections.
+    path = recording / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["runtime"]["engine"] = recorded_engine
+    if recorded_engine == "legacy":
+        setup = manifest["runtime"]["setup"]
+        setup["legacy_dt"] = setup.pop("direct_force_dt")
+    path.write_text(json.dumps(manifest))
+
+    monkeypatch.setattr(mission_runtime, "open_assembly", Mock(side_effect=AssertionError("No solver")))
     monkeypatch.setattr(mujoco, "mj_step", Mock(side_effect=AssertionError("No integration")))
     desk = replay_console(recording, 26400, "none")
     viewer = object()
@@ -38,6 +52,7 @@ def test_read_only_playback_blocks_controls_and_stale_seeks(recording, monkeypat
     try:
         s = desk.screen
         assert desk.pilot is None and not s["visual_v1"]["can_control"]
+        assert s["engine"] == recorded_engine
         assert s["playback"]["position"] == 2.
         packet = dict(run=s["visual_v1"]["run"], seq=s["visual_v1"]["seq"],
                       stamp=s["stamp"], generation=s["generation"])

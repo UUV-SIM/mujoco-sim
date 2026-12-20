@@ -4,13 +4,18 @@ import mujoco
 import numpy as np
 import pytest
 
+from uuv_mujoco.physics.newton_mujoco_step import NewtonMuJoCoStep
 from uuv_mujoco.subsea.arm import Arm, add_arm
 
 
-def fixture(kind):
+def fixture(kind, *, scene=None, gravity="0 0 -9.81"):
     root = ET.fromstring('<mujoco><compiler angle="radian"/><option timestep="0.002" gravity="0 0 -9.81"/><worldbody><body name="base_link"><freejoint/><geom type="sphere" size=".05" mass="10"/></body></worldbody><actuator/></mujoco>')
     add_arm(root, root.find('./worldbody/body'), kind)
-    model = mujoco.MjModel.from_xml_string(ET.tostring(root, encoding='unicode'))
+    root.find("option").set("gravity", gravity)
+    xml = ET.tostring(root, encoding="unicode")
+    if scene is not None:
+        scene.write_text(xml)
+    model = mujoco.MjModel.from_xml_string(xml)
     data = mujoco.MjData(model)
     mujoco.mj_forward(model, data)
     return model, data, Arm(model, kind)
@@ -26,17 +31,27 @@ def test_compile_and_state(kind):
         assert data.xfrc_applied[:, 2].sum() > 0
 
 
-def test_jaws_open_and_close_and_disabled():
-    model, data, arm = fixture('gripper')
+def moving_fixture(kind, tmp_path, **options):
+    path = tmp_path / "arm.xml"
+    model, data, arm = fixture(kind, scene=path, **options)
+    step = NewtonMuJoCoStep(mujoco, model, path, composed=True)
+    arm.contact_data = step.contact_data
+    return model, data, arm, step
+
+
+def test_jaws_open_and_close_and_disabled(tmp_path):
+    model, data, arm, step = moving_fixture("gripper", tmp_path)
     arm.command(pwm=1900)
     for _ in range(1000):
         data.xfrc_applied[:] = 0
-        arm.apply(data, [0, 0, 0]); mujoco.mj_step(model, data)
+        arm.apply(data, [0, 0, 0])
+        step.mj_step(model, data)
     assert arm.state(data)['aperture_mm'] > 55
     arm.command(pwm=1100)
     for _ in range(1000):
         data.xfrc_applied[:] = 0
-        arm.apply(data, [0, 0, 0]); mujoco.mj_step(model, data)
+        arm.apply(data, [0, 0, 0])
+        step.mj_step(model, data)
     assert arm.state(data)['aperture_mm'] < 15
     arm.command(enabled=False)
     arm.apply(data, [0, 0, 0])
@@ -77,12 +92,12 @@ def test_payload_mass_and_buoyancy():
     assert sum(data.xfrc_applied[i, 2] for i in ids) == pytest.approx(.257 * 9.81)
 
 
-def test_arm_reaction_and_disable_reset():
-    model, data, arm = fixture('arm')
+def test_arm_reaction_and_disable_reset(tmp_path):
+    model, data, arm, step = moving_fixture("arm", tmp_path)
     arm.command([.4, 0, 0, 0])
     arm.apply(data, [0, 0, 0])
     data.xfrc_applied[:] = 0
-    mujoco.mj_step(model, data)
+    step.mj_step(model, data)
     assert data.qvel[model.jnt_dofadr[arm.joints[0]]] > 0
     assert data.qvel[5] < 0
     arm.command(enabled=False)
@@ -107,15 +122,15 @@ def test_jaw_stall_force_and_rate():
     assert abs(data.ctrl[arm.jaw_motors[0]]) <= 48.5
 
 
-def test_jaw_nominal_rate():
-    model, data, arm = fixture('gripper')
+def test_jaw_nominal_rate(tmp_path):
+    model, data, arm, step = moving_fixture("gripper", tmp_path, gravity="0 0 0")
     # Isolate no-load motion. The free test sphere has no vehicle buoyancy
     # and would otherwise accelerate down through the water during this test.
-    model.opt.gravity[:] = 0.
     arm.command(pwm=1900)
     for _ in range(400):
         data.xfrc_applied[:] = 0
-        arm.apply(data, [0, 0, 0]); mujoco.mj_step(model, data)
+        arm.apply(data, [0, 0, 0])
+        step.mj_step(model, data)
     # Half a nominal stroke in 0.8 s, allowing for servo lag.
     assert 30 < arm.state(data)['aperture_mm'] < 32
 

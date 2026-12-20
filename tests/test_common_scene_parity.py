@@ -13,7 +13,6 @@ def test_resolved_simulator_default_is_setup_default():
 @pytest.mark.parametrize("engine,device,expected", [
     ("newton-mujoco", "cpu", "bluerov2_r147_live"),
     ("newton-mujoco", "cuda", "bluerov2_r147_live"),
-    ("mujoco", "cpu", "bluerov2_cfd"),
 ])
 def test_default_calibration_tracks_the_selected_solver(engine, device, expected):
     assert actual_default(engine, device) == (Setup(), expected)
@@ -22,8 +21,6 @@ def test_default_calibration_tracks_the_selected_solver(engine, device, expected
 @pytest.mark.parametrize("engine,device,requested,expected", [
     ("newton-mujoco", "cpu", "bluerov2_cfd", "bluerov2_r147_live"),
     ("newton-mujoco", "cuda", "bluerov2_cfd", "bluerov2_r147_live"),
-    ("mujoco", "cpu", "bluerov2_r147_live", "bluerov2_cfd"),
-    ("mujoco", "cpu", "bluerov2_cad", "bluerov2_cfd"),
 ])
 def test_nondefault_calibration_rejected_before_opening(engine, device, requested, expected, monkeypatch):
     monkeypatch.setattr("tools.common_scene_parity.open_mission", lambda *a, **kw: pytest.fail("Opened a solver"))
@@ -33,9 +30,7 @@ def test_nondefault_calibration_rejected_before_opening(engine, device, requeste
 
 @pytest.mark.parametrize("engine,profile,expected", [
     ("newton-mujoco", None, "bluerov2_r147_live"),
-    ("mujoco", None, "bluerov2_cfd"),
     ("newton-mujoco", "bluerov2_r147_live", "bluerov2_r147_live"),
-    ("mujoco", "bluerov2_cfd", "bluerov2_cfd"),
 ])
 def test_actual_default_explicit_return_and_dvl_toggle_parity(engine, profile, expected):
     result = run(device="cpu", engine=engine, profile=profile)
@@ -44,7 +39,7 @@ def test_actual_default_explicit_return_and_dvl_toggle_parity(engine, profile, e
     assert "stereo_left" in result["checks"] and "subsea_cam" in result["checks"]
 
 
-@pytest.mark.parametrize("engine,device", [("mujoco", "cuda"), ("newton", "cpu"), ("legacy", "cuda"),
+@pytest.mark.parametrize("engine,device", [("mujoco", "cpu"), ("mujoco", "cuda"), ("newton", "cpu"), ("legacy", "cuda"),
                                            ("legacy", "cpu"), ("newton-mujoco", "auto")])
 def test_unsupported_backend_fails_closed(engine, device, monkeypatch):
     def unexpected_session(*args, **kwargs):

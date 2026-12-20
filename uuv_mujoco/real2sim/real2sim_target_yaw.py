@@ -1,4 +1,4 @@
-"""Bounded MuJoCo replay refinement for one explicitly selected training trial."""
+"""Bounded Newton CPU replay refinement for one explicitly selected training trial."""
 
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def _residual(output: Path, state: dict, trial: str, run: Path) -> np.ndarray:
 
 
 def select_target_result(scores: dict, trial: str, baseline_label: str) -> tuple[str, dict]:
-    """Select the lowest native yaw RMSE subject to seed-relative motion guards."""
+    """Select the lowest Newton CPU yaw RMSE subject to seed-relative motion guards."""
     if baseline_label not in scores:
         raise ValueError("Target yaw selection requires the baseline replay")
     baseline = scores[baseline_label]["trials"][trial]
@@ -103,10 +103,10 @@ def fit_target_yaw(
     rounds: int,
     warmup: bool = False,
 ) -> tuple[str, dict, dict]:
-    """Refine yaw dynamics on one declared training trial using native rollouts.
+    """Refine yaw dynamics on one declared training trial using Newton CPU rollouts.
 
     The target trial must be declared as training. Each iteration estimates
-    native rollout sensitivities, then tests bounded steps on that same
+    Newton CPU rollout sensitivities, then tests bounded steps on that same
     trial. Other training runs and holdouts must be evaluated separately.
 
     Args:
@@ -260,7 +260,7 @@ def fit_target_yaw(
     cost_residual = _residual(output, state, trial, runs_dir / label / trial)
     cost = float(cost_residual @ cost_residual / 2)
     diagnostics = {
-        "method": "bounded finite-difference Gauss-Newton on production MuJoCo replays",
+        "method": "bounded finite-difference Gauss-Newton on production Newton SolverMuJoCo CPU replays",
         "training_trial": trial,
         "parameters": [*[f"yaw_scale_{name}" for name in names], "linear_yaw_damping",
                        "quadratic_yaw_damping", "yaw_damping_asymmetry"],

@@ -148,6 +148,7 @@ def run(out, engine, scenario, seconds, warmup, profile, extra=(), *, profile_fi
             raise RuntimeError("Could not release the plant")
     if m.opt.timestep != DT or m.nu != 6 or len(plant.raw_map) != 6:
         raise ValueError("Unmatched timestep or wiring")
+    from sim.runtime.physics_step_guard import solver_contacts
     created = time.monotonic()
     origin = d.time
     state = np.empty((n, len(FIELDS)))
@@ -174,7 +175,7 @@ def run(out, engine, scenario, seconds, warmup, profile, extra=(), *, profile_fi
         state[i, 0] = d.time - origin
         state[i, 1:8] = d.qpos[:7]
         state[i, 8:14] = d.qvel[:6]
-        state[i, 14] = d.ncon
+        state[i, 14] = solver_contacts(steps.step_runtime.mujoco, d)
         forces[i, :6] = d.xfrc_applied[1]
         forces[i, 6:] = d.ctrl
     wall = time.monotonic() - wall_start
@@ -218,8 +219,16 @@ def run(out, engine, scenario, seconds, warmup, profile, extra=(), *, profile_fi
                      gpu_name=driver.plant.device.name, graphs=len(driver.plant.graphs),
                      input_bytes=driver.upload_bytes, readback_bytes=driver.plant.steps*driver.plant.view.nbytes,
                      stream_wait_s=driver.sync_s)
-    else:
+    elif getattr(driver, "host_cuda", False):
+        if driver.solver.use_mujoco_cpu or not driver.device.is_cuda or (driver.capture is not None) != driver.graph:
+            raise RuntimeError("Unexpected host-load CUDA solver or graph configuration")
+        stats.update(device=str(driver.device), cuda_graph=driver.graph,
+                     gpu_name=driver.device.name, graphs=int(driver.capture is not None),
+                     load_device="cpu")
+    elif getattr(getattr(driver, "solver", None), "use_mujoco_cpu", False):
         stats.update(device="cpu", cuda_graph=False)
+    else:
+        raise RuntimeError("Expected a Newton SolverMuJoCo driver")
     (out / "metrics.json").write_text(json.dumps(stats, indent=2, allow_nan=False) + "\n")
     return stats
 
@@ -297,7 +306,7 @@ def main():
     modes = cli.add_subparsers(dest="action", required=True)
     trial = modes.add_parser("run")
     trial.add_argument("output", type=Path)
-    trial.add_argument("--engine", choices=("mujoco", "newton-mujoco"), required=True)
+    trial.add_argument("--engine", choices=("newton-mujoco",), default="newton-mujoco")
     trial.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     trial.add_argument("--cuda-graph", action=argparse.BooleanOptionalAction, default=None)
     trial.add_argument("--seconds", type=int, default=10)

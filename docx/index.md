@@ -1,5 +1,7 @@
 # UUV-SIM developer guide
 
+For current commands, see the [Newton SolverMuJoCo migration guide](migration.md#default-cpu-engine-after-d0935b1). Earlier validation reports retain the original solver names, commands and results.
+
 Trace thruster commands, sensor measurements and depth conversions on the BlueROV2 Standard. You can inspect the registered Python modules and C++ headers without starting the simulator.
 
 | Task | Start here |

@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from .hydrodynamics_math import added_mass_coriolis
+from .rigid_math import _cross
 
 
 def buoyancy_world(com, center, displaced_m3, density, gravity, torque_scale=1.0):
@@ -18,6 +18,9 @@ def buoyancy_world(com, center, displaced_m3, density, gravity, torque_scale=1.0
 
 def damping_coefficients(hyd, nu_rel_body, linear_scale, quadratic_scale, submerged=1.):
     """Resolve directional drag for the plant and steady-state allocation feed-forward."""
+    # Standalone native studies can change coefficients between samples.
+    # An assembly and its resident kernel share one immutable selection.
+    hyd = getattr(hyd, "hull_dynamics", hyd)
     immersed_linear_damping = hyd.linear_damping_diag * linear_scale * submerged
     immersed_quadratic_damping = hyd.quadratic_damping_diag * quadratic_scale * submerged
     reverse = getattr(hyd, "negative_velocity_damping", None)
@@ -38,6 +41,13 @@ def damping_coefficients(hyd, nu_rel_body, linear_scale, quadratic_scale, submer
     return immersed_linear_damping, immersed_quadratic_damping
 
 
+def cross_momentum(matrix, velocity):
+    """Transport of diagonal or coupled spatial momentum, in FLU about the COM."""
+    p = matrix * velocity if matrix.ndim == 1 else matrix @ velocity
+    u, w = velocity[:3], velocity[3:]
+    return np.concatenate((_cross(w, p[:3]), _cross(u, p[:3]) + _cross(w, p[3:])))
+
+
 def diagonal_wrench(velocity, acceleration, linear, quadratic, added_mass):
     """Return body force and moment for submerged, already scaled coefficients.
 
@@ -48,7 +58,7 @@ def diagonal_wrench(velocity, acceleration, linear, quadratic, added_mass):
     wrench = np.zeros(6)
     if np.any(added_mass):
         wrench -= added_mass * acceleration
-        wrench -= added_mass_coriolis(added_mass, velocity) @ velocity
+        wrench -= cross_momentum(added_mass, velocity)
     wrench -= linear * velocity
     wrench -= quadratic * np.abs(velocity) * velocity
     return wrench

@@ -15,7 +15,7 @@ if [[ -z $graph ]]; then
     if [[ $device == cuda ]]; then graph=1; else graph=0; fi
 fi
 [[ $graph == 0 || $graph == 1 ]] || exit 2
-if [[ $device == cuda && $engine != newton-mujoco ]] || [[ $device == cpu && $graph == 1 ]]; then
+if [[ $engine != newton-mujoco ]] || [[ $device == cpu && $graph == 1 ]]; then
     echo "Incompatible station engine, device or CUDA Graph selection" >&2
     exit 2
 fi

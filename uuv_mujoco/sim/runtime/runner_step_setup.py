@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import os
+from pathlib import Path
 from typing import Callable
 
+from physics.engines import _use_cuda_graph, select_engine
 from sim.runtime.simulation_step_runtime import SimulationStepRuntime
 from sim.runtime.thruster_release_seed import seed_thruster_state_from_current_targets
 
@@ -29,14 +31,13 @@ def create_runner_step_setup(
     plant_replay_direct_rcout: bool,
 ) -> RunnerStepSetup:
     physics = physics_setup.physics
-    engine = getattr(args, "engine", "mujoco")
+    args.engine = select_engine(args, replay=plant_replay_direct_rcout)
     device = getattr(args, "device", "cpu")
-    # The coupled mobility is computed from MuJoCo's current CPU mass matrix.
-    # The legacy semi-implicit solver and resident GPU own different dynamics.
+    graph = _use_cuda_graph(args.engine, device, getattr(args, "cuda_graph", None))
     wrench = getattr(physics, "underwater_wrench_runtime", None)
-    if (getattr(wrench, "coupled_inertia", None) is not None
-            and (device != "cpu" or engine not in ("mujoco", "newton-mujoco"))):
-        raise ValueError("Coupled added mass requires CPU mujoco or newton-mujoco")
+    # This particular mobility calculation requires the CPU solver mass matrix.
+    if getattr(wrench, "coupled_inertia", None) is not None and device != "cpu":
+        raise ValueError("Coupled added mass requires CPU newton-mujoco")
     model_io = physics_setup.model_io
     remote_view = None
     if os.environ.get('UUV_REMOTE_VIEW_DIR'):
@@ -76,8 +77,6 @@ def create_runner_step_setup(
             data=initial_setup.data,
         )
 
-    integrator = mujoco_module
-    from physics.engines import _use_cuda_graph
     fluid_mode = os.environ.get("UUV_FLUID_MODE", "legacy")
     if fluid_mode != "legacy":
         from physics.cpu_fluid import configure_fluid
@@ -95,10 +94,18 @@ def create_runner_step_setup(
     if dvl_worker != "0":
         from bridge.dvl_worker import DvlWorker, validate_dvl_worker
         validate_dvl_worker(dvl_worker, mode, device)
-    graph = _use_cuda_graph(engine, device, getattr(args, "cuda_graph", None))
-    if device == "cuda":
-        if getattr(args, "ros2", False):
-            raise ValueError("Use the Zenoh ROS adapter with newton-mujoco")
+    if device == "cpu":
+        from physics.newton_mujoco_step import NewtonMuJoCoStep
+        pool = Path(__file__).resolve().parents[2] / "scenes/bluerov2_research_pool_scene.xml"
+        bind_source = (getattr(args, "setup", None) is not None or args.vehicle == "custom"
+                       or Path(args.scene).resolve() != pool or args.ros2 or plant_replay_direct_rcout
+                       or wrench.hydrostatic.active_body_components)
+        integrator = NewtonMuJoCoStep(mujoco_module, initial_setup.model, args.scene,
+                                      composed=bool(bind_source))
+    elif _host_loads(args, physics):
+        from physics.newton_cuda_step import NewtonCudaHostStep
+        integrator = NewtonCudaHostStep(mujoco_module, initial_setup.model, args.scene, graph=graph)
+    else:
         from physics.newton_cuda_step import NewtonCudaStep
         bridge = control_setup.ros_bridge_runtime.get()
         integrator = NewtonCudaStep(mujoco_module, initial_setup.model, initial_setup.data,
@@ -113,16 +120,7 @@ def create_runner_step_setup(
             integrator._during_integration = getattr(native, "_flush_ping", None)
             if integrator._during_integration is not None:
                 native._overlap_ping = True
-    elif engine == "newton":
-        from physics.legacy.semi_implicit import NewtonStep
-        integrator = NewtonStep(mujoco_module, initial_setup.model)
-    elif engine == "newton-mujoco":
-        if getattr(args, "ros2", False):
-            raise ValueError("Use the Zenoh ROS adapter with newton-mujoco")
-        from physics.newton_mujoco_step import NewtonMuJoCoStep
-        integrator = NewtonMuJoCoStep(mujoco_module, initial_setup.model, args.scene,
-                                      composed=getattr(args, "setup", None) is not None)
-    if (args.sitl and not plant_replay_direct_rcout and getattr(args, "engine", None) == "newton-mujoco"
+    if (args.sitl and not plant_replay_direct_rcout
             and os.environ.get("UUV_SITL_TICK_CLOCK") == "1"):
         from physics.sitl_clock import tick_time
         if initial_setup.model.opt.timestep != .0005:
@@ -180,6 +178,28 @@ def create_runner_step_setup(
         publish_qgc_video_once=publish_qgc_video_once,
         viewer_key_callback=viewer_key_callback,
     )
+
+
+def _host_loads(args, physics):
+    """Choose load ownership before creating a CUDA solver. Never retry a failed step."""
+    setup = getattr(args, "setup", None)
+    if getattr(setup, "direct_force_dt", None) is not None:
+        return True
+    if getattr(args, "vehicle", None) == "custom" or getattr(args, "external_scene", False):
+        return True
+    wrench = physics.underwater_wrench_runtime
+    actuator = physics.thruster_actuator_runtime
+    if (not wrench.use_custom_hydrodynamics or wrench.model.opt.density or wrench.model.opt.viscosity
+            or actuator.surface_height_sampler is not None or not actuator.perf_cfg.get("active")
+            or not actuator.perf_cfg.get("direct")):
+        return True
+    if setup is not None:
+        return args.profile.startswith("bluerov2_dfki_")
+    # The calibrated DFKI laws include pitch and per-motor corrections.
+    # External profiles may also supply dynamic forces or component hydrostatics.
+    profiles = Path(__file__).resolve().parents[2] / "config/sim_profiles_bluerov2.json"
+    return (Path(args.profile_file).resolve() != profiles
+            or args.profile.startswith("bluerov2_dfki_"))
 
 
 def _seed_release_actuators_enabled(plant_replay_direct_rcout: bool) -> bool:

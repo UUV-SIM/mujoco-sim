@@ -181,8 +181,10 @@ def test_prepare_rotates_matched_engines_with_one_config(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "version", lambda name: "test-version")
     path = module.prepare(tmp_path / "prepared")
     value = json.loads(path.read_text())
-    assert len(value["runs"]) == 9
-    assert [x["platform"] for x in value["runs"][:3]] == ["native", "newton-cpu", "mjwarp"]
-    assert [x["platform"] for x in value["runs"][3:6]] == ["newton-cpu", "mjwarp", "native"]
+    assert len(value["runs"]) == 6
+    assert [x["platform"] for x in value["runs"][:2]] == ["newton-cpu", "newton-cuda"]
+    assert [x["platform"] for x in value["runs"][2:4]] == ["newton-cuda", "newton-cpu"]
+    with pytest.raises(ValueError, match="Choose cpu or cuda"):
+        module.run({}, "native")
     assert len({x["configuration_sha256"] for x in value["runs"]}) == 1
     compare.validate_manifest(value)

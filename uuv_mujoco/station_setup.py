@@ -1,7 +1,12 @@
 """One validated pilot loadout. Only simulator-owned values cross into the runner."""
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, replace
+import json
 import math
 import struct
+
+from .physics.engines import DEFAULT_ENGINE
+from .sensor_layout import SensorMount, sensor_layout_wire
+from .station_sensors import current_samples
 
 DEFAULT_PROFILE = "bluerov2_cfd"
 LOADOUT = ("vehicle", "tool", "sonar", "dvl", "world")
@@ -9,8 +14,7 @@ LOADOUT = ("vehicle", "tool", "sonar", "dvl", "world")
 
 def supports_assembly(engine, device):
     """The editor and live session must offer the same solver combinations."""
-    return ((engine == "newton-mujoco" and device in ("cpu", "cuda"))
-            or (engine in ("mujoco", "newton", "legacy") and device == "cpu"))
+    return engine == DEFAULT_ENGINE and device in ("cpu", "cuda")
 
 
 @dataclass(frozen=True)
@@ -31,7 +35,8 @@ class Setup:
     locked: bool = False
     echo_range_m: float = 10.
     echo_hz: float = 5.
-    legacy_dt: float | None = None
+    direct_force_dt: float | None = None
+    sensor_mounts: tuple[SensorMount, ...] = ()
 
     def __post_init__(self):
         from .subsea.scene import TOOLS, VEHICLES, WORLDS
@@ -61,10 +66,15 @@ class Setup:
                 or (self.sonar != "echo" and (self.echo_range_m != 10. or self.echo_hz != 5.))):
             raise ValueError("Invalid simulation environment or imager timing")
         object.__setattr__(self, "current", tuple(self.current))
-        if self.legacy_dt is not None and (type(self.legacy_dt) not in (float, int)
-                                           or not .0001 <= self.legacy_dt <= .002):
-            raise ValueError("Legacy timestep must be in [0.0001, 0.002] seconds")
-        self.scene_config()  # Share all physical capability checks with headless missions.
+        if self.direct_force_dt is not None and (type(self.direct_force_dt) not in (float, int)
+                                           or not .0001 <= self.direct_force_dt <= .002):
+            raise ValueError("Direct-force timestep must be in [0.0001, 0.002] seconds")
+        # The scene resolves the same immutable mounts for live, finite and replay.
+        object.__setattr__(self, "sensor_mounts", self.scene_config().sensor_mounts)
+        if self.sensor_mounts:
+            # Leave space for the setup and command envelope on the 64 KiB socket.
+            if len(json.dumps(self.mount_wire(), separators=(",", ":"))) > 48 * 1024:
+                raise ValueError("Sensor layout exceeds 48 KiB of compact JSON.")
 
     @classmethod
     def from_scene(cls, config, echo=None):
@@ -73,17 +83,20 @@ class Setup:
                    "precise" if config.precise_jaws else None,
                    int(config.echo_tilt_deg) if config.sonar else None,
                    config.fixture, config.seed, config.current, config.start_offset, config.cad,
-                   config.resistance, config.locked, echo.range_m if echo else 10., echo.hz if echo else 5.)
+                   config.resistance, config.locked, echo.range_m if echo else 10., echo.hz if echo else 5.,
+                   sensor_mounts=config.sensor_mounts)
 
     @classmethod
     def parse(cls, fields, visual_request=None):
         if not isinstance(fields, dict):
             raise ValueError("Incomplete simulation setup.")
         v1 = set(LOADOUT) | {"quality", "echo_tilt_deg"}
-        if fields.keys() in (cls.__annotations__.keys(), cls.__annotations__.keys() - {"legacy_dt"}, v1) and visual_request is None:
+        keys = fields.keys() - {"sensor_mounts"}
+        full = cls.__annotations__.keys() - {"sensor_mounts"}
+        if visual_request is None and keys in (full, full - {"direct_force_dt"}, v1):
             # Private runner arguments and numeric ledgers carry the resolved fields.
             return cls(**fields)
-        if fields.keys() != set(LOADOUT):
+        if keys != set(LOADOUT):
             raise ValueError("Incomplete simulation setup.")
         request = {} if visual_request is None else visual_request
         if not isinstance(request, dict) or request.keys() - {"quality", "asset_id", "echo_tilt_deg"}:
@@ -104,12 +117,16 @@ class Setup:
         allowed = {"engine", "device", "fixture", "seed", "current", "echo_hz", "echo_range_m"}
         if not isinstance(options, dict) or options.keys() - allowed:
             raise ValueError("Invalid runtime options.")
+        # Older clients omit the layout. Only an explicit empty list removes it.
+        if isinstance(fields, dict) and self.sensor_mounts and "sensor_mounts" not in fields:
+            fields = dict(fields, sensor_mounts=self.sensor_mounts)
         selected = Setup.parse(fields, request)
         if selected.sonar != "echo" and options.keys() & {"echo_hz", "echo_range_m"}:
             raise ValueError("Range and rate require an ECHO imager.")
         same_echo = self.sonar == selected.sonar == "echo"
         setup = replace(selected, fixture=options.get("fixture", self.fixture), seed=options.get("seed", self.seed),
-                        cad=self.cad, current=options.get("current", self.current), start_offset=self.start_offset,
+                        cad=self.cad, direct_force_dt=self.direct_force_dt,
+                        current=options.get("current", self.current), start_offset=self.start_offset,
                         locked=self.locked, resistance=self.resistance,
                         quality=self.quality if self.tool == selected.tool and "quality" not in request
                         else selected.quality,
@@ -121,27 +138,35 @@ class Setup:
         engine = options.get("engine", launch.engine)
         device = options.get("device", launch.device)
         if not supports_assembly(engine, device):
-            raise ValueError("Use SolverMuJoCo on CPU or CUDA, or MuJoCo on CPU.")
-        if engine == "newton" and setup != Setup():
-            raise ValueError("The original Newton solver supports the stock scene only")
-        if engine == "legacy":
-            setup = replace(setup, legacy_dt=self.legacy_dt or .0005)
+            raise ValueError("Use Newton SolverMuJoCo on CPU or CUDA.")
         if (engine, device) != (launch.engine, launch.device):
             launch = replace(launch, engine=engine, device=device, cuda_graph=_use_cuda_graph(engine, device, None))
         setup.resolve_profile(launch.profile, launch.engine, launch.device)
         return setup, launch
 
+    def mount_wire(self) -> list[dict]:
+        """Serialize the optional layout for the private runner and station."""
+        return sensor_layout_wire(self.sensor_mounts)
+
     def wire(self):
-        row = dict(asdict(self), current=list(self.current))
-        if self.legacy_dt is None:
-            del row["legacy_dt"]
+        row = dict(vars(self), current=list(self.current))
+        if self.sensor_mounts:
+            row["sensor_mounts"] = self.mount_wire()
+        else:
+            del row["sensor_mounts"]
+        if self.direct_force_dt is None:
+            del row["direct_force_dt"]
         return row
 
     def resolve_profile(self, requested, engine, device):
         """Resolve an omitted station profile for this particular assembly."""
         from .physics.r147 import LIVE_PROFILE
 
-        eligible = (engine == "newton-mujoco" and device in ("cpu", "cuda") and self.legacy_dt is None
+        if not supports_assembly(engine, device):
+            raise ValueError("Use Newton SolverMuJoCo on CPU or CUDA.")
+        if self.direct_force_dt is not None and requested not in (None, DEFAULT_PROFILE):
+            raise ValueError("Direct-force control uses its original trim and drag")
+        eligible = (self.direct_force_dt is None
                     and self.vehicle == "standard" and self.tool == "none" and self.cad
                     and self.current == (0., 0., 0.))
         if requested is None:
@@ -164,11 +189,11 @@ class Setup:
         from .subsea.scene import SceneConfig
 
         return SceneConfig(vehicle=self.vehicle, tool=self.tool, world=self.world,
-                           sonar=self.sonar == "echo", dvl=self.dvl, live_instruments=True, dt=self.legacy_dt or .0005,
+                           sonar=self.sonar == "echo", dvl=self.dvl, live_instruments=True, dt=self.direct_force_dt or .0005,
                            ping360=self.sonar == "ping360", precise_jaws=self.quality == "precise",
                            echo_mount_deg=self.echo_tilt_deg, fixture=self.fixture, seed=self.seed,
                            current=self.current, start_offset=self.start_offset, cad=self.cad,
-                           resistance=self.resistance, locked=self.locked)
+                           resistance=self.resistance, locked=self.locked, sensor_mounts=self.sensor_mounts)
 
     @property
     def motion_tests(self):
@@ -187,6 +212,9 @@ class Setup:
                                         echo_range_m=self.echo_range_m, echo_hz=self.echo_hz),
                    setup={k: getattr(self, k) for k in LOADOUT}, channels=self.labels, tool_state=None, echo_seq=None,
                    assembly_supported=supports_assembly(row.get("engine"), row.get("device")))
+        if self.sensor_mounts:
+            row["setup"]["sensor_mounts"] = self.mount_wire()
+            row["sensor_samples"] = current_samples(pilot, self.sensor_mounts)
         from .station_propulsion import FRAMES
         row["mixer"] = FRAMES[self.vehicle][1]
         if row.get("pwm") is not None and len(row["pwm"]) != len(self.labels):
@@ -235,17 +263,19 @@ def runtime_info(args, selected, runtime):
     import json
     from pathlib import Path
 
+    if not supports_assembly(args.engine, args.device):
+        raise RuntimeError("Invalid station solver or device")
     step = runtime.mujoco
     if getattr(step, "resident_cuda", False):
         device = str(step.plant.data.qpos.device)
         if step.plant.solver.use_mujoco_cpu or device != str(step.plant.device):
             raise RuntimeError("CUDA plant and solver device mismatch")
-    elif args.engine == "newton-mujoco":
-        if not step.solver.use_mujoco_cpu:
-            raise RuntimeError("Expected CPU SolverMuJoCo")
-        device = str(step.solver.model.device)
     else:
-        device = "cpu"
+        if bool(step.solver.use_mujoco_cpu) != (args.device == "cpu"):
+            raise RuntimeError("SolverMuJoCo device mismatch")
+        device = str(step.solver.model.device)
+    if device.split(":")[0] != args.device:
+        raise RuntimeError("SolverMuJoCo model device mismatch")
     setup = getattr(args, "setup", None) or Setup()
     scene = getattr(args, "assembly", None)
     asset = scene.digest if scene else hashlib.sha256(Path(args.scene).read_bytes()).hexdigest()
@@ -257,8 +287,8 @@ def runtime_info(args, selected, runtime):
     if profile.startswith("bluerov2_r147"):
         for name in ("model.json", "coefficients.npz"):
             digest.update((Path(__file__).parent/"config"/"r147"/name).read_bytes())
-    engine = "legacy" if setup.legacy_dt is not None else args.engine
-    return dict(engine=engine, device=args.device, device_actual=device, profile=profile,
+    controller = "direct-force" if setup.direct_force_dt is not None else "t200"
+    return dict(engine=args.engine, device=args.device, device_actual=device, profile=profile, controller=controller,
                 base_profile=args.profile, cuda_graph=bool(getattr(step, "graph", False)), setup=setup.wire(),
                 scene_sha256=asset, profile_sha256=digest.hexdigest(), dt_s=float(runtime.model.opt.timestep),
                 hardware=scene.config.hardware if scene else False, thruster_voltage=selected.active_thruster_voltage)

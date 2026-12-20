@@ -59,7 +59,7 @@ def replay(sim, threaded):
 
 
 def test_worker_matches_wire_bytes_over_settings_dry_pause_and_rewind(simulator):
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     expected = replay(sim, False)
     assert replay(sim, True) == expected
     sonar = [json.loads(raw) for k, raw in expected if k == "ping360"]
@@ -77,7 +77,7 @@ def test_full_worker_and_epoch_change_fail_without_overwriting(simulator, monkey
         return update(sonar, data, stamp)
 
     monkeypatch.setattr(Ping360Simulator, "update", record)
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     owner = SensorRuntime(sim.model, lambda *_: None)
     entered, resume = threading.Event(), threading.Event()
     sent = []
@@ -117,7 +117,7 @@ def test_full_worker_and_epoch_change_fail_without_overwriting(simulator, monkey
 
 
 def test_failed_worker_propagates_and_closes_session(simulator):
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     owner = SensorRuntime(sim.model, lambda *_: None)
     wire = SensorPublisher.__new__(SensorPublisher)
     wire._pending_ping = None

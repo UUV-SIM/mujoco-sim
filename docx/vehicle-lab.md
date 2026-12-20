@@ -108,13 +108,13 @@ $p -m tools.vehicle_lab build logs/vehicle-lab/inputs/pool-six \
 $p -m tools.vehicle_lab replay "$out" --trial turn
 ```
 
-The custom screen runs a 50 Hz reduced model on training windows, varying damping, yaw torque and individual motor gains. Each candidate trajectory is compared with its CPU implementation. Two proposals enter the native MuJoCo CPU training comparison alongside existing candidates. The evaluation bag stays separate. Check `cuda_screen` in `result.json` for the model, timing scope, scores and numerical differences. The kernel rate excludes input transfer, CPU checks and native replay. A matching replay measures repeatability. Physical accuracy requires suitable observations.
+The custom screen runs a 50 Hz reduced model on training windows, varying damping, yaw torque and individual motor gains. Each candidate trajectory is compared with its CPU implementation. Two proposals enter the Newton SolverMuJoCo CPU training comparison alongside existing candidates. The evaluation bag stays separate. Check `cuda_screen` in `result.json` for the model, timing scope, scores and numerical differences. The kernel rate excludes input transfer, CPU checks and full trajectory replay. A matching replay measures repeatability. Physical accuracy requires suitable observations.
 
 ![Six-motor preview and saved evaluation](validation/vehicle-lab/vehicle-result.png)
 
 ### Local ArduSub and Viser
 
-Set `ARDUPILOT_ROOT` to the ArduPilot checkout containing `build/sitl/bin/ardusub`. Each command below starts a separate local simulation. Stop the previous session before reusing these ports.
+Set `ARDUPILOT_ROOT` to the ArduPilot checkout containing `build/sitl/bin/ardusub`. Each command below starts a separate local simulation using Newton SolverMuJoCo. Stop the previous session before reusing these ports. The live device is independent of the earlier screening choice. Use `--device cuda` for CUDA rigid-body integration with host-computed loads. Graph capture is enabled by default on CUDA. Use `--no-cuda-graph` to disable it.
 
 ```bash
 $p -m tools.vehicle_sitl "$out" --thruster-voltage 15.9 --check
@@ -128,7 +128,7 @@ Open [the local station](http://127.0.0.1:8779/). **Viser 3D** displays the save
 
 This path checks saved hashes, review status, six-channel VECTORED order, force axes, moments, sensor mounting and simulated firmware parameters. It requires four horizontal and two vertical motors, an aligned IMU and a downward-facing DVL. The thrust table must support the chosen constant ESC voltage. The three-motor example remains available for offline replay. Selecting a saved vehicle never switches a running session.
 
-On 2026-12-15 the synthetic six-motor CUDA example screened 27 profiles over 16,200 reduced steps. The maximum absolute state difference from the CPU calculation was 2.49 × 10⁻¹⁴. Native replay kept the initial profile. A fresh evaluation reproduced all 1,201 saved states exactly. The local 1.56 s forward check produced 0.7698 m of travel and median DVL speed 0.6567 m/s with zero contacts. A separate browser pulse produced 0.8015 m of travel. Both were followed by disarm. These are functional checks on synthetic inputs.
+Before the solver migration, on 2026-12-15, the synthetic six-motor CUDA example screened 27 profiles over 16,200 reduced steps. The maximum absolute state difference from the CPU calculation was 2.49 × 10⁻¹⁴. Native replay kept the initial profile. A fresh evaluation reproduced all 1,201 saved states exactly. The local 1.56 s forward check produced 0.7698 m of travel and median DVL speed 0.6567 m/s with zero contacts. A separate browser pulse produced 0.8015 m of travel. Both were followed by disarm. These are functional checks on synthetic inputs.
 
 ## BlueROV2 onboard preset
 

@@ -5,9 +5,8 @@ import numpy as np
 import pytest
 
 
-@pytest.mark.parametrize("engine", ["mujoco", "newton-mujoco"])
-def test_load_pose_and_com_velocity_are_current_after_one_step(simulator, engine):
-    sim = simulator("--engine", engine, "--profile", "bluerov2_cfd")
+def test_load_pose_and_com_velocity_are_current_after_one_step(simulator):
+    sim = simulator("--profile", "bluerov2_cfd")
     m, d = sim.model, sim.data
     d.qvel[:6] = [.3, -.4, -.2, .6, .5, -.3]
     mj.mj_forward(m, d)
@@ -25,7 +24,7 @@ def test_dvl_batch_matches_scalar_normals_ranges_and_misses(simulator):
     from bridge.ros2_dvl_beam_geometry import DVL_RAY_GEOM_GROUPS, dvl_beam_geometry_from_mujoco
     from bridge.sensor_runtime import SensorRuntime
 
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     m, d = sim.model, sim.data
     bridge = SensorRuntime(m, lambda *_: None)
     try:
@@ -56,7 +55,7 @@ def test_sitl_ping_uses_original_geometry_and_flushes_before_next_capture(simula
     from bridge.ping360_inbox import PingConfigInbox
     from types import SimpleNamespace
 
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     owner = SensorRuntime(sim.model, lambda *_: None, sensor_hz=100.)
     wire = SensorPublisher.__new__(SensorPublisher)
     wire._epoch, wire._battery_due_ns, wire._pending_ping = -1, 0, None

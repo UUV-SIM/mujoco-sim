@@ -96,3 +96,23 @@ def test_sensor_parity_requires_matching_echo_profiles_and_preserves_ping_bins()
     with pytest.raises(ValueError, match="echo profile"):
         invalid = {"echo": [{"profile": dict(profile, range_m=float("inf"))}]}
         compare_sensors(invalid, invalid)
+
+
+def test_read_archived_setup_without_enabling_legacy_controller_selection():
+    from dataclasses import asdict
+    from io import BytesIO
+    import json
+    import pytest
+    from tools.ut27_matrix import ledger_index
+
+    setup = next(combinations())
+    fields = asdict(setup)
+    fields["legacy_dt"] = fields.pop("direct_force_dt")
+
+    def archive():
+        return BytesIO(json.dumps({"setup": fields}).encode())
+
+    assert ledger_index(archive(), [setup]) == {setup: 0}
+    fields["direct_force_dt"] = .0005
+    with pytest.raises(ValueError, match="Ambiguous"):
+        ledger_index(archive(), [setup])

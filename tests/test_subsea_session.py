@@ -275,6 +275,6 @@ def test_interrupt_closes_server_but_does_not_report_a_completed_recording(monke
     assert cli.main(["serve", "--viewer", "none"]) == 0
     sim.close.assert_called_once_with()
     sim.reset_mock()
-    assert cli.main(["serve", "--engine", "legacy", "--viewer", "none"]) == 0
+    assert cli.main(["serve", "--controller", "direct-force", "--viewer", "none"]) == 0
     sim.close.assert_called_once_with()
     assert cli.main(["run", "--out", str(tmp_path / "incomplete")]) == 130

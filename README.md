@@ -1,6 +1,6 @@
 # UUV-SIM · BlueROV2 and Scout
 
-Pilot an underwater robot in your browser, hand control to a mission and replay the run with its sensor readings. UUV-SIM connects ArduSub to MuJoCo physics.
+Pilot an underwater robot in your browser, hand control to a mission and replay the run with its sensor readings. UUV-SIM connects ArduSub to Newton SolverMuJoCo on CPU or CUDA.
 
 [Start](#run-the-shared-simulator) · [Without SITL](#quick-start-without-sitl) · [Missions](#missions) · [Vehicles and maps](#vehicles-and-maps) · [Sensors](#sensors) · [Performance](#performance) · [Docs](docx/index.md)
 
@@ -25,7 +25,7 @@ Open [127.0.0.1:8765](http://127.0.0.1:8765/) in a WebGL browser. The station st
 2. Select **Start control** and wait for arming. Use the left stick to ascend, descend and turn. Use the right stick to move forward, backward and sideways.
 3. Press **Esc** and confirm **Disarmed**. Before launching another session, stop the station with Ctrl+C in the terminal.
 
-**Standard dynamics.** On all eight maps, `make sim` automatically selects `bluerov2_r147_live` for the unladen six-thruster Standard CAD model in still water. This applies to Newton SolverMuJoCo on CPU and CUDA. Heavy, Scout, tool-equipped vehicles, nonzero currents, simplified models and other engines retain their existing profiles.
+**Standard dynamics.** On all eight maps, `make sim` automatically selects `bluerov2_r147_live` for the unladen six-thruster Standard CAD model in still water. This applies to the default T200 controller on CPU and CUDA. Heavy, Scout, tool-equipped vehicles, nonzero currents and simplified models retain their existing profiles.
 
 Use `make sim ARGS="--profile bluerov2_cfd"` for the previous CFD profile. See [live and replay conditions](docx/validation/r147-replay.md#live-standard-and-dfki-replay) for the waterline approximation and loading assumptions.
 
@@ -122,7 +122,7 @@ Open **Readings** to compare IMU angular velocity and acceleration, Bar30 pressu
 
 ## Performance
 
-**These figures describe the original test configurations.** The 48 live checks and archived throughput tests have not been repeated with the new Standard default. See [engine commands](#engine-selection) for CPU and CUDA options.
+**These figures describe the original test configurations.** The 48 live checks and archived throughput tests predate the current solver migration. See [engine commands](#engine-selection) for CPU and CUDA options.
 
 At a **0.5 ms** physics step, **2,000 steps/s per vehicle** equals real time (1×). Real-time factor (RTF) measures simulated seconds per wall-clock second. An average of 1× can still include [late steps](docx/validation/ut27-cpu.md).
 
@@ -200,18 +200,19 @@ For the [read-only viewer](docx/validation/zenoh-view.png), run `make web-setup`
 
 ### Engine selection
 
-The default CPU solver uses Newton 1.9.0 SolverMuJoCo with MuJoCo 4.1.0 and modeled T200 thrusters. Check the [migration table](docx/migration.md#default-cpu-engine-after-d0935b1) for custom scenes and direct ROS.
+All new runs use Newton 1.9.0 SolverMuJoCo. Choose **CPU** or **CUDA** under **Configure → Device** while disarmed. Applying a device change starts a fresh run. CPU is the default. CUDA requires a visible compatible GPU. An unavailable device or an obsolete engine name stops startup. MuJoCo 4.1.0 remains a dependency for the solver, scene queries and rendering. See the [migration guide](docx/migration.md#default-cpu-engine-after-d0935b1) for ROS 2, custom vehicles and older commands.
 
 | Goal | Command or option |
 | --- | --- |
-| Native MuJoCo reference | `make headless ARGS="--engine mujoco --steps 2000"` |
-| Stock Newton SolverSemiImplicit | `--engine newton` with the default Standard pool |
+| Standard pool on CPU | `make sim` |
+| Original Heavy inspection controller | `make subsea ARGS="--controller direct-force"` |
+| Finite inspection with force lag on CUDA | `make subsea DEVICE=cuda ARGS="--headless --controller direct-force --out ../runs/inspection"` |
 | Experimental CUDA with graph capture | `make sim DEVICE=cuda GRAPH=1` or `make blue DEVICE=cuda GRAPH=1` |
 | CUDA without graph capture | `make viser DEVICE=cuda GRAPH=0` |
 | Check a CUDA research session | `make research DEVICE=cuda ARGS="--check"` |
 | Independent CUDA worlds | `make research DEVICE=cuda WORLDS=32 ARGS="--steps 2000"` |
 
-Check the reported device and [clock](docx/vehicle-lab.md#live-gpu-timing) before arming. Direct CUDA lost the flight-controller connection in the [original trials](docx/validation/ut27-gpu.md) and a follow-up on that host. Native MuJoCo and legacy forces run on CPU. See [CPU qualification steps](docx/communication.md#cpu-qualification) and the optional [balanced schedule](docx/validation/blue-standard-phased.md#balanced-cpu-calendar).
+Check the reported device and [clock](docx/vehicle-lab.md#live-gpu-timing) before arming. Direct CUDA lost the flight-controller connection in the [original trials](docx/validation/ut27-gpu.md) and a follow-up on that host. The original force allocation, trim, drag and motor lag are available on both devices. See [CPU qualification steps](docx/communication.md#cpu-qualification) and the optional [balanced schedule](docx/validation/blue-standard-phased.md#balanced-cpu-calendar).
 
 ### Run ArduSub SITL with MAVSDK
 
@@ -265,7 +266,7 @@ Review the [runtime and sensor residuals](docx/architecture.md#newton-and-sensor
 
 Download [DFKI recordings](https://zenodo.org/records/17360027) separately. Keep fitting and evaluation runs separate. The separate `evaluate_bag.py` replay uses a [1 ms step](docx/migration.md#default-cpu-engine-after-d0935b1). Inspect options with `.venv/bin/python uuv_mujoco/real2sim/real2sim_auto.py --help`.
 
-- **Dynamics** — Match the [tracking point and start](docx/validation/bluerov2-cad.md#dfki-tracking-start), frame, clock and [voltage samples](docx/validation/bluerov2-cad.md#voltage-sampling-for-recorded-motion). Replay [measured motor PWM](docx/validation/bluerov2-cad.md#recorded-motion) over the same interval for each solver.
+- **Dynamics** — Match the [tracking point and start](docx/validation/bluerov2-cad.md#dfki-tracking-start), frame, clock and [voltage samples](docx/validation/bluerov2-cad.md#voltage-sampling-for-recorded-motion). Replay [measured motor PWM](docx/validation/bluerov2-cad.md#recorded-motion) over the same interval on each device.
 - **Controller** — In SITL the firmware generates motor outputs. Compare command timing and PWM against motion. Check the [sensor clock](docx/communication.md#fixed-rate-json-sensor-replay) and [controller tests](docx/validation/blue-standard-phased.md#controller-process).
 - **Evidence** — See the [R147 comparison](#real2sim-and-stonefish). The separate [CAD study](docx/validation/bluerov2-cad.md#matched-standard-six-open-loop-regression) documents its [frozen fit](docx/validation/bluerov2-cad.md#thirty-second-replay-with-a-frozen-fit) and [archive checker](docx/validation/bluerov2-cad.md#verify-a-local-archive).
 

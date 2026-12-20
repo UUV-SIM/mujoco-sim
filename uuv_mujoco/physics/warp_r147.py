@@ -2,16 +2,12 @@
 import numpy as np
 import warp as wp
 
-from .r147 import CD, CF, LIVE_PROFILE, TERMS
-from .warp_vehicle_hull import WarpVehicleHull
+from .r147 import CD, CF, DISK_ASYMPTOTE, LIVE_PROFILE, SQRT_MIN_NORMAL, TERMS
+from .warp_vehicle_hull import WarpVehicleHull, _pair, _transport, _world_wrench
 
+_SQRT_MIN_NORMAL = wp.constant(wp.float64(SQRT_MIN_NORMAL))
 CHUNK = 8
 FAN = 32
-
-
-@wp.func
-def _pair(a: wp.vec3d, b: wp.vec3d):
-    return wp.spatial_vectord(a[0], a[1], a[2], b[0], b[1], b[2])
 
 
 @wp.func
@@ -70,18 +66,19 @@ def _product(rows: wp.array(dtype=wp.spatial_vectord), v: wp.spatial_vectord):
 
 
 @wp.func
-def _transport(p: wp.spatial_vectord, v: wp.spatial_vectord):
-    u = wp.spatial_top(v)
-    w = wp.spatial_bottom(v)
-    lin = wp.spatial_top(p)
-    return _pair(wp.cross(w, lin), wp.cross(u, lin) + wp.cross(w, wp.spatial_bottom(p)))
-
-
-@wp.func
 def _disk(thrust: wp.float64, speed: wp.float64, coefficient: wp.float64):
-    if thrust*speed <= wp.float64(0.):
-        return thrust
-    x = wp.abs(speed) * wp.sqrt(coefficient / wp.abs(thrust))
+    magnitude = wp.abs(thrust)
+    if magnitude > wp.float64(0.) and magnitude < _SQRT_MIN_NORMAL:
+        # Testing thrust * speed here can itself underflow to zero.
+        if wp.sign(thrust)*speed <= wp.float64(0.):
+            return thrust
+        x = wp.abs(speed) * wp.sqrt(coefficient) / wp.sqrt(magnitude)
+        if x >= wp.float64(DISK_ASYMPTOTE) and wp.isfinite(x):
+            return thrust / x
+    else:
+        if thrust*speed <= wp.float64(0.):
+            return thrust
+        x = wp.abs(speed) * wp.sqrt(coefficient / magnitude)
     q = wp.float64(1.) + x
     for k in range(7):
         q -= (q*q*(q-x)-wp.float64(1.)) / (q*(wp.float64(3.)*q-wp.float64(2.)*x))
@@ -97,6 +94,10 @@ def _jets(rays: wp.array2d(dtype=wp.float64), thrust: wp.spatial_vectord, v: wp.
             row = wp.spatial_vectord(rays[i, 2], rays[i, 3], rays[i, 4], rays[i, 5], rays[i, 6], rays[i, 7])
             jet = rays[i, 9] * wp.sqrt(t)
             speed = wp.dot(row, v)
+            if jet < _SQRT_MIN_NORMAL and wp.isfinite(speed):
+                # The same saturated, dimensionless jet ratio as Loads.evaluate.
+                speed = wp.clamp(speed, -jet, jet) / jet
+                jet = wp.float64(1.)
             a = wp.max(speed, wp.float64(0.))
             b = wp.max(speed + jet, wp.float64(0.))
             change = wp.clamp(wp.float64(.45)*(b*b - a*a)/(jet*jet), wp.float64(0.), wp.float64(1.))
@@ -176,7 +177,7 @@ def _balance(
     reaction = wet + inertia
     linear = wp.quat_rotate(q, wp.spatial_top(reaction) + buoy * up)
     angular = wp.quat_rotate(q, wp.spatial_bottom(reaction) + moment)
-    body_f[h] += wp.spatial_vector(wp.vec3(linear), wp.vec3(angular) + shaft[i])
+    body_f[h] += _world_wrench(wp.vec3(linear), wp.vec3(angular), shaft[i])
     terms[i, 0] = pressure
     terms[i, 1] = circulation
     terms[i, 2] = drag
@@ -190,12 +191,14 @@ def _balance(
 class WarpR147(WarpVehicleHull):
     """Reuse displacement and reset contracts. Do not run the diagonal hull."""
 
+    _coupled = True
+
     def __init__(self, runtime, ids, device, motors, errors):
         super().__init__(runtime, ids, device)
         loads = runtime.cpu_fluid
-        p = loads.params
-        self.lift = p.lift
-        self.cob = wp.vec3(*(runtime.model.body_ipos[1] + p.arm))
+        p = self.dynamics.coupled
+        if self.geometry is None or loads.params is not p:
+            raise ValueError("Coupled loads require matching displacement and inertia")
         self.facets = wp.array(p.facets.T.copy(), dtype=wp.float64, device=device)
         self.scale = wp.float64(-.5 * p.rho * p.scale)
         self.velocity = wp.empty(self.count, dtype=wp.spatial_vectord, device=device)
@@ -221,12 +224,11 @@ class WarpR147(WarpVehicleHull):
             wp.array(p.rays, dtype=wp.float64, device=device), matrix(p.basis), matrix(p.basis.T),
             matrix(p.added), matrix(loads.projection), wp.spatial_vectord(*np.diag(p.dry)),
             wp.mat33d(*loads.deviator.flat), wp.vec3d(*p.arm), self.cob, wp.vec3d(*p.damping),
-            wp.float64(p.lift), wp.float64(p.weight), wp.float64(p.disk), self.terms,
+            wp.float64(self.lift), wp.float64(p.weight), wp.float64(p.disk), self.terms,
         ]
         self.force, self.errors = motors.force, errors
 
-    def launch(self, state, reaction_world):
-        self.geometry.launch(state)
+    def _launch_wet(self, state, reaction_world):
         wp.launch(_surface, self.levels[0].shape, device=self.device,
                   inputs=[self.ids, state.body_q, state.body_qd, self.facets, self.scale, self.velocity, self.levels[0]])
         for source, output in zip(self.levels, self.levels[1:]):

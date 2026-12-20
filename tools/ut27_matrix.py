@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 
 from uuv_mujoco.station_setup import Setup
+from uuv_mujoco.physics.engines import DEFAULT_ENGINE
+from uuv_mujoco.sim.runtime.physics_step_guard import solver_contacts
 from uuv_mujoco.subsea.scene import WORLDS
 from uuv_mujoco.assembly_runtime import advance_assembly, run_assembly
 from tools.assembly_observer import AssemblyObserver
@@ -59,12 +61,12 @@ def compare_pair(cpu, cuda):
     if (cpu["status"] != "completed" or cuda["status"] != "completed"
             or (cpu["device_requested"], cpu["device_actual"]) != ("cpu", "cpu")
             or (cuda["device_requested"], cuda["device_actual"]) != ("cuda", "cuda:0")):
-        raise ValueError("Expected completed CPU and resident CUDA trials")
+        raise ValueError("Expected completed CPU and CUDA trials")
     for key in ("setup", "steps", "dt", "seed", "initial_qpos", "initial_qvel", "input_sha256",
                 "scene_digest", "profile_sha256", "motor_names"):
         if cpu[key] != cuda[key]:
             raise ValueError(f"Mismatched {key}")
-    for key in ("actuators", "joint_fields"):
+    for key in ("engine", "actuators", "joint_fields"):
         if cpu.get(key) != cuda.get(key):
             raise ValueError(f"Mismatched {key}")
     steps, dt = cpu["steps"], cpu["dt"]
@@ -151,6 +153,9 @@ def compare_sensors(first, second):
 
 
 def run_case(setup, device, steps, seed, sensors=False):
+    if setup.direct_force_dt is not None:
+        raise ValueError("The motor command matrix requires the T200 controller")
+
     def callback(*, args, step_setup, initial_setup, **kwargs):
         scene = args.assembly
         runtime = step_setup.step_runtime
@@ -167,7 +172,13 @@ def run_case(setup, device, steps, seed, sensors=False):
         if getattr(runtime, "payload", None):
             runtime.payload.arm.command(joints, pwm=pwm)
         schedule = rng.uniform(-0.5, 0.5, (max(1, (steps + 19) // 20), len(names)))
-        result['device_actual'] = str(runtime.mujoco.plant.device) if getattr(runtime.mujoco, 'resident_cuda', False) else 'cpu'
+        driver = runtime.mujoco
+        resident = getattr(driver, "resident_cuda", False)
+        cuda = resident or getattr(driver, "host_cuda", False)
+        plant = driver.plant if resident else driver
+        result["engine"] = DEFAULT_ENGINE
+        result["device_actual"] = str(plant.device) if cuda else "cpu"
+        result["load_device"] = "cuda" if resident else "cpu"
         result['dt'] = float(initial.model.opt.timestep)
         digest = hashlib.sha256(schedule.astype("<f8").tobytes())
         digest.update(json.dumps([names, setup.tool, joints, pwm]).encode())
@@ -183,9 +194,8 @@ def run_case(setup, device, steps, seed, sensors=False):
         result["joint_fields"] = {
             initial.model.joint(i).name: [int(initial.model.jnt_qposadr[i]), int(initial.model.jnt_dofadr[i])]
             for i in range(1, initial.model.njnt)}
-        resident = getattr(runtime.mujoco, "resident_cuda", False)
-        solver = runtime.mujoco.plant.solver if resident else runtime.mujoco.solver
-        if (device == "cuda") != resident or solver.use_mujoco_cpu == resident:
+        if ((device == "cuda") != cuda or plant.solver.use_mujoco_cpu == cuda
+                or (cuda and not plant.device.is_cuda)):
             raise RuntimeError("Requested solver is not the active integrator")
         observer = None
         if sensors:
@@ -204,8 +214,7 @@ def run_case(setup, device, steps, seed, sensors=False):
                 for key in ("qpos", "qvel", "ctrl"):
                     result[key].append(getattr(initial.data, key).tolist())
                 result["time_s"].append(float(initial.data.time))
-                result["contacts"].append(int(runtime.mujoco.plant.frame.status[3]) if resident
-                                          else int(runtime.mujoco.contact_data.ncon))
+                result["contacts"].append(solver_contacts(driver, initial.data))
                 result["wrench"].append(initial.data.xfrc_applied[initial.base_id].tolist())
                 rpm = kwargs["physics_setup"].physics.thruster_actuator_runtime.rotor_rpm
                 result["rpm"].append([rpm[name] for name in names])
@@ -230,7 +239,12 @@ def ledger_index(stream, expected):
         line = stream.readline()
         if not line:
             break
-        setup = Setup.parse(json.loads(line).get("setup"))
+        fields = json.loads(line).get("setup")
+        if isinstance(fields, dict) and "legacy_dt" in fields:
+            if "direct_force_dt" in fields:
+                raise ValueError("Ambiguous controller timestep in archived setup")
+            fields["direct_force_dt"] = fields.pop("legacy_dt")
+        setup = Setup.parse(fields)
         if setup in offsets:
             raise ValueError(f"Duplicate setup {setup}")
         offsets[setup] = offset
@@ -248,7 +262,7 @@ def compare_ledgers(paths, output, setups, *, sensors=False):
             cpu.seek(a[setup])
             cuda.seek(b[setup])
             left, right = json.loads(cpu.readline()), json.loads(cuda.readline())
-            row = {"setup": asdict(setup)}
+            row = {"setup": asdict(setup), "engine": left.get("engine", "unrecorded")}
             try:
                 if sensors and ("sensors" not in left or "sensors" not in right):
                     raise ValueError("Sensor-enabled trials required")

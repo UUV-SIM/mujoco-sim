@@ -128,6 +128,8 @@ def calibrate(source, output, kind, jobs, evaluations, *, device="cpu", **option
                          max_evaluations=evaluations, yaw_target_trial=None, yaw_target_rounds=3))
     report = json.loads((bundle / "report.json").read_text())
     selection = report["fit"]["native_selection"]
+    if (selection["engine"], selection["device"]) != ("newton-mujoco", "cpu"):
+        raise ValueError("Expected Newton SolverMuJoCo CPU selection")
     if not selection["training_only"]:
         raise ValueError("Candidate selection must only use training trials")
     metrics = _metrics(bundle, report, output)
@@ -160,4 +162,5 @@ def replay(output, result, trial):
         if (actual.shape != reference.shape or not np.isfinite(actual).all()
                 or not np.allclose(actual, reference, atol=1e-8, rtol=1e-8)):
             raise ValueError("Saved and replayed vehicle trajectories differ")
-        return dict(trial=trial, samples=len(actual), max_absolute_difference=float(np.max(abs(actual-reference))))
+        return dict(trial=trial, reference_engine=report.get("engine", "unrecorded"),
+                    replay_engine="newton-mujoco", replay_device="cpu", samples=len(actual), max_absolute_difference=float(np.max(abs(actual-reference))))

@@ -50,12 +50,20 @@ def test_newton_lift_preserves_both_free_joint_frames(device):
             apply_common_step_physics(step_setup.step_runtime, is_paused=False,
                                       thruster_due=tick == 0, thruster_dt=.01,
                                       auto_release_initial_hold=True)
+        # Both poses and velocities must survive the first free-joint conversion.
+        assert data.time == pytest.approx(.01)
+        np.testing.assert_allclose(bar.qpos[:3], [.3012, -.2509, -1.2996], atol=.001)
+        assert np.linalg.norm(bar.qpos[3:]) == pytest.approx(1., abs=1.e-5)
+        assert abs(bar.qpos[3:] @ [.5, -.5, .5, .5]) > .999
+        assert np.dot(bar.qvel[3:], [.4, .6, -.3]) > .1
+        assert np.linalg.norm(data.joint("world_joint").qpos[3:]) == pytest.approx(1., abs=1.e-5)
         return data.qpos.copy(), data.qvel.copy(), data.xfrc_applied.copy()
 
-    native = run_assembly(lift_config(), run, engine="mujoco")
-    newton = run_assembly(lift_config(), run, device=device)
-    for actual, expected in zip(newton, native, strict=True):
-        np.testing.assert_allclose(actual, expected, atol=3.e-5, rtol=2.e-4)
+    result = run_assembly(lift_config(), run, device=device)
+    if device == "cuda":
+        cpu = run_assembly(lift_config(), run, device="cpu")
+        for actual, expected in zip(result, cpu, strict=True):
+            np.testing.assert_allclose(actual, expected, atol=3.e-5, rtol=2.e-4)
 
 
 def test_cuda_mirror_uses_resident_arm_and_preserves_link_loads():

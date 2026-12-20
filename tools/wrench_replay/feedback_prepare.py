@@ -1,4 +1,4 @@
-"""Generate Standard6 T200 forces and a per-step native feedback reference."""
+"""Generate Standard6 T200 forces and a per-step Newton CPU feedback reference."""
 import argparse
 import csv
 from datetime import datetime, timezone
@@ -18,6 +18,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'uuv_mujoco')]
 from physics.t200 import T200
 from tools.wrench_replay import feedback_timing as trace
 from tools.wrench_replay.feedback_common import read, wrench
+from tools.wrench_replay.proxy import free_body
 
 
 def digest(path):
@@ -75,7 +76,7 @@ def prepare(output):
         writer.writerow(['time_s']+[f'{name}_{i}' for name in ('pwm_us','rpm','thrust_n') for i in range(6)])
         writer.writerows(commands)
     values = read(output/'loads.txt')
-    px = mj.MjModel.from_xml_string(f'''<mujoco><option gravity="0 0 0" timestep="{dt}" integrator="implicit"/><worldbody><body><freejoint/><inertial pos="0 0 0" mass="{mass}" diaginertia="{' '.join(map(str,inertia))}"/></body></worldbody></mujoco>''')
+    px, driver = free_body(dt, mass, inertia)
     state = mj.MjData(px)
     rows=[]
     samples = trace.begin()
@@ -88,17 +89,18 @@ def prepare(output):
         f, tau = wrench(quat,state.qvel[:3],rotation@state.qvel[3:6],force,values['current'],
                         values['linear'],values['quadratic'],values['lever'],values['lift'],values['weight'])
         state.xfrc_applied[1] = [*f,*tau]
-        mj.mj_step(px,state)
+        driver.mj_step(px, state)
         mj.mj_kinematics(px,state)
         omega=state.xmat[1].reshape(3,3)@state.qvel[3:6]
         rows.append(np.r_[state.time,state.qpos[:3],state.qpos[4:7],state.qpos[3],state.qvel[:3],omega])
         trace.mark(samples)
     elapsed = time.perf_counter() - started
-    trace.finish(samples, output/'native.txt', _entry)
-    print("MuJoCo", count, "steps in", elapsed, "s")
-    np.savetxt(output/'native.txt', rows)
+    trace.finish(samples, output/'newton-cpu.txt', _entry)
+    print("Newton SolverMuJoCo CPU", count, "steps in", elapsed, "s")
+    np.savetxt(output/'newton-cpu.txt', rows)
     manifest = dict(steps=count,dt_s=dt,mass_kg=mass,diagonal_kg_m2=inertia.tolist(),
-                    loads_sha256=digest(output/'loads.txt'),native_sha256=digest(output/'native.txt'),
+                    loads_sha256=digest(output/'loads.txt'),engine='newton-mujoco', device='cpu',
+                    reference_sha256=digest(output/'newton-cpu.txt'),
                     motor_sha256=digest(output/'motors.csv'),scene_sha256=digest(scene),profile_sha256=digest(profile),
                     timestamp_utc=datetime.now(timezone.utc).isoformat(),
                     scope='Reduced submerged rigid body. Identical body-axis damping and T200 forcing based on each engine state. No native hydrodynamics, SITL, sensors or rendering.',

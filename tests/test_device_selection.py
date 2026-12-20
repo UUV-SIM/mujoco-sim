@@ -1,4 +1,4 @@
-"""CPU stays opt-in dependency free and incompatible CUDA combinations fail closed."""
+"""Validate solver and device choices before starting a CUDA runtime."""
 
 from types import SimpleNamespace
 
@@ -15,7 +15,7 @@ def test_device_and_graph_selection():
         with pytest.raises(ValueError, match="newton-mujoco"):
             _use_cuda_graph(engine, "cuda", False)
     with pytest.raises(ValueError, match="cuda"):
-        _use_cuda_graph("mujoco", "cpu", True)
+        _use_cuda_graph("newton-mujoco", "cpu", True)
     with pytest.raises(ValueError, match="device"):
         _use_cuda_graph("newton-mujoco", "gpu", None)
     assert select_engine(SimpleNamespace(engine=None, device="cuda"), replay=True) == "newton-mujoco"

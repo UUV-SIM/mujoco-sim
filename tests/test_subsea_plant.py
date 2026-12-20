@@ -1,4 +1,4 @@
-"""The opt-in CPU plant must keep stock controls, contact and force ownership separate."""
+"""The direct-force plant must keep controls, contact and force ownership separate."""
 import numpy as np
 import pytest
 
@@ -80,12 +80,33 @@ def test_manipulator_drag_follows_link_area_and_relative_flow():
     np.testing.assert_allclose(drag([.5, 0., 0.])[p.arm.bodies], 0., atol=1e-10)
 
 
+def test_direct_forces_follow_bridge_targets_only_outside_a_mission():
+    from types import SimpleNamespace
+
+    p = Plant(SceneConfig(tool="none", cad=False, sonar=False))
+    try:
+        forces = p.runtime.direct_forces
+        forces.bridge_commands = True
+        for name in forces.channels:
+            p.runtime.thr_target[name] = .25
+        forces.prepare_step(p.runtime)
+        np.testing.assert_allclose(forces.demand, .25 * p.scene.hull.max_force)
+        p.runtime.live = SimpleNamespace(mission=object())
+        forces.set_forces(np.ones(len(forces.channels)))
+        forces.prepare_step(p.runtime)
+        np.testing.assert_allclose(forces.demand, 1.)
+        p.runtime.live = None
+    finally:
+        p.close()
+
+
 def test_public_plant_owns_one_shared_solver_and_retires_it_on_reset():
     p = Plant(SceneConfig(tool="none", cad=False, sonar=False))
     try:
         first = p.runtime
         assert p.data is first.data and p.model is first.model
-        assert p.identity["engine"] == "legacy"
+        assert p.identity["engine"] == "newton-mujoco"
+        assert p.identity["controller"] == "direct-force"
         samples = []
         p.step(15, after_step=lambda: samples.append(first.contact_counts["steps"]))
         assert samples == list(range(1, 16))

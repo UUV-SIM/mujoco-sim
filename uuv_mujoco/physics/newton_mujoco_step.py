@@ -33,7 +33,7 @@ def _write_free_joint(mj, rot, data, q, qd, qi, vi, com):
     qd[vi+3:vi+6] = omega
 
 
-def _validate_import(mj, source, converted, *, composed=False):
+def _validate_import(mj, source, converted, *, composed=False, proxy=False):
     """Reject incompatible inertias, actuator mappings and collision geometry."""
     def match(label, a, b):
         if a.shape != b.shape or not np.allclose(a, b, rtol=2e-5, atol=2e-6):
@@ -46,11 +46,17 @@ def _validate_import(mj, source, converted, *, composed=False):
             and cob not in source.actuator_trnid[sites, 0]
             and converted.site(cob).name.rsplit("/", 1)[-1].rsplit("_", 1)[0] == "cob_site"):
         converted.site_pos[cob] = source.site_pos[cob]
-    if (source.nbody < 2 or source.njnt < 1 or source.nu < 1
+    # Offline diagnostics also replay an actuator-free rigid body and a
+    # one-axis surge rig. Neither exception applies to simulator vehicles.
+    slide = (proxy and source.njnt == 1 and source.jnt_type[0] == mj.mjtJoint.mjJNT_SLIDE)
+    if (proxy and (source.nbody != 2 or source.njnt != 1 or source.neq or source.nmocap
+                   or np.any(source.actuator_trntype != mj.mjtTrn.mjTRN_SITE))):
+        raise ValueError("Expected a single rigid proxy with one free or slide joint")
+    if (source.nbody < 2 or source.njnt < 1 or (not proxy and source.nu < 1)
             or source.body_parentid[1] != 0
             or source.jnt_bodyid[0] != 1
             or source.jnt_qposadr[0] != 0 or source.jnt_dofadr[0] != 0
-            or source.jnt_type[0] != mj.mjtJoint.mjJNT_FREE
+            or (not slide and source.jnt_type[0] != mj.mjtJoint.mjJNT_FREE)
             or (not composed and np.count_nonzero(source.jnt_type == mj.mjtJoint.mjJNT_FREE) != 1)
             or (not composed and np.any(source.actuator_trntype != mj.mjtTrn.mjTRN_SITE))
             or converted.nq != source.nq or converted.nv != source.nv or converted.nu != source.nu
@@ -114,6 +120,31 @@ def _validate_import(mj, source, converted, *, composed=False):
         for a, b in zip(source.geom_quat[mask], converted.geom_quat, strict=True):
             match("collision orientation", _rotation(mj, a), _rotation(mj, b))
     match("gravity", source.opt.gravity, converted.opt.gravity)
+
+
+def _builder(newton, model):
+    """Keep Newton's default vertical axis, including zero-gravity diagnostics."""
+    gravity = model.opt.gravity
+    if np.array_equal(gravity, [0., 0., -9.81]):
+        return newton.ModelBuilder()
+    if np.any(gravity[:2]):
+        return newton.ModelBuilder(gravity=tuple(map(float, gravity)))
+    return newton.ModelBuilder(gravity=float(gravity[2]))
+
+
+def _bind_root_inertia(mj, builder, model):
+    """Transfer component calibration applied after XML compilation into Newton."""
+    import warp as wp
+
+    # The source model owns the actual mass matrix. Coordinate conversion
+    # must use that same root COM when mapping a twist to the joint origin.
+    if not builder.body_label or not builder.body_label[0].endswith("/" + model.body(1).name):
+        raise ValueError("Expected the same root before applying mass calibration")
+    rotation = _rotation(mj, model.body_iquat[1])
+    tensor = (rotation * model.body_inertia[1]) @ rotation.T
+    builder.body_mass[0] = float(model.body_mass[1])
+    builder.body_com[0] = wp.vec3(*model.body_ipos[1])
+    builder.body_inertia[0] = wp.mat33(*tensor.ravel())
 
 
 def _site_solver_type(base):
@@ -280,24 +311,28 @@ def _site_solver_type(base):
 class NewtonMuJoCoStep:
     """Integrate in Newton once. The source scene provides geometry and mount metadata."""
 
+    newton_mujoco = True
     _tick_time = None
 
-    def __init__(self, mj, model, scene, *, composed=False):
+    def __init__(self, mj, model, scene, *, composed=False, proxy=False):
         if not mj.__version__.startswith("4.1."):
             raise RuntimeError("Run make setup to install MuJoCo 4.1 for newton-mujoco")
         import newton
         from newton.solvers import SolverMuJoCo
 
-        if model.opt.density or model.opt.viscosity:
-            raise ValueError("Select custom hydrodynamics with native drag disabled")
+        # Bind the original model for mutable geom_fluid, wind, brake and
+        # collision parameters. The Newton solver still owns the single step.
+        composed = bool(composed or proxy or model.opt.density or model.opt.viscosity)
         self.mj, self.model = mj, model
         self.composed = composed
-        builder = newton.ModelBuilder()
+        builder = _builder(newton, model)
         SolverMuJoCo.register_custom_attributes(builder)
         builder.add_mjcf(str(Path(scene).resolve()), ctrl_direct=True)
         hull_name = model.body(1).name if model.nbody > 1 else ""
         if not hull_name or not builder.body_label or not builder.body_label[0].endswith("/" + hull_name):
             raise ValueError("The first Newton body must match the named root vehicle body")
+        if composed and not proxy:
+            _bind_root_inertia(mj, builder, model)
         rigid = builder.finalize(device="cpu")
         solver_type = _site_solver_type(SolverMuJoCo) if newton.__version__ == "1.9.0" else SolverMuJoCo
         self.solver = solver_type(
@@ -305,7 +340,9 @@ class NewtonMuJoCoStep:
             integrator="implicit", density=0., viscosity=0.,
         )
         converted = self.solver.mj_model
-        _validate_import(mj, model, converted, composed=composed)
+        _validate_import(mj, model, converted, composed=composed, proxy=proxy)
+        if not self.solver.use_mujoco_cpu or not rigid.device.is_cpu:
+            raise RuntimeError("Expected Newton SolverMuJoCo on CPU")
         if composed:
             if model.nmocap or np.any(converted.eq_active0[model.neq:]):
                 raise ValueError("Composed Newton requires inactive generated welds and no mocap")
@@ -319,7 +356,8 @@ class NewtonMuJoCoStep:
         self.q = self.src.joint_q.numpy()
         self.qd = self.src.joint_qd.numpy()
         self.forces = self.src.body_f.numpy()
-        self.control = self.ctrl.mujoco.ctrl.numpy().reshape(-1)
+        self.control = (self.ctrl.mujoco.ctrl.numpy().reshape(-1) if model.nu
+                        else np.empty(0, dtype=np.float32))
         if solver_type is not SolverMuJoCo:
             self.solver.bind_direct(self.src, self.ctrl, self.forces, self.control)
             self.solver.bind_state_cache(self.src, self.dst)
@@ -328,7 +366,7 @@ class NewtonMuJoCoStep:
             raise ValueError("Composed scenes require validated direct CPU state and control mappings")
         self.free_joints = _free_joints(mj, model)
         self.rot = np.empty(9)
-        print("[physics] Newton SolverMuJoCo CPU, custom loads, zero imported sensors", flush=True)
+        print(f"[physics] Newton SolverMuJoCo CPU, source_model={int(composed)}", flush=True)
 
     def __getattr__(self, name):
         return getattr(self.mj, name)
@@ -348,14 +386,21 @@ class NewtonMuJoCoStep:
         self.forces[:] = data.xfrc_applied[1:]
         self.control[:] = data.ctrl
         result = self.solver.mj_data
+        if data.time < result.time - 1.e-9:
+            mj.mj_resetData(self.contact_model, result)
+        if self.composed and model.neq:
+            result.eq_active[:] = data.eq_active
         result.time = data.time
         self.solver.step(self.src, self.dst, self.ctrl, None, dt)
         if abs(result.time - data.time - dt) > 1e-9:
             raise RuntimeError("Newton clock discontinuity")
         # Read CPU solver output before float32 conversion. Accumulate the local
         # increment so a small translation at a distant world origin is retained.
-        data.qpos[:3] += result.qpos[:3] - self.q[:3]
-        data.qpos[3:] = result.qpos[3:]
+        if self.free_joints:
+            data.qpos[:3] += result.qpos[:3] - self.q[:3]
+            data.qpos[3:] = result.qpos[3:]
+        else:
+            data.qpos[:] += result.qpos - self.q
         data.qvel[:] = result.qvel
         data.qacc[:] = result.qacc
         data.time = result.time

@@ -22,9 +22,12 @@ def _load(tmp_path, added):
     return load_plant(["--headless", "--engine", "newton-mujoco", "--profile", "trial", "--profile-file", str(path)])
 
 
-def test_calibration_changes_both_solvers_without_modifying_the_stock_scene(tmp_path):
-    _, initial, _, setup, _, loaded = _load(tmp_path, ADDED)
+def test_calibration_reaches_solver_without_modifying_the_stock_scene(tmp_path):
+    _, initial, _, setup, steps, loaded = _load(tmp_path, ADDED)
     model = initial.model
+    solver_model = steps.step_runtime.mujoco.solver.mj_model
+    assert solver_model.body_mass[1] == pytest.approx(BODY["mass_kg"])
+    np.testing.assert_allclose(solver_model.body_ipos[1], BODY["com_m"])
     assert model.body_mass[1] == pytest.approx(BODY["mass_kg"])
     np.testing.assert_allclose(model.body_inertia[1], BODY["inertia_kg_m2"])
     np.testing.assert_allclose(model.body_ipos[1], BODY["com_m"])
@@ -53,7 +56,7 @@ def test_unsafe_added_mass_is_rejected_at_cpu_setup(tmp_path):
 
 
 def test_fine_profile_uses_more_float_sections_without_changing_body_mass():
-    _, initial, _, setup, _, _ = load_plant(["--headless", "--engine", "mujoco",
+    _, initial, _, setup, _, _ = load_plant(["--headless", "--engine", "newton-mujoco",
                                               "--profile", "bluerov2_cad_fine"])
     hyd = setup.physics.underwater_wrench_runtime.hydrodynamics
     assert len(hyd.displacement_hull.solids) == 206

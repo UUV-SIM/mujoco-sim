@@ -20,7 +20,7 @@ def test_dvl_worker_requires_static_cpu():
 
 
 def test_same_tick_rays_and_exclusive_scene(simulator, monkeypatch):
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     owner = SensorRuntime(sim.model, lambda *_: None, sensor_hz=100.)
     on_main = threading.get_ident()
     started, release = threading.Event(), threading.Event()
@@ -64,7 +64,7 @@ def test_same_tick_rays_and_exclusive_scene(simulator, monkeypatch):
 
 
 def test_error_and_stale_capture_are_never_published(simulator, monkeypatch):
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     owner = SensorRuntime(sim.model, lambda *_: None)
     owner._surface_height_sampler = lambda pos, stamp: 100.
     scene = owner.sensor_input.geometry(sim.data)
@@ -86,7 +86,7 @@ def test_error_and_stale_capture_are_never_published(simulator, monkeypatch):
 def test_velocity_solve_uses_worker_once_per_regular_capture(simulator, monkeypatch):
     from bridge.sensor_snapshot import _advance_a50
 
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     monkeypatch.setenv("ROS2_UUV_DVL_SENSOR_CLOCK_OFFSET_S", ".004")
     monkeypatch.setenv("ROS2_UUV_DVL_SENSOR_CLOCK_DRIFT_PPM", "20")
     owner = SensorRuntime(sim.model, lambda *_: None)

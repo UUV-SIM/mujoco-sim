@@ -70,7 +70,10 @@ def _session_options(sim_args, ros2):
     device_parser.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE)
     device_parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     device_parser.add_argument("--cuda-graph", action=argparse.BooleanOptionalAction, default=None)
-    selected, _ = device_parser.parse_known_args(forwarded)
+    try:
+        selected, _ = device_parser.parse_known_args(forwarded)
+    except argparse.ArgumentError as exc:
+        raise ValueError(str(exc)) from exc
     options.engine = selected.engine
     options.device = selected.device
     options.cuda_graph = _use_cuda_graph(selected.engine, selected.device, selected.cuda_graph)
@@ -80,7 +83,7 @@ def _session_options(sim_args, ros2):
 @contextmanager
 def simulation(ardupilot_root, *, sdk_port=14540, sim_port=9002, ros2=False,
                qgc=False, sim_args=(), record_path=None):
-    """Yield a MAVSDK client and MuJoCo process for one local SITL run.
+    """Yield a MAVSDK client and Newton SolverMuJoCo process for one local SITL run.
 
     In sim_args, --zenoh adds MAVSDK heartbeat telemetry to the sensor peer.
     Add --zenoh-manual only for same-host manual control. For parallel runs
@@ -159,10 +162,7 @@ def simulation(ardupilot_root, *, sdk_port=14540, sim_port=9002, ros2=False,
         cleanup.callback(_stop, sim, group=True)
         # First-use CUDA compilation can delay the first JSON reply for minutes.
         # This affects startup only. Heartbeat freshness and control timeouts stay fixed.
-        if options.engine == "newton-mujoco":
-            connection = connect_ardusub(sdk_port, timeout=240. if options.device == "cuda" else 60.)
-        else:
-            connection = connect_ardusub(sdk_port)
+        connection = connect_ardusub(sdk_port, timeout=240. if options.device == "cuda" else 60.)
         sub = cleanup.enter_context(connection)
         sub._plant_socket = parent
         if "--station-loadout" in sim_args:
@@ -212,7 +212,7 @@ def main():
             servos = sub.read("SERVO_OUTPUT_RAW")
             sub.check_link()
             if sim.poll() is not None:
-                raise RuntimeError("MuJoCo exited before the MAVSDK check completed")
+                raise RuntimeError("Newton SolverMuJoCo exited before the MAVSDK check completed")
             print(f"[mavsdk] ATTITUDE, servo1={servos['servo1_raw']}, COMMAND_ACK=ACCEPTED", flush=True)
             return
         while sim.poll() is None:

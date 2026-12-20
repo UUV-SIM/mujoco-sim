@@ -6,9 +6,9 @@ See the [UT27 experimental record](validation/ut27-stage2.md) for the integrated
 
 The [pilot station](communication.md#configure-the-vehicle-and-map) and [finite mission commands](subsea.md) use the same setup, scene builder, physics profile and actuator schedule. `make subsea` selects the Heavy pipeline preset. A live run uses one ArduSub pilot. Manual and guided control exchange ownership at neutral. Changing a view only consumes pose frames. A replacement must produce a matching frame, a disarmed heartbeat and the selected telemetry before the station switches to it.
 
-The old station launched a separate simulation for mission controls and dispatched headless flags before station selection. The shared path resolves options first. Each active world advances once per physics tick. A finite mission runs outside SITL and selects its own actuator targets. The recorder saves poses and sensor timing for replay. The matrix, Python session and finite CLI enter `open_mission`, which acquires the shared assembly, sensors and solver through `open_assembly`. The original semi-implicit Newton solver accepts only the stock Standard pool configuration on CPU. The legacy force adapter applies trim, drag and motor lag on the runner state in place of T200 and hull loads. The common step still owns integration, payload and contact accounting. The direct Python `Plant` API opens the same CPU assembly with the legacy force adapter. Call `close()` to release its observer and solver. A reset retires the entire previous assembly.
+The old station launched a separate simulation for mission controls and dispatched headless flags before station selection. The shared path resolves options first. Each active world advances once per physics tick. A finite mission runs outside SITL and selects its own actuator targets. The recorder saves poses and sensor timing for replay. The matrix, Python session and finite CLI enter `open_mission`, which acquires the shared assembly, sensors and solver through `open_assembly`. Newton SolverMuJoCo owns integration on CPU and CUDA. The direct-force controller applies trim, drag and motor lag on the runner state in place of T200 and hull loads. The common step still owns integration, payload and contact accounting. The Python `Plant` API uses this controller on CPU by default and accepts `device="cuda"`. Call `close()` to release its observer and solver. A reset retires the entire previous assembly.
 
-Playback uses the same console in read-only mode. The recorded scene digest and sensor delivery times determine the view. The legacy station coroutine delegates to this console and opens no private listener. The original Python station class remains available for in-process offline use.
+Playback uses the same console in read-only mode. The recorded scene digest and sensor delivery times determine the view. The original station coroutine delegates to this console and opens no private listener. The original Python station class remains available for in-process offline use.
 
 ```mermaid
 flowchart LR
@@ -92,7 +92,11 @@ In the default research configuration, sensors and the simulation clock operate 
 
 ## Newton and MuJoCo 4.1 migration plan
 
-**CPU rollout, 2026-12-14.** The standard research pool runs Newton SolverMuJoCo by default. The Warp force probe below remains a separate experiment. See [engine selection](migration.md#default-cpu-engine-after-d0935b1) and [qualification](communication.md#cpu-qualification).
+The runtime selects one Newton SolverMuJoCo instance for each active plant. CPU uses the MuJoCo implementation and CUDA uses MJWarp. Device selection and controller selection are independent. The model import checks the named free root, actuator order, joints, inertia and geometry before a run. A missing CUDA device or an incompatible model stops setup.
+
+For ordinary T200 assemblies, CUDA runs the motor and hull calculations on the device. For direct-force control, custom vehicles, external profile files and selected replay profiles, the host computes loads and uploads them before the CUDA solve. Graph capture then covers the solver only. Built-in fluid loads sampled at the start of a CUDA step can differ from the CPU implicit calculation. Coupled full-matrix added mass requires CPU.
+
+The Warp force probe below remains a separate experiment. See [engine selection](migration.md#default-cpu-engine-after-d0935b1) and [qualification](communication.md#cpu-qualification).
 
 ### Reproduce the compatibility check
 
@@ -105,7 +109,7 @@ uv run --no-project tools/check_newton_hydro.py --device cuda:0
 
 The target is [MuJoCo 4.1.0](https://github.com/google-deepmind/mujoco/releases/tag/4.1.0), Newton 1.9.0, MuJoCo Warp 4.1.0, Warp 1.20.1 and NumPy 1.26.4. Use fresh environments for the [MuJoCo 4 package split](https://mujoco.readthedocs.io/en/latest/changelog.html). Keep the original `.venv` usable for rollback.
 
-The probe runs Newton's [SolverMuJoCo](https://newton-physics.github.io/newton/1.9.0/solvers/mujoco.html) with direct site control. A Warp kernel computes fully submerged buoyancy, restoring torque and six-axis diagonal damping from the existing experimental profile. Native fluid density and viscosity are zero on both paths. A separate native MuJoCo simulation evaluates the same equations using NumPy. Compare velocities at the [same world-frame center of mass](https://newton-physics.github.io/newton/1.9.0/concepts/conventions.html). The reference never drives the candidate.
+The probe runs Newton's [SolverMuJoCo](https://newton-physics.github.io/newton/1.9.0/solvers/mujoco.html) with direct site control. A Warp kernel computes fully submerged buoyancy, restoring torque and six-axis diagonal damping from the existing experimental profile. Native fluid density and viscosity are zero on both paths. A separate Newton SolverMuJoCo CPU reference evaluates the same loads using NumPy. The archived table below used the original native reference. Compare velocities at the [same world-frame center of mass](https://newton-physics.github.io/newton/1.9.0/concepts/conventions.html). The reference never drives the candidate.
 
 | Check on Ubuntu, baseline source `49b20b9` | Newton with MuJoCo CPU | Newton with MJWarp on RTX 5080 |
 | --- | ---: | ---: |
@@ -119,16 +123,16 @@ The separate 4.1.0 environment also passed 293 existing tests with ROS 2 Jazzy l
 
 ### Mounted sensors on the CPU solver
 
-The native runtime uses the same sensor models for `mujoco`, `newton` and the default `newton-mujoco` engine. `BodyMotion` carries a private sample in SI units. The pose and linear velocity refer to the hull origin in ENU. Angular velocity and angular acceleration use body axes. The quaternion order is wxyz. The adapter copies each sample before the next solver update.
+The mounted sensor models use the same inputs on both devices. `BodyMotion` carries a private sample in SI units. The pose and linear velocity refer to the hull origin in ENU. Angular velocity and angular acceleration use body axes. The quaternion order is wxyz. The adapter copies each sample before the next solver update.
 
 - **IMU** computes specific force at the mount. Subtract gravity once and include angular acceleration and centripetal acceleration at the lever arm. The model reports body-aligned FLU vectors. The public stream omits the ideal quaternion.
 - **Bar30** uses the pressure port's world height and velocity, including rotation about the hull origin. The pressure model applies its own bias and timing.
 - **A50** uses the local velocity at the transducer. The mount and optional trim determine both the FRD velocity axes and the four beam directions. Loss of lock produces invalid packets with null fields.
 - **Ping360** samples the acoustic scene at the scan head. A clock rewind restarts acquisition. The A50 and Ping360 still use MuJoCo scene queries. A separate geometry buffer keeps ray queries from moving the vehicle.
 
-`FreeJointInput` reads the completed free-joint pose and velocity and the acceleration from the last physics step. The older semi-implicit solver supplies a velocity difference over that step. The other two paths supply solver acceleration. During fast transients, the last-step acceleration can differ from an instantaneous sample at the end pose by one physics interval. Tests compare a synchronized rotating state against independent MJCF channels before adding modeled sensor errors.
+`FreeJointInput` reads the completed free-joint pose and velocity and the acceleration from the last physics step. During fast transients, the last-step acceleration can differ from an instantaneous sample at the end pose by one physics interval. Tests compare a synchronized rotating state against independent MJCF channels before adding modeled sensor errors.
 
-`newton-mujoco` removes the XML sensor definitions before compiling the source scene. The converted solver also has zero channels. It checks hull and actuator layouts, inertia in common axes, mount geometry and collision shapes at startup. One Newton `SolverMuJoCo.step` on CPU advances time. The original scene retains display geometry and acoustic targets. The existing T200 model and the frozen hydrodynamic coefficients supply loads once per update. Native fluid drag stays disabled. The CUDA force probe remains separate.
+`newton-mujoco` removes the XML sensor definitions before compiling the source scene. The converted solver also has zero channels. It checks hull and actuator layouts, inertia in common axes, mount geometry and collision shapes at startup. One Newton `SolverMuJoCo.step` on the selected device advances time. The original scene retains display geometry and acoustic targets. The existing T200 model and the frozen hydrodynamic coefficients supply loads once per update. When the external load model is active, built-in fluid drag stays disabled.
 
 ### Run the CPU solver
 
@@ -138,7 +142,7 @@ Use a fresh environment with Python 3.12. Run `make setup`, then `make blue-setu
 
 1. **Isolate the upgrade.** Maintain separate 3.12.0 and 4.1.0 environments. Test the existing paths with only the dependencies changed. Keep simulator and control ports private and separate. Require clean dependency checks, both headless launches, the Jazzy test suite, rendering and the disarmed SITL transport check. Retain the current deployment until all later integration checks pass.
 2. **Preserve scene and sensor contracts.** The trial import preserved 6 actuator slots, 13 sites and 15 collision geometries. Site names changed, actuator names were empty and 5 MJCF sensor definitions became 0. Verify names, frames, inertia tensors in the same axes, lever arms, collision masks and motor order against the source before using converted IDs. Restore equivalent measurements for `imu_quat`, `imu_gyro`, `imu_acc`, `dvl_vel_body` and `depth_pos`. Test the existing sensor models for bias, noise, latency, timestamps, DVL lock loss and sonar occlusion. Fail on missing inputs. Never fill a public sensor stream with a ground-truth pose or velocity.
-3. **Integrate the force path.** Use one Newton state and one clock. Per step, clear external loads, sample the current, add the hydrodynamic wrench once, apply the existing T200 response once and let `SolverMuJoCo` handle contacts and advance the hull once. Port immersion and frame handling before adding coupling. Keep data on the selected device. Test decay in still water, restoring torque, current reversal, wall contact, reset and timestep convergence. Preserve the legacy route for explicit fallback.
+3. **Integrate the force path.** Use one Newton state and one clock. Per step, clear external loads, sample the current, add the hydrodynamic wrench once, apply the existing T200 response once and let `SolverMuJoCo` handle contacts and advance the hull once. Port immersion and frame handling before adding coupling. Keep data on the selected device. Test decay in still water, restoring torque, current reversal, wall contact, reset and timestep convergence. Reject unsupported inputs before integration.
 4. **Identify coefficients offline in parallel.** Freeze the vehicle geometry, payload, reference frame, mass and inertia. Repeat OpenFOAM drag studies in both directions using at least three systematically refined grids. Check domain and wall treatment, force convergence and held-out speeds. Use forced translation and rotation at multiple frequencies to separate damping and added mass. Check time-step convergence and off-axis moments. The current surge grid difference is 19.27%. Keep the profile experimental until the uncertainty and intended operating envelope are documented. Record mesh and input hashes, units, fit cases, excluded cases and uncertainty with the frozen coefficients. Runtime consumes those coefficients without invoking CFD.
 5. **Couple inertia and other bodies.** Test added mass with a consistent effective inertia and corresponding Coriolis term. Require positive-definite total inertia, dissipative damping and stable free decay. Check contact response before enabling added mass. The force-only probe assumes zero added mass. For an independently simulated tether, use Newton's [experimental coupling interface](https://newton-physics.github.io/newton/1.9.0/concepts/coupling.html) with separate ownership of hull and cable. Check equal and opposite attachment loads, energy balance and sensitivity to substeps. A force kernel alone does not constitute a second state solver.
 6. **Qualify the integrated system.** Reuse the same input traces, vehicle, seeds and step size across backends. Run all ten motion directions and eight stick releases, verify Zenoh streams and check optional ROS 2 and Viser independently. Separate headless throughput from paced SITL latency. After warm-up, run three 10-minute trials per configuration. Record p50, p95, p99, missed deadlines, sensor gaps, command age and host/device transfers. Proposed targets are RTF 0.99–1.01 for paced operation and p99 compute time below 0.5 ms at 2 kHz. Report misses even if averages pass. Compare batch throughput separately.
@@ -147,11 +151,11 @@ Use a fresh environment with Python 3.12. Run `make setup`, then `make blue-setu
 ## Newton and sensor experiments
 
 Run `make setup` and `make research-setup`, then point `ARDUPILOT_ROOT` at the ArduPilot source tree. `make research` selects BlueROV2 Standard and the experimental `bluerov2_cfd` coefficients. `make research ARGS="--check"` verifies the SITL link, attitude and servo reception and command acceptance, then exits.
-The baseline profile remains available as the default because the experimental coefficients increased overall relative depth error in replay.
+The baseline profile remains available for comparison. The experimental coefficients increased overall relative depth error in the original replay.
 
 | Function | Implementation and scope |
 | --- | --- |
-| Rigid-body integration | Newton 1.9.0 SolverMuJoCo advances the hull once per tick. The semi-implicit CPU adapter is opt-in. |
+| Rigid-body integration | Newton 1.9.0 SolverMuJoCo advances the hull once per tick. CPU and CUDA share the controller and sensor clock. |
 | Existing physics | T200 dynamics and six-degree-of-freedom fluid forces remain in use. MuJoCo handles contact constraints, thruster forces, acoustic geometry and rendering. Newton performs time integration on this path. |
 | Sensor transport | The local Zenoh peer publishes `uuv/bluerov2/{imu,bar30,dvl,ping360}` on TCP 7448. The embedded ROS 2 bridge and native transport are mutually exclusive in one process. A separate adapter can run concurrently. |
 | Control | ArduSub uses MAVLink with MAVSDK and JSON UDP with the simulator. The flight controller's internal dynamics input is separate from public sensor packets. |
@@ -183,7 +187,7 @@ Ping360 shows echo intensity by direction over the last 9 s. The FPS indicator m
 
 ### Runtime performance
 
-The Ubuntu development PC ran three alternating trials per engine using the same CFD profile, default 0.5 ms step and Zenoh sensor publication.
+Before the migration, the Ubuntu development PC ran three alternating trials per engine using the same CFD profile, default 0.5 ms step and Zenoh sensor publication.
 Headless timing excluded SITL, the viewer, the receiver and initial compilation. A separate simulator viewer was open during the trials.
 
 | Engine | RTF over 20,000 steps in three trials | Median |
@@ -191,7 +195,7 @@ Headless timing excluded SITL, the viewer, the receiver and initial compilation.
 | Newton CPU | 1.9639, 1.9849, 2.0119 | 1.9849 |
 | MuJoCo | 3.1540, 3.2271, 3.2525 | 3.2271 |
 
-Run `make headless ARGS="--engine newton --profile bluerov2_cfd --zenoh --steps 20000 --unpaced"` and change only the engine. A separate GUI run with SITL and MAVSDK reached 30 FPS and RTF 1.00. These results do not establish higher single-vehicle throughput for Newton or guarantee hard real-time deadlines. GPU and MJWarp were outside the test scope.
+These timings belong to the retired engines. A current run with `make headless ARGS="--profile bluerov2_cfd --zenoh --steps 20000 --unpaced"` uses SolverMuJoCo. A separate GUI run with SITL and MAVSDK reached 30 FPS and RTF 1.00. These results do not establish higher single-vehicle throughput for Newton or guarantee hard real-time deadlines. GPU and MJWarp were outside the test scope.
 
 ### OpenFOAM drag estimates
 
@@ -224,7 +228,7 @@ make headless ARGS="--engine newton-mujoco --profile-file logs/profiles.json --p
 
 ### Residuals against onboard measurements
 
-The tables below describe the original SolverSemiImplicit benchmark. Pass `--engine newton` to reproduce that path. The [SolverMuJoCo rerun](validation/onboard-solver-mujoco.json) uses the same four recordings, two profiles and twelve windows per profile. The pooled relative depth RMSE is 0.5583 m for standard and 0.7228 m for CFD. The CFD replay includes 42 steps with contact. These reused recordings support regression testing. Reserve unseen data for independent validation.
+The tables below describe the original SolverSemiImplicit benchmark. That implementation is available only in earlier revisions. The [SolverMuJoCo rerun](validation/onboard-solver-mujoco.json) uses the same four recordings, two profiles and twelve windows per profile. The pooled relative depth RMSE is 0.5583 m for standard and 0.7228 m for CFD. The CFD replay includes 42 steps with contact. These reused recordings support regression testing. Reserve unseen data for independent validation.
 
 The DFKI floor is a MuJoCo plane at −8 m. The importer changes its visual size and grid spacing. The conversion check keeps plane position, orientation, type, body and collision masks, and the regression test compares bottom contact against native integration.
 

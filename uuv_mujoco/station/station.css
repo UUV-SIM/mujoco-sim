@@ -616,3 +616,17 @@ body.playback .power{display:none}
 .echoDisplay #echoGain{width:clamp(70px,7vw,120px)}
 .echoDisplay output{min-width:6ch}
 .echoDisplay label{white-space:nowrap;cursor:pointer;gap:5px}
+
+#mountEditor,#mountReport{margin:10px 16px;white-space:normal;overflow-wrap:anywhere}
+#mountEditor summary{cursor:pointer;color:var(--selection)}
+.mountActions{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.mountActions button{padding:6px 8px;border-color:var(--line)}
+#setupPicker #mountIndex{flex:1}
+#setupPicker #mountFields>label{margin:8px 0}
+#mountFields small{display:block;margin-top:10px}
+#mountId{height:34px;margin:0;cursor:text;border:1px solid #4f5d69;border-radius:3px}
+#mountStatus{margin:10px 0;color:var(--muted)}
+#mountStatus.warn{color:var(--amber)}
+#mountSamples{white-space:pre-wrap;font:13px/1.55 var(--mono);background:var(--well);padding:10px}
+#mountImages figure{margin:10px 0}
+#mountImages img{width:100%;max-height:240px;object-fit:contain;background:var(--well)}

@@ -158,7 +158,7 @@ def run_window(streams, start, folder, profile_file, engine, *, velocity_body=No
                 costs.append(elapsed)
             return result
 
-        runtime[4] = SimpleNamespace(run_step=step)
+        runtime[4] = SimpleNamespace(run_step=step, step_runtime=steps.step_runtime)
         return runtime
 
     with patch.object(replay, "create_runtime", create):
@@ -207,7 +207,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("raw", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--engine", default="newton-mujoco", choices=("mujoco", "newton-mujoco"))
+    parser.add_argument("--engine", default="newton-mujoco", choices=("newton-mujoco",))
     parser.add_argument("--training-windows", type=int, choices=(1, 3), default=1)
     parser.add_argument("--p99-budget-ms", type=float, default=.5,
                         help="Independent P99 step-time ceiling in ms")

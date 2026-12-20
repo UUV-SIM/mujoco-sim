@@ -45,6 +45,14 @@ class BodyMotion:
             raise ValueError("Invalid kinematics orientation")
 
 
+def specific_force_at(motion: BodyMotion, rotation: np.ndarray, offset: np.ndarray):
+    """Include both angular acceleration and centripetal acceleration."""
+    w = motion.omega_body
+    force = rotation.T @ (motion.acceleration_enu - motion.gravity_enu)
+    force += _cross(motion.alpha_body, offset) + _cross(w, _cross(w, offset))
+    return force
+
+
 @dataclass(frozen=True, slots=True)
 class MountInputs:
     """Physical stimuli before sensor errors, capture clocks, loss and latency."""
@@ -70,8 +78,7 @@ class SensorMounts:
         """Resolve tangential and centripetal acceleration and off-center velocities."""
         rot = quat_wxyz_to_rotmat(motion.quaternion_wxyz)
         w = motion.omega_body
-        specific = rot.T @ (motion.acceleration_enu - motion.gravity_enu)
-        specific += _cross(motion.alpha_body, self.imu) + _cross(w, _cross(w, self.imu))
+        specific = specific_force_at(motion, rot, self.imu)
         return MountInputs(
             motion, rot, w, specific,
             rot.T @ motion.velocity_enu + _cross(w, self.dvl),

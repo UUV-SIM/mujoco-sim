@@ -1,4 +1,6 @@
 """Collect the station's modeled packets without a transport or controller."""
+import math
+
 import numpy as np
 
 
@@ -11,9 +13,14 @@ class AssemblyObserver:
         from bridge.ros2_imu_bar30_sensor_runtime import reset_imu_bar30_sensor_runtime
         from bridge.sensor_runtime import SensorRuntime
 
+        self.mounted = None
+        self.named_samples = {}
         self.send = send
         self.mission = mission
         self.echo_sequence = 0
+        self._echo_origin = None
+        self._echo_min_delay = 0.
+        self._last_echo_sequence = -1
         self.measurements = {}
         self.measurement_sequences = dict.fromkeys(("imu", "bar30", "dvl", "ping360"), 0)
         self.packets = {name: [] for name in ("imu", "bar30", "dvl", "ping360", "echo", "tool")}
@@ -33,13 +40,32 @@ class AssemblyObserver:
             self.assembly = None if mission else AssemblyObservations(
                 model, setup, arm, self._send, seed=int(seeds[4]), owner=sensor)
             sensor.native_sensors = self
+            if getattr(setup, "sensor_mounts", ()):
+                from .mounted_sensors import MountedSensors
+                self.mounted = MountedSensors(sensor, setup, seed, self._send, offline=True)
+                self.named_samples = self.mounted.latest
+                for mount in self.mounted.mounts:
+                    self.packets["sensor_" + mount.id] = []
         except Exception:
             sensor.shutdown()
             raise
 
+    def reset_named(self):
+        self._last_echo_sequence = -1
+        for key in self.packets:
+            self.measurements.pop(key, None)
+        for packets in self.packets.values():
+            packets.clear()
+        if self.assembly is not None:
+            self.assembly.reset(0.)
+
     def _send(self, name, packet):
         if name == "echo":
             self.echo_sequence += 1
+            if self.mounted is not None:
+                self.mounted.delivered(name, packet)
+        elif name.startswith("sensor_"):
+            self.measurements[name] = packet
         if self.send is not None:
             self.send(name, packet)
         elif not self.mission:
@@ -55,6 +81,8 @@ class AssemblyObserver:
         from bridge.ros2_publish_ping360_sample_cache import submerged_profile
 
         for name, packet, sample in _measurement_rows(owner, state):
+            if self.mounted is not None:
+                self.mounted.delivered(name, packet, sample)
             self._deliver(name, packet, data.time)
             if name == "dvl":
                 _store_beams(self.measurements[name], sample)
@@ -63,16 +91,56 @@ class AssemblyObserver:
             if sample is not None and sample.updated:
                 packet = dict(capture_s=float(sample.sim_time_s), arrival_s=float(data.time),
                               angle_grad=int(sample.angle_grad), profile=sample.profile.tolist())
+                if self.mounted is not None:
+                    self.mounted.delivered("ping360", packet)
                 self._deliver("ping360", packet, data.time)
+
+    def bind_echo_clock(self, clock):
+        """Register a Session's nonzero EchoClock origin before its first capture."""
+        if not self.mission or self.mounted is None or "echo" not in self.mounted.primary:
+            return
+        if (self._echo_origin is not None or self.mounted.generation or self._last_echo_sequence >= 0
+                or clock.next_sequence or clock.sensor.model is not self.runtime.model
+                or clock.sensor.config.site != self.mounted.primary["echo"].name):
+            raise ValueError("Expected a new mission EchoClock for this observer")
+        self._echo_origin = int(clock.epoch)
+        self._echo_min_delay = clock.min_delay_s
+
+    def deliver_echo(self, frame, arrival_s):
+        """Forward an existing mission return only within its capture generation."""
+        mounted = self.mounted
+        if (not self.mission or mounted is None or "echo" not in mounted.primary
+                or mounted.last_stamp < 0):
+            return
+        # EchoClock must be replaced on every reset, including a teleport
+        # where SimulationClock.epoch stays fixed. Never learn the origin
+        # from a delivery, which may itself be a delayed pre-reset frame.
+        origin = 0 if self._echo_origin is None else self._echo_origin
+        if (frame.epoch != origin + mounted.generation
+                or frame.sensor_frame != mounted.primary["echo"].name
+                or not isinstance(frame.sequence, (int, np.integer))
+                or frame.sequence <= self._last_echo_sequence):
+            return
+        # Mission scans can run between 100 Hz bridge ticks. Use the same
+        # plant's current time, rejecting a rewind until advance observes it.
+        now = float(mounted.data.time)
+        due = max(frame.arrival_s, frame.capture_s + self._echo_min_delay)
+        if (not all(map(math.isfinite, (now, frame.capture_s, frame.arrival_s, arrival_s)))
+                or now < mounted.last_stamp or arrival_s > now + 1.e-9
+                or not 0 <= frame.capture_s <= frame.arrival_s
+                or due > arrival_s + 1.e-10 or now >= due + 1 / frame.config.hz):
+            return
+        from .assembly_observations import echo_values
+        packet = dict(capture_s=frame.capture_s, arrival_s=max(arrival_s, frame.arrival_s),
+                      valid=frame.valid, **echo_values(frame))
+        if mounted.delivered("echo", packet):
+            self._last_echo_sequence = frame.sequence
 
     def advance(self, data):
         """Advance modeled IMU/Bar30/A50 clocks on the offline mission step."""
         from .sensor_snapshot import publish_snapshot
 
         owner = self.runtime
-        source = getattr(owner, "sensor_input", None)
-        if source is not None:
-            source.capture(data)
         snapshot = owner._build_and_send_sitl_sensor_snapshot(data)
         if snapshot is None:
             return
@@ -89,6 +157,8 @@ class AssemblyObserver:
         a.publish(data, self.echo_sequence)
 
     def close(self):
+        if self.mounted is not None:
+            self.mounted.close()
         if self.assembly is not None:
             self.assembly.close()
 

@@ -17,7 +17,7 @@ def test_motor_response_matches_production_across_voltages_and_reversal(simulato
     wp.init()
     if device.startswith("cuda") and not wp.is_cuda_available():
         pytest.skip("CUDA unavailable")
-    sim = simulator("--engine", "mujoco", "--profile", "bluerov2_cfd")
+    sim = simulator("--engine", "newton-mujoco", "--profile", "bluerov2_cfd")
     actuator = sim.thruster_actuator
     data, model = sim.data, sim.model
     base = model.body("base_link").id
@@ -62,7 +62,7 @@ def test_motor_response_matches_production_across_voltages_and_reversal(simulato
 def test_immersion_inflow_reaction_and_cached_step(simulator, device):
     if device.startswith("cuda") and not wp.is_cuda_available():
         pytest.skip("CUDA unavailable")
-    sim = simulator("--engine", "mujoco", "--profile", "bluerov2_cfd")
+    sim = simulator("--engine", "newton-mujoco", "--profile", "bluerov2_cfd")
     actuator, model, data = sim.thruster_actuator, sim.model, sim.data
     base = model.body("base_link").id
     actuator.thruster_global["inflow_enabled"] = True
@@ -118,7 +118,7 @@ def test_immersion_inflow_reaction_and_cached_step(simulator, device):
 
 
 def test_dynamic_surface_rejected(simulator):
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     sim.thruster_actuator.surface_height_sampler = lambda position, time: 0.
     with pytest.raises(ValueError, match="dynamic surface"):
         WarpT200(sim.thruster_actuator, np.array([0], np.int32), "cpu")
@@ -128,7 +128,7 @@ def test_dynamic_surface_rejected(simulator):
 def test_multiple_worlds_and_invalid_voltage(simulator, device):
     if device.startswith("cuda") and not wp.is_cuda_available():
         pytest.skip("CUDA unavailable")
-    sim = simulator("--engine", "mujoco", "--profile", "bluerov2_cfd")
+    sim = simulator("--engine", "newton-mujoco", "--profile", "bluerov2_cfd")
     actuator, model = sim.thruster_actuator, sim.model
     poses = np.array([[0., 0., -1., 0., 0., 0., 1.], [0., 0., -1., 0., 0., 0., 1.]], np.float32)
     state = SimpleNamespace(body_q=wp.array(poses, dtype=wp.transform, device=device),
@@ -156,7 +156,7 @@ def test_cuda_graph_replays_motor_state_with_updated_command(simulator):
     if not wp.is_cuda_available():
         pytest.skip("CUDA unavailable")
     device = "cuda:0"
-    sim = simulator("--engine", "mujoco", "--profile", "bluerov2_cfd")
+    sim = simulator("--engine", "newton-mujoco", "--profile", "bluerov2_cfd")
     actuator, count = sim.thruster_actuator, sim.model.nu
     state = SimpleNamespace(body_q=wp.array(np.array([[0., 0., -1., 0., 0., 0., 1.]], np.float32), dtype=wp.transform, device=device),
                             body_qd=wp.zeros(1, dtype=wp.spatial_vector, device=device))
@@ -187,7 +187,7 @@ def test_batched_voltage_immersion_reversal_sweep(simulator, device, inflow):
     from itertools import product
     if device.startswith("cuda") and not wp.is_cuda_available():
         pytest.skip("CUDA unavailable")
-    sim = simulator("--engine", "mujoco", "--profile", "bluerov2_cfd")
+    sim = simulator("--engine", "newton-mujoco", "--profile", "bluerov2_cfd")
     actuator, model, data = sim.thruster_actuator, sim.model, sim.data
     actuator.thruster_global["inflow_enabled"] = inflow
     flow = np.array([.3, -.15, .1])
@@ -233,7 +233,7 @@ def test_batched_voltage_immersion_reversal_sweep(simulator, device, inflow):
 
 
 def test_propulsion_controls_do_not_overwrite_interleaved_payload(simulator):
-    sim = simulator('--engine', 'mujoco', '--profile', 'bluerov2_cfd')
+    sim = simulator('--engine', 'newton-mujoco', '--profile', 'bluerov2_cfd')
     actuator = sim.thruster_actuator
     # Simulate a joint actuator inserted between six site actuators.
     actuator.model = SimpleNamespace(nu=7, site_pos=actuator.model.site_pos,

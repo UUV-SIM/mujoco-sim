@@ -10,7 +10,7 @@ import pytest
 from tools.vehicle_trial import PLANT, load_plant
 
 
-def _load(tmp_path, added, mode=None, engine="mujoco", *, options=(), **overrides):
+def _load(tmp_path, added, mode=None, *, options=(), **overrides):
     profiles = json.loads((PLANT / "config/sim_profiles_bluerov2.json").read_text())
     config = profiles["bluerov2_standard"]
     for order in ("linear", "quadratic"):
@@ -26,7 +26,7 @@ def _load(tmp_path, added, mode=None, engine="mujoco", *, options=(), **override
     profile = tmp_path / "inertia.json"
     profile.write_text(json.dumps({"probe": config}))
     _, initial, _, setup, steps, _ = load_plant([
-        "--headless", "--engine", engine, "--profile", "probe",
+        "--headless", "--profile", "probe",
         "--profile-file", str(profile), "--initial-depth-m", "2",
         "--hold-initial-depth-until-release", *options,
     ])
@@ -60,11 +60,10 @@ def test_invalid_feedback_does_not_silently_select_legacy(tmp_path, mode):
         _load(tmp_path, np.eye(6) * .01, mode)
 
 
-@pytest.mark.parametrize("engine", ["mujoco", "newton-mujoco"])
 @pytest.mark.parametrize("added", [0., 1., 16.])
-def test_heave_uses_effective_mass_on_first_and_later_ticks(tmp_path, engine, added):
+def test_heave_uses_effective_mass_on_first_and_later_ticks(tmp_path, added):
     A = np.diag([0., 0., added, 0., 0., 0.])
-    initial, runtime, plant, steps = _load(tmp_path, A, "coupled", engine)
+    initial, runtime, plant, steps = _load(tmp_path, A, "coupled")
     model, data = initial.model, initial.data
     mass = model.body_subtreemass[runtime.base_id]
     expected = .01 * mass * abs(model.opt.gravity[2]) / (mass + added)
@@ -201,31 +200,22 @@ def test_off_diagonal_solution_matches_direct_inertia_balance(tmp_path):
         np.testing.assert_allclose(actual, -added @ acceleration, atol=1.e-11, rtol=1.e-11)
 
 
-def test_coupled_rejects_legacy_newton_before_backend_startup(tmp_path, monkeypatch):
-    monkeypatch.syspath_prepend(str(PLANT))
-    from physics.legacy import semi_implicit
-
-    def started(*_):
-        raise RuntimeError("legacy constructor called")
-
-    monkeypatch.setattr(semi_implicit, "NewtonStep", started)
-    with pytest.raises(ValueError, match="Coupled added mass requires CPU"):
-        _load(tmp_path, _cross_axis(), "coupled", "newton")
-    with pytest.raises(RuntimeError, match="legacy constructor called"):
-        _load(tmp_path, np.zeros((6, 6)), "previous_step", "newton")
-
-
-@pytest.mark.parametrize("engine,device", [
-    ("newton-mujoco", "cuda"), ("mujoco", "other"), ("unknown", "cpu"),
+@pytest.mark.parametrize("engine,device,message", [
+    ("newton-mujoco", "cuda", "Coupled added mass requires CPU"),
+    ("newton-mujoco", "other", "device"),
+    ("newton", "cpu", "Unsupported engine"),
+    ("mujoco", "cpu", "Unsupported engine"),
+    ("legacy", "cpu", "Unsupported engine"),
+    ("unknown", "cpu", "Unsupported engine"),
 ])
-def test_coupled_blocks_unsupported_solver_before_callbacks(engine, device, monkeypatch):
+def test_coupled_blocks_unsupported_solver_before_callbacks(engine, device, message, monkeypatch):
     from types import SimpleNamespace
 
     monkeypatch.syspath_prepend(str(PLANT))
     from sim.runtime.runner_step_setup import create_runner_step_setup
 
     physics = SimpleNamespace(underwater_wrench_runtime=SimpleNamespace(coupled_inertia=object()))
-    with pytest.raises(ValueError, match="Coupled added mass requires CPU"):
+    with pytest.raises(ValueError, match=message):
         create_runner_step_setup(
             args=SimpleNamespace(engine=engine, device=device), mujoco_module=None,
             initial_setup=None, control_setup=None,

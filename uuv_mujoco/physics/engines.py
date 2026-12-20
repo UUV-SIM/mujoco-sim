@@ -1,31 +1,27 @@
-"""One selection policy for the runner and managed BlueROV2 tools."""
-
-from pathlib import Path
+"""One rigid solver for the runner, station, and offline tools."""
 
 DEFAULT_ENGINE = "newton-mujoco"
-ENGINES = (DEFAULT_ENGINE, "mujoco", "newton")
-_POOL = Path(__file__).resolve().parents[1] / "scenes/bluerov2_research_pool_scene.xml"
+ENGINES = (DEFAULT_ENGINE,)
 
 
-def select_engine(args, *, replay=False):
-    """Resolve after normalizing the fluid mode, before compiling sensor channels."""
-    if args.engine is not None:
-        return args.engine
-    if getattr(args, "device", "cpu") == "cuda":
-        return DEFAULT_ENGINE
-    if (args.vehicle != "bluerov2_standard" or args.ros2 or replay
-            or args.fluid_model != "legacy" or Path(args.scene).resolve() != _POOL):
-        return "mujoco"
+def require_engine(value=None):
+    """Accept omission or the canonical ID, rejecting obsolete stored choices."""
+    if value is not None and (not isinstance(value, str) or value != DEFAULT_ENGINE):
+        raise ValueError(f"Unsupported engine {value!r}. Use {DEFAULT_ENGINE}")
     return DEFAULT_ENGINE
 
 
+def select_engine(args, *, replay=False):
+    """Transport, vehicle, fluid model and replay never select a different solver."""
+    return require_engine(getattr(args, "engine", None))
+
+
 def _use_cuda_graph(engine, device, requested):
-    """Resolve the execution device independently from the rigid solver."""
+    """Resolve graph capture without changing the requested device."""
+    require_engine(engine)
     if device not in ("cpu", "cuda"):
         raise ValueError("Choose device cpu or cuda")
     if device == "cuda":
-        if engine != "newton-mujoco":
-            raise ValueError("CUDA requires --engine newton-mujoco")
         return requested is not False
     if requested:
         raise ValueError("--cuda-graph requires --device cuda")

@@ -17,7 +17,7 @@ def device(request):
 
 
 def plant():
-    _, _, _, setup, _, _ = load_plant(["--headless", "--engine", "mujoco", "--profile", "bluerov2_standard"])
+    _, _, _, setup, _, _ = load_plant(["--headless", "--engine", "newton-mujoco", "--profile", "bluerov2_standard"])
     return setup.physics.underwater_wrench_runtime
 
 
@@ -125,7 +125,7 @@ def test_live_cuda_integrator_matches_cpu_for_synthetic_mass(graph):
 
     cases = []
     for _ in range(2):
-        _, initial, _, setup, steps, _ = load_plant(["--headless", "--engine", "mujoco", "--profile", "bluerov2_standard"])
+        _, initial, _, setup, steps, _ = load_plant(["--headless", "--engine", "newton-mujoco", "--profile", "bluerov2_standard"])
         setup.physics.underwater_wrench_runtime.hydrodynamics.added_mass_diag[:] = [.3, .2, .4, .001, .002, .001]
         initial.data.qvel[:6] = [.05, -.03, .02, .01, -.01, .02]
         mj.mj_forward(initial.model, initial.data)
@@ -153,7 +153,7 @@ def test_live_added_mass_short_contact_is_finite(graph):
     from pathlib import Path
     from physics.newton_cuda_step import NewtonCudaStep
 
-    _, initial, _, setup, steps, _ = load_plant(["--headless", "--engine", "mujoco", "--profile", "bluerov2_standard"])
+    _, initial, _, setup, steps, _ = load_plant(["--headless", "--engine", "newton-mujoco", "--profile", "bluerov2_standard"])
     setup.physics.underwater_wrench_runtime.hydrodynamics.added_mass_diag[:] = [.3, .2, .4, .001, .002, .001]
     initial.data.qpos[2] = float(np.float32(-4.91))
     initial.data.qvel[2] = -.05

@@ -2,21 +2,24 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 
+from ..assembly_runtime import CONTROLLERS
+from ..physics.engines import DEFAULT_ENGINE, require_engine
 from .echo import EchoConfig
 from .hardware import resolve
 from .pipeline import SURVEY_END
 from .scene import BIOMES, VEHICLES, SceneConfig
 
 
-def execute(config, output, profile=None, *, save_echo=False, grip=True, engine="legacy", device="cpu"):
+def execute(config, output, profile=None, *, save_echo=False, grip=True, engine=DEFAULT_ENGINE,
+            device="cpu", controller="direct-force"):
     """Preserve the original trial API and its timing fields."""
     from .mission_runtime import execute_common
 
     return execute_common(config, output, profile, save_echo=save_echo, grip=grip,
-                          engine=engine, device=device)
+                          engine=engine, device=device, controller=controller)
 
 
 def scenarios():
@@ -67,12 +70,11 @@ def current_scenarios():
                 yield f"inspection-{vehicle}-{seed}-{label}", "integrated", cfg, True, True
 
 
-def matrix(output, *, cross_current=False, engine="legacy", device="cpu"):
+def matrix(output, *, cross_current=False, engine=DEFAULT_ENGINE, device="cpu", controller="direct-force"):
     """Write every failure as well as every success; do not adjust gates per hull."""
-    if engine not in ("legacy", "mujoco", "newton-mujoco") or device not in ("cpu", "cuda"):
-        raise ValueError("Unknown matrix solver or device")
-    if device == "cuda" and engine != "newton-mujoco":
-        raise ValueError("CUDA requires Newton SolverMuJoCo")
+    engine = require_engine(engine)
+    if controller not in CONTROLLERS or device not in ("cpu", "cuda"):
+        raise ValueError("Unknown matrix controller or device")
     target = Path(output)
     target.mkdir(parents=True, exist_ok=False)
     # Use the same prepared contacts in the lightweight and full visual runs.
@@ -82,11 +84,11 @@ def matrix(output, *, cross_current=False, engine="legacy", device="cpu"):
     cases = current_scenarios() if cross_current else scenarios()
     plan = [(name, group, resolve(replace(cfg, precise_jaws=precise and cfg.tool != "none")), grip, expected)
             for name, group, cfg, grip, expected in cases]
-    plan = [(name, group, replace(cfg, live_instruments=True, dt=cfg.dt if engine == "legacy" else .0005,
+    plan = [(name, group, replace(cfg, live_instruments=True, dt=cfg.dt if controller == "direct-force" else .0005,
                                   echo_mount_deg=int(cfg.echo_tilt_deg) if cfg.sonar else None), grip, expected)
             for name, group, cfg, grip, expected in plan]
     (target / "protocol.json").write_text(json.dumps({
-        "engine": engine, "device": device,
+        "engine": engine, "device": device, "controller": controller,
         "protocol": "cross_current" if cross_current else "reference",
         "gates": {
             "shared": {"structure_coverage_min": .90, "median_standoff_error_m_below": .25},
@@ -102,15 +104,16 @@ def matrix(output, *, cross_current=False, engine="legacy", device="cpu"):
             "lift": {"height_m_min": .10, "hold_s_min": 3., "final_height_error_m_below": .02},
             "all": {"unintended_vehicle_contact_steps_max": 0, "feedback": "simulated_state"},
         },
-        "runs": [{"id": name, "group": group, "config": asdict(cfg), "grip": grip, "expected": expected}
+        "runs": [{"id": name, "group": group, "config": cfg.wire(), "grip": grip, "expected": expected}
                  for name, group, cfg, grip, expected in plan]}, indent=2) + "\n")
     rows = []
     for name, group, config, grip, expected in plan:
         row: dict = {"id": name, "group": group, "expected": expected}
         try:
-            sensor = EchoConfig if engine == "legacy" else EchoConfig.live
+            sensor = EchoConfig if controller == "direct-force" else EchoConfig.live
             profile = sensor(seed=config.seed) if config.sonar else None
-            row["result"] = execute(config, target / name, profile, grip=grip, engine=engine, device=device)
+            row["result"] = execute(config, target / name, profile, grip=grip, engine=engine,
+                                    device=device, controller=controller)
             row["matched"] = row["result"]["pass"] == expected
         except (ValueError, RuntimeError, FloatingPointError) as exc:
             row.update(error=str(exc), matched=False)
@@ -127,7 +130,7 @@ def matrix(output, *, cross_current=False, engine="legacy", device="cpu"):
     for name in sorted({row["group"] for row in rows}):
         subset = [row for row in rows if row["group"] == name]
         groups[name] = {"matched": sum(row["matched"] for row in subset), "total": len(subset)}
-    result = {"engine": engine, "device": device, "pass": bool(refusal) and all(row["matched"] for row in rows),
+    result = {"engine": engine, "device": device, "controller": controller, "pass": bool(refusal) and all(row["matched"] for row in rows),
               "expected_scout_rejection": refusal, "groups": groups, "rows": rows}
     (target / "suite.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     return result

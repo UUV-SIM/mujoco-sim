@@ -154,16 +154,23 @@ def test_blocked_record_stop_retries_until_sent_while_disarmed(station):
                for call in send.call_args_list)
 
 
-def test_legacy_bench_selects_adapter_and_session_rejects_mismatched_loadout(monkeypatch):
-    from contextlib import nullcontext
+@pytest.mark.parametrize("engine", ["legacy", "newton", "mujoco"])
+def test_obsolete_engine_cannot_start_a_bench_or_session(engine):
     from uuv_mujoco import pilot
 
-    options = Options(engine="legacy")
-    with monkeypatch.context() as patch:
-        patch.setattr(pilot, "_session", lambda opts, setup: nullcontext(setup))
-        with pilot.bench(options) as setup:
-            assert setup.legacy_dt == .0005
-    for opts, setup in [(options, Setup()), (options, None), (Options(engine="mujoco"), Setup(legacy_dt=.001))]:
-        with pytest.raises(ValueError, match="legacy"):
-            with pilot._session(opts, setup):
-                pytest.fail("A mismatched loadout must never reach the simulator")
+    options = Options(engine=engine)
+    with pytest.raises(ValueError, match="SolverMuJoCo"):
+        with pilot.bench(options):
+            pytest.fail("An obsolete solver must never reach the simulator")
+    for setup in (Setup(), None, Setup(direct_force_dt=.0005)):
+        with pytest.raises(ValueError, match="SolverMuJoCo"):
+            with pilot._session(options, setup):
+                pytest.fail("An obsolete solver must never reach the simulator")
+
+
+def test_live_direct_force_requires_station_clock():
+    from uuv_mujoco import pilot
+
+    with pytest.raises(ValueError, match="Live SITL"):
+        with pilot._session(Options(), Setup(direct_force_dt=.002)):
+            pytest.fail("An invalid live clock must never reach the simulator")

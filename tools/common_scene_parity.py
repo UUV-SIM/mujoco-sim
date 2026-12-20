@@ -7,14 +7,12 @@ from dataclasses import replace
 
 import numpy as np
 
+from uuv_mujoco.physics.engines import ENGINES as PARITY_ENGINES
 from uuv_mujoco.simulator import parser as simulator_parser, selection
 from uuv_mujoco.station_setup import supports_assembly
 from uuv_mujoco.subsea.mission_runtime import open_mission
 from uuv_mujoco.subsea.optics import camera_intrinsics
 
-# The protocol changes maps, disables the DVL and compares the default T200
-# response. Stock-only Newton and the legacy force law cannot cover all cases.
-PARITY_ENGINES = ("mujoco", "newton-mujoco")
 POOL_GEOMS = ("pool_floor", "pool_wall_px", "pool_wall_nx", "pool_wall_py", "pool_wall_ny")
 CAMERAS = ("stereo_left", "subsea_cam")
 

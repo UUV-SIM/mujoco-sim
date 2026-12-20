@@ -42,4 +42,4 @@ def test_first_assembly_tick_uses_trimmed_center_of_buoyancy():
         np.testing.assert_allclose(data.site_xpos[site], expected, atol=1e-10)
 
     setup = Setup('heavy', 'arm', 'off', False, 'pool')
-    run_assembly(setup.scene_config(), check, engine='mujoco')
+    run_assembly(setup.scene_config(), check, engine='newton-mujoco')

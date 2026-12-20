@@ -1,6 +1,18 @@
 # Project status
 
+## Newton SolverMuJoCo migration candidate
+
+New simulations use Newton SolverMuJoCo on CPU or CUDA. The station selects a device and preserves the controller through a disarmed setup change. The [direct-force controller](../../docx/subsea.md#finite-mission-runs) keeps the original benchmark force law and clock. Old solver names remain in historical recording metadata. See the [migration guide](../../docx/migration.md#default-cpu-engine-after-d0935b1) for retired choices and changes to research outputs.
+
+This candidate has had a source read-through only. No build, test, documentation generation, browser session, firmware run, device comparison or performance measurement has been run for it. The results below predate this migration.
+
 Handoff reviewed at `76362a8` on 16 December 2026. The Ping360 worker comparison uses `ec18ac6` as the baseline. Run `make agent-status` and inspect Git before using this summary. The agent state file is local and may be newer than this shared document. Update this page when a task changes priorities, design decisions or validated results, and link evidence rather than copying machine-generated histories.
+
+## Configurable sensor mounts and hull dynamics
+
+21 December 2026. The [sensor mount editor](../../docx/communication.md#sensor-mounts) and finite launcher use the same immutable scene layout. A Scout pool survey advanced 17,500 MuJoCo steps and recorded two IDs per kind for all six instrument types. Playback recovered their deliveries through forward and backward seeks. A disarmed local station displayed all twelve devices across a setup change and reset. The primary mission ECHO uses the session clock's starting epoch. The [migration guide](../../docx/migration.md#sensor-layouts-and-hull-profiles) covers compatibility and validation.
+
+The shared hull coefficients now feed host and resident loads. Short checks advanced all three hulls on eight maps with Newton SolverMuJoCo on CPU and CUDA for 81 steps each. These checks cover assembly and execution. Long-run stability, real-time deadlines, fused sensor timing and field accuracy still need independent verification.
 
 ## Standard dynamics in the shared simulator
 
@@ -41,7 +53,7 @@ flowchart LR
   Playback --> Console
 ```
 
-The [station](../../docx/subsea.md) accepts both six-second guidance and full reference missions. Manual handback preserves one plant, run ID and recorder. Only explicit setup and reset replace the scene. Finite missions and the legacy Plant adapter use the shared stepping path. Playback uses recorded poses and delivery times with the original scene version. Camera water effects leave physics, DVL and sonar unchanged.
+The [station](../../docx/subsea.md) accepts both six-second guidance and full reference missions. Manual handback preserves one plant, run ID and recorder. Only explicit setup and reset replace the scene. Finite missions and the original Plant adapter use the shared stepping path. Playback uses recorded poses and delivery times with the original scene version. Camera water effects leave physics, DVL and sonar unchanged.
 
 The new Pipeline valve is at 14.7 m and the survey covers 55 quarter-metre cells. A live CPU Heavy inspection in Chrome completed 73,041 steps over 36.5205 simulated seconds. It found all three anomalies, covered 92.73% of the line and rotated the valve to 89.32 degrees with zero hull contacts. This is a shorter course. Use a fixed scene and command stream for timing comparisons. The Standard straight arm lift remains below the hold threshold.
 

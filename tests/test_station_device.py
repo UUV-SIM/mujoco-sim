@@ -60,11 +60,14 @@ def test_station_requires_cuda_metadata_and_matches_graph():
                    dict(device="cuda", cuda_graph=0)):
         with pytest.raises(RuntimeError):
             _check_device(packet, args)
-    _check_device({}, SimpleNamespace(engine="mujoco"))
+    with pytest.raises(ValueError):
+        _check_device({}, SimpleNamespace(engine="mujoco"))
 
 
 def test_readiness_uses_real_cuda_marker_and_graph():
-    _check_physics_ready("[physics] engine=mujoco mujoco=4.1.0", "mujoco", "cpu", False)
+    _check_physics_ready("[physics] engine=newton-mujoco mujoco=4.1.0 device=cpu", "newton-mujoco", "cpu", False)
+    with pytest.raises(RuntimeError, match="readiness"):
+        _check_physics_ready("[physics] engine=mujoco mujoco=4.1.0", "newton-mujoco", "cpu", False)
     _check_physics_ready("[physics] CUDA ready device=cuda:0 graph=0", "newton-mujoco", "cuda", False)
     for text in ("[physics] engine=newton-mujoco mujoco=4.1.0", "[physics] CUDA ready device=cuda:0 graph=1", "[physics] CUDA ready device=cuda:0 graph=01"):
         with pytest.raises(RuntimeError, match="readiness"):
@@ -72,7 +75,7 @@ def test_readiness_uses_real_cuda_marker_and_graph():
 
 
 @pytest.mark.parametrize("device,engine,timeout", [
-    ("cpu", "mujoco", None), ("cpu", "newton-mujoco", 60.), ("cuda", "newton-mujoco", 240.),
+    ("cpu", "newton-mujoco", 60.), ("cuda", "newton-mujoco", 240.),
 ])
 def test_newton_solver_allows_cold_firmware_startup(tmp_path, monkeypatch, device, engine, timeout):
     from unittest.mock import Mock
@@ -92,7 +95,4 @@ def test_newton_solver_allows_cold_firmware_startup(tmp_path, monkeypatch, devic
     with pytest.raises(TimeoutError):
         with sitl.simulation(tmp_path, sim_args=["--engine", engine, "--device", device]):
             pytest.fail("Connection must fail in this fixture")
-    if timeout is None:
-        connect.assert_called_once_with(14540)
-    else:
-        connect.assert_called_once_with(14540, timeout=timeout)
+    connect.assert_called_once_with(14540, timeout=timeout)

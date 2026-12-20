@@ -1,4 +1,4 @@
-"""Recheck the April eight-thruster archive with a constrained MuJoCo surge model.
+"""Recheck the April eight-thruster archive with a constrained Newton SolverMuJoCo surge model.
 
 The two-second intervals and two effective surge profiles were chosen in the
 archive. This diagnostic cannot qualify a six-axis vehicle or an ESC curve.
@@ -15,6 +15,7 @@ import mujoco as mj
 import numpy as np
 
 from tools.vehicle_inputs import cal
+from tools.wrench_replay.proxy import proxy_scene
 from tools.ut27_results import table
 from sim.physics.thruster_voltage import force_curve_at_voltage, measured_voltage_surface
 
@@ -34,7 +35,7 @@ def vehicle(root, scene, mass):
     ET.SubElement(doc, "option", gravity="0 0 0", timestep=str(DT))
     assets = ET.SubElement(doc, "asset")
     body = ET.SubElement(ET.SubElement(doc, "worldbody"), "body", name="base_link")
-    ET.SubElement(body, "joint", type="slide", axis="1 0 0")
+    ET.SubElement(body, "joint", name="surge", type="slide", axis="1 0 0")
     inertia = original.find("inertial")
     inertia.set("mass", str(mass))
     body.append(inertia)
@@ -57,10 +58,10 @@ def vehicle(root, scene, mass):
             raise ValueError(f"Expected installed thrust site and motor for {name}")
         body.append(site)
         motors.append(motor)
-    model = mj.MjModel.from_xml_string(ET.tostring(doc, encoding="unicode"))
+    model, driver = proxy_scene(ET.tostring(doc, encoding="unicode"))
     if model.nmesh == 0 or model.nu != 8 or model.nv != 1 or not np.isclose(model.body_mass[1], mass):
         raise ValueError("Unexpected constrained vehicle")
-    return model
+    return model, driver
 
 
 def endpoint(dvl, t):
@@ -98,7 +99,7 @@ def run(root, output):
             raise ValueError(f"Archived input changed: {key}")
     surface = measured_voltage_surface(json.loads((root / curves).read_text()))
     settings = reference["models"]
-    model = vehicle(root, root / scene, settings["nominal"]["mass_kg"])
+    model, driver = vehicle(root, root / scene, settings["nominal"]["mass_kg"])
     rows, sources = [], {}
     for trial, folder in [("21-46-20", root / "outputs/real-bag-audit-20260911"),
                           ("21-40-11", archive / "21-40-11/extracted")]:
@@ -131,8 +132,8 @@ def run(root, output):
                 for force in forces * params["gain"]:
                     state.ctrl[:] = force
                     u = state.qvel[0]
-                    state.qfrc_applied[0] = -params["quadratic_drag"] * u * abs(u)
-                    mj.mj_step(model, state)
+                    state.xfrc_applied[1, 0] = -params["quadratic_drag"] * u * abs(u)
+                    driver.mj_step(model, state)
                 error = float(state.qvel[0]) - actual
                 rows.append(dict(trial=trial, profile=name, start_s=start, measured_m_s=actual,
                                  predicted_m_s=float(state.qvel[0]), residual_m_s=error,
@@ -146,7 +147,8 @@ def run(root, output):
     output.mkdir(parents=True, exist_ok=False)
     table(output, "windows", rows)
     table(output, "summary", summary)
-    cal_settings = dict(archive_sha256=cal.sha256(archive / "fixed_response_report.json"),
+    cal_settings = dict(engine="newton-mujoco", device="cpu",
+                        archive_sha256=cal.sha256(archive / "fixed_response_report.json"),
                         models=settings, numeric_sha256=sources, model_sha256=reference["model_sha256"],
                         scene_meshes=model.nmesh, dt_s=DT, pwm_order=NAMES, signs=SIGNS.tolist(),
                         estimated_esc_voltage=False, assumed_esc_v=20., control="previous received PWM",

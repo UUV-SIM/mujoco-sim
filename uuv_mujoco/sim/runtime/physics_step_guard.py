@@ -11,6 +11,8 @@ def solver_contacts(driver, data):
     """Return the last solver contact count before refreshing the query scene."""
     if getattr(driver, "resident_cuda", False):
         return int(driver.plant.frame.status[3])
+    if getattr(driver, "host_cuda", False):
+        return driver.contact_count
     return int(getattr(driver, "contact_data", data).ncon)
 
 
@@ -22,9 +24,12 @@ def record_contacts(driver, data, counts):
         counts["max_contacts"] = max(counts.get("max_contacts", 0), contacts)
 
 
-def step_with_reset_guard(mujoco, model, data, counts=None) -> None:
+def step_with_reset_guard(driver, model, data, counts=None) -> None:
     """Advance physics, saving the preceding state if MuJoCo resets or diverges."""
+    if not getattr(driver, "newton_mujoco", False):
+        raise ValueError("Integration requires a Newton SolverMuJoCo adapter")
     previous_time = float(data.time)
+    timestep = float(model.opt.timestep)
     # Save a compact state, not the mesh/model or the full contact workspace.
     previous = {
         name: getattr(data, name).copy()
@@ -39,23 +44,25 @@ def step_with_reset_guard(mujoco, model, data, counts=None) -> None:
             "qfrc_applied",
         )
     }
-    warning = mujoco.mjtWarning
+    warning = driver.mjtWarning
     warning_ids = (warning.mjWARN_BADQPOS, warning.mjWARN_BADQVEL, warning.mjWARN_BADQACC)
     # SolverMuJoCo owns its warning counters, separate from the display model.
-    warnings = getattr(mujoco, "warning_data", data).warning
+    warnings = getattr(driver, "warning_data", data).warning
     old_counts = [int(warnings[i].number) for i in warning_ids]
     failure = None
     try:
-        mujoco.mj_step(model, data)
+        driver.mj_step(model, data)
     except RuntimeError as exc:
         failure = exc
-    failed = failure is not None or float(data.time) <= previous_time or any(
+    elapsed = float(data.time) - previous_time
+    single_step = elapsed > 0 and math.isclose(elapsed, timestep, rel_tol=0., abs_tol=1.e-9)
+    failed = failure is not None or not single_step or any(
         int(warnings[i].number) > old for i, old in zip(warning_ids, old_counts)
     )
     failed |= not (math.isfinite(data.time) and _finite(data.qpos) and _finite(data.qvel) and _finite(data.qacc))
     if not failed:
         if counts is not None:
-            record_contacts(mujoco, data, counts)
+            record_contacts(driver, data, counts)
         return
     folder = Path(__file__).resolve().parents[2] / "generated" / "physics_failures"
     folder.mkdir(parents=True, exist_ok=True)
@@ -63,7 +70,7 @@ def step_with_reset_guard(mujoco, model, data, counts=None) -> None:
     np.savez_compressed(
         path,
         time=previous_time,
-        timestep=float(model.opt.timestep),
+        timestep=timestep,
         integrator=int(model.opt.integrator),
         dof_armature=np.array(model.dof_armature),
         dof_damping=np.array(model.dof_damping),

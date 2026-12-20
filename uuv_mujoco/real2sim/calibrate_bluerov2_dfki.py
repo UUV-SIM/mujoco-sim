@@ -1,7 +1,7 @@
 """Fit an effective submerged BlueROV2 model on selected DFKI PWM trials.
 
 The coarse integration is a search model. Score the exported profile using
-replay_bluerov2_dfki.py to measure the actual MuJoCo runtime response.
+replay_bluerov2_dfki.py to measure the Newton SolverMuJoCo runtime response.
 """
 
 from __future__ import annotations

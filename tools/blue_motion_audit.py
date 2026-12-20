@@ -271,7 +271,7 @@ def replay(args):
             if count % 10 == 0:
                 record()
             return result
-        runtime[4] = SimpleNamespace(run_step=step)
+        runtime[4] = SimpleNamespace(run_step=step, step_runtime=steps.step_runtime)
         return runtime
 
     folder = out / split / name / trial

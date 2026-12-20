@@ -42,10 +42,8 @@ class Simulation:
         with ExitStack() as stack:
             if not supports_assembly(options.engine, options.device):
                 raise ValueError("Unsupported station engine or device")
-            if options.engine == "newton" and self.setup != Setup():
-                raise ValueError("The original Newton solver supports the stock scene only")
-            if (options.engine == "legacy") != (self.setup.legacy_dt is not None):
-                raise ValueError("Legacy dynamics require the legacy controller")
+            if self.setup.direct_force_dt not in (None, .0005):
+                raise ValueError("Live SITL requires --dt 0.0005")
             from .subsea.scene import build
             # Keep self.launch unresolved so a staged replacement can select a different hull.
             profile = self.setup.resolve_profile(options.profile, options.engine, options.device)
@@ -80,6 +78,7 @@ class Simulation:
             streams.append(self.setup.sonar)
         if self.setup.tool != "none":
             streams.append("tool")
+        streams.extend("sensor_" + mount.id for mount in self.setup.sensor_mounts)
         while time.monotonic() < deadline:
             p.tick()
             if (p.phase == "Ready" and p.frame is not None and time.monotonic() - p.last_frame < .4

@@ -9,7 +9,7 @@ from physics.sim_profile_helpers import load_sim_profiles
 from pathlib import Path
 
 
-def build(tmp_path, simulator, engine, mass):
+def build(tmp_path, simulator, mass):
     profiles, warn = load_sim_profiles(Path(__file__).resolve().parents[1]/
                                       "uuv_mujoco/config/sim_profiles_bluerov2.json")
     assert not warn
@@ -18,14 +18,13 @@ def build(tmp_path, simulator, engine, mass):
                "quadratic_damping_linear": [0.]*3}
     path = tmp_path / f"synthetic-{mass}.json"
     path.write_text(json.dumps({"synthetic": profile}))
-    return simulator("--engine", engine, "--profile", "synthetic", "--profile-file", str(path))
+    return simulator("--profile", "synthetic", "--profile-file", str(path))
 
 
-@pytest.mark.parametrize("engine", ["mujoco", "newton-mujoco"])
-def test_added_mass_slows_heave_without_duplicate_gravity(tmp_path, simulator, engine):
+def test_added_mass_slows_heave_without_duplicate_gravity(tmp_path, simulator):
     speeds = []
     for added in (0., 1.):
-        sim = build(tmp_path, simulator, engine, added)
+        sim = build(tmp_path, simulator, added)
         hull = sim.model.body("base_link").id
         mass = sim.model.body_subtreemass[hull]
         for _ in range(150):
@@ -37,9 +36,8 @@ def test_added_mass_slows_heave_without_duplicate_gravity(tmp_path, simulator, e
     assert speeds[1]/speeds[0] == pytest.approx(mass/(mass+1.), rel=.005)
 
 
-@pytest.mark.parametrize("engine", ["mujoco", "newton-mujoco"])
-def test_small_synthetic_heave_inertia_at_pool_contact(tmp_path, simulator, engine):
-    sim = build(tmp_path, simulator, engine, 1.)
+def test_small_synthetic_heave_inertia_at_pool_contact(tmp_path, simulator):
+    sim = build(tmp_path, simulator, 1.)
     data = sim.data
     data.qpos[2] = float(np.float32(-4.91))
     data.qvel[2] = -.05

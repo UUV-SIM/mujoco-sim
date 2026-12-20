@@ -51,6 +51,7 @@ def assembly_profile(args, setup, config=None):
     """Compile the same scene and parameters for SITL, finite and batched runs."""
     from uuv_mujoco.subsea.scene import build
 
+    args.engine = select_engine(args)
     args.profile = setup.resolve_profile(args.profile, args.engine, args.device)
     args.setup = setup
     args.no_ping360 = setup.sonar != "ping360"
@@ -74,15 +75,12 @@ def main() -> None:
     if args.station_loadout:
         import json
         if (args.vehicle != "bluerov2_standard" or args.vehicle_manifest or args.pwm_layout != "standard"
-                or args.ros2
                 or Path(args.scene).resolve() != MODEL_PATH or args.fluid_model not in ("legacy", "current")):
-            parser.error("Station assemblies require the bundled vehicle, native sensors and custom hydrodynamics")
+            parser.error("Station assemblies require the bundled vehicle and custom hydrodynamics")
         sys.path.insert(1, str(BASE_DIR.parent))
         from uuv_mujoco.station_setup import Setup
         try:
             setup = Setup.parse(json.loads(args.station_loadout))
-            if args.engine == "newton" and (args.device != "cpu" or setup != Setup()):
-                parser.error("Stock Newton supports only the default Standard pool on CPU")
             profile_setup = assembly_profile(args, setup)
         except ValueError as error:
             parser.error(str(error))
@@ -119,6 +117,8 @@ def _run(args, profile_setup, *, loop=None, batch_factory=None):
 @contextmanager
 def open_runtime(args, profile_setup, *, batch=False):
     """Share initialization and shutdown across live, interactive and finite loops."""
+    args.engine = select_engine(args, replay=profile_setup.plant_replay_direct_rcout)
+    args.cuda_graph = _use_cuda_graph(args.engine, args.device, getattr(args, "cuda_graph", None))
     initial_setup = load_runner_initial_setup(
         args=args,
         mujoco_module=mujoco,
@@ -164,10 +164,6 @@ def open_runtime(args, profile_setup, *, batch=False):
             to_float_array=_to_float_array,
             log=lambda message: print(message, flush=True),
         )
-        if getattr(args, "setup", None) is not None:
-            # Profile selection moved the CoB after the initial forward pass.
-            mujoco.mj_fwdPosition(initial_setup.model, initial_setup.data)
-            mujoco.mj_fwdVelocity(initial_setup.model, initial_setup.data)
         if batch:
             # A batch owns its solver, controllers and clocks. Do not construct
             # a live integrator or park its arm on the shared model first.
@@ -185,9 +181,9 @@ def open_runtime(args, profile_setup, *, batch=False):
         runtime = step_setup.step_runtime
         if getattr(args, "setup", None) is not None:
             runtime.contact_counts = dict(steps=0, contact_steps=0, max_contacts=0)
-            if getattr(args.setup, "legacy_dt", None) is not None:
-                from uuv_mujoco.subsea.plant import attach_legacy
-                attach_legacy(args, initial_setup, runtime)
+            if getattr(args.setup, "direct_force_dt", None) is not None:
+                from uuv_mujoco.subsea.plant import attach_direct_forces
+                attach_direct_forces(args, initial_setup, runtime)
         if args.sitl and args.zenoh and getattr(getattr(bridge, "_plant_link", None), "render", False):
             if str(BASE_DIR.parent) not in sys.path:
                 sys.path.insert(1, str(BASE_DIR.parent))

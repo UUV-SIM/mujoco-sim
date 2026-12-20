@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from tools.vehicle_package import files_for_replay
 from sim.runtime.vehicle_manifest import validate_vectored
+from uuv_mujoco.physics.engines import DEFAULT_ENGINE, _use_cuda_graph
 from uuv_mujoco.sitl import simulation
 from uuv_mujoco.viser_app import Console
 
@@ -41,7 +42,7 @@ def configuration(output: Path):
             "manifest": str(vehicle / "vehicle.json"), "mixer": mix}
 
 
-def check_motion(sub, process, zenoh_port, motion):
+def check_motion(sub, process, zenoh_port, motion, *, profile, device, graph):
     """Exercise one pulse and require measured displacement, sensors and PWM."""
     import zenoh
     from uuv_mujoco.pilot import Options, Pilot, ROOT
@@ -51,7 +52,8 @@ def check_motion(sub, process, zenoh_port, motion):
     cfg.insert_json5("connect/endpoints", json.dumps([f"tcp/127.0.0.1:{zenoh_port}"]))
     cfg.insert_json5("scouting/multicast/enabled", "false")
     with zenoh.open(cfg) as link:
-        pilot = Pilot(sub, process, link, Options(engine="mujoco", zenoh_port=zenoh_port))
+        pilot = Pilot(sub, process, link, Options(engine=DEFAULT_ENGINE, profile=profile, device=device,
+                                                  cuda_graph=graph, zenoh_port=zenoh_port))
         with link.declare_subscriber(ROOT + "*", pilot.receive):
             try:
                 started = False
@@ -94,7 +96,7 @@ class CustomConsole(Console):
         return response
 
 
-def run_station(sub, process, zenoh_port, station_port, info):
+def run_station(sub, process, zenoh_port, station_port, info, *, profile, device, graph):
     """Display the generated scene and instruments on localhost."""
     import zenoh
     from uuv_mujoco.pilot import Options, Pilot, ROOT
@@ -106,7 +108,8 @@ def run_station(sub, process, zenoh_port, station_port, info):
     cfg.insert_json5("scouting/multicast/enabled", "false")
     _request_servo_stream(sub)
     with zenoh.open(cfg) as link:
-        pilot = Pilot(sub, process, link, Options(engine="mujoco", zenoh_port=zenoh_port))
+        pilot = Pilot(sub, process, link, Options(engine=DEFAULT_ENGINE, profile=profile, device=device,
+                                                  cuda_graph=graph, zenoh_port=zenoh_port))
         with link.declare_subscriber(ROOT + "*", pilot.receive):
             try:
                 scene = info["scene"] if info["mixer"]["pool_view"] else None
@@ -127,6 +130,8 @@ def main():
     parser.add_argument("--pulse", choices=("Forward", "Reverse", "Right", "Left", "Up", "Down",
                                              "Yaw R", "Yaw L", "Roll R", "Roll L"),
                         help="Run one local motion pulse, verify it and disarm")
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--cuda-graph", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--instance", type=int, default=79)
     parser.add_argument("--sdk-port", type=int, default=14651)
     parser.add_argument("--sim-port", type=int, default=9114)
@@ -138,10 +143,14 @@ def main():
     if not args.ardupilot_root:
         parser.error("Set ARDUPILOT_ROOT to the local ArduPilot checkout")
     try:
+        graph = _use_cuda_graph(DEFAULT_ENGINE, args.device, args.cuda_graph)
         info = configuration(args.output)
+        selection = dict(profile=info["profile"], device=args.device, graph=graph)
+        info.update(engine=DEFAULT_ENGINE, device=args.device, cuda_graph=graph)
         if not 10 <= args.thruster_voltage <= 20:
             raise ValueError("Choose a measured ESC voltage between 10 and 20 V")
-        command = ["--headless", "--no-ping360", "--engine", "mujoco", "--vehicle", "custom", "--sitl-mixer", "vectored",
+        command = ["--headless", "--no-ping360", "--engine", DEFAULT_ENGINE, "--device", args.device,
+                   "--cuda-graph" if graph else "--no-cuda-graph", "--vehicle", "custom", "--sitl-mixer", "vectored",
                    "--scene", info["scene"], "--vehicle-manifest", info["manifest"],
                    "--profile-file", info["profile_file"], "--profile", info["profile"],
                    "--thruster-perf-file", info["thruster_file"], "--thruster-voltage", str(args.thruster_voltage),
@@ -174,10 +183,10 @@ def main():
                 raise RuntimeError("Simulation exited before telemetry was checked")
             print("[vehicle-sitl] connected, six servo channels and COMMAND_ACK verified", flush=True)
             if args.station:
-                run_station(sub, process, args.zenoh_port, args.station_port, info)
+                run_station(sub, process, args.zenoh_port, args.station_port, info, **selection)
             elif args.check_motion or args.pulse:
                 motion = args.pulse or "Forward"
-                print("[vehicle-sitl] motion pulse", json.dumps(check_motion(sub, process, args.zenoh_port, motion)), flush=True)
+                print("[vehicle-sitl] motion pulse", json.dumps(check_motion(sub, process, args.zenoh_port, motion, **selection)), flush=True)
             if not (args.check or args.check_motion or args.pulse or args.station):
                 while process.poll() is None:
                     if not sub.system.is_connected():

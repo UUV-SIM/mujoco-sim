@@ -9,7 +9,7 @@ import time
 from queue import Queue, Empty
 
 from tools.check_zenoh import PREFIX, client, collect
-from uuv_mujoco.physics.engines import DEFAULT_ENGINE, ENGINES
+from uuv_mujoco.physics.engines import DEFAULT_ENGINE, ENGINES, _use_cuda_graph
 from uuv_mujoco.sitl import simulation
 
 
@@ -53,7 +53,7 @@ def verify(session, sub):
 
 
 def check_adapter():
-    """Exercise an optional ROS subscriber and stop the adapter before the native check."""
+    """Exercise an optional ROS subscriber and stop the adapter before the Zenoh continuity check."""
     env = dict(os.environ, ROS_DOMAIN_ID="187")
     sidecar = subprocess.Popen(["bash", "ros2/zenoh_adapter.bash", "--zenoh-port", "7548"], env=env)
     try:
@@ -72,7 +72,7 @@ def check_adapter():
                 sidecar.wait(timeout=4)
     if sidecar.returncode:
         raise RuntimeError(f"ROS adapter exited with status {sidecar.returncode}")
-    print("ROS adapter stopped, checking native continuity", flush=True)
+    print("ROS adapter stopped, checking Zenoh continuity", flush=True)
 
 
 def main():
@@ -80,8 +80,15 @@ def main():
     parser.add_argument("--seconds", type=float, default=10.)
     parser.add_argument("--with-ros2", action="store_true", help="Also check eight ROS topics on domain 187")
     parser.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--cuda-graph", action=argparse.BooleanOptionalAction, default=None)
     args = parser.parse_args()
+    try:
+        graph = _use_cuda_graph(args.engine, args.device, args.cuda_graph)
+    except ValueError as exc:
+        parser.error(str(exc))
     flags = ["--headless", "--engine", args.engine, "--vehicle", "bluerov2_standard",
+             "--device", args.device, "--cuda-graph" if graph else "--no-cuda-graph",
              "--profile", "bluerov2_cfd", "--zenoh", "--zenoh-port", "7548",
              "--sitl-instance", "73", "--zenoh-manual"]
     with simulation(os.environ["ARDUPILOT_ROOT"], sdk_port=14640, sim_port=9102,

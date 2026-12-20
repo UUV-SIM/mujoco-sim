@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import math
-from dataclasses import asdict
 
 import numpy as np
 
@@ -52,11 +51,17 @@ class Mission:
         self.surface_at = getattr(p, "surface_at", None)
         self.delivered = delivered
         self.echo = delivered if cfg.sonar else None
+        self._echo_observer = None
         if profile is not None:
             if delivered is not None:
                 raise ValueError("Choose a single imaging clock")
             self.echo = EchoClock(p.model, profile, epoch, surface_at=self.surface_at,
                                   min_delay_s=ECHO_MIN_DELAY if cfg.live_instruments else 0.)
+            # Session clocks can start at a nonzero epoch. Bind before any capture.
+            if any(m.kind == "echo" and m.role == "primary" for m in cfg.sensor_mounts):
+                self._echo_observer = getattr(p, "observer", None)
+                if self._echo_observer is not None:
+                    self._echo_observer.bind_echo_clock(self.echo)
         if self.echo and not cfg.sonar:
             raise ValueError("The active vehicle has no sonar mount")
         if cfg.fixture == "inspection" and not self.echo:
@@ -115,6 +120,8 @@ class Mission:
             self.dvl_lost += int(not sample["valid"])
         if self.echo and self.delivered is None:
             for ping in self.echo.update(p.data, capture=manual or self.steps < self.goal_steps):
+                if self._echo_observer is not None:
+                    self._echo_observer.deliver_echo(ping.frame, now)
                 self.survey.accept(ping)
                 if record:
                     record.ping(ping, now, self.survey)
@@ -280,7 +287,7 @@ class Mission:
 
     def result(self):
         p, d = self.plant, self.plant.data
-        result = {"config": asdict(p.config), "scene_sha256": p.scene.digest, "steps": self.steps,
+        result = {"config": p.config.wire(), "scene_sha256": p.scene.digest, "steps": self.steps,
                   "time_s": float(d.time)-self.start_time, "finished": self.done, "task": self.task,
                   "contact_sample_dt_s": p.config.dt, "feedback": "simulated_state",
                   "peak_thruster_n": self.peak_force, "peak_sum_jaw_normal_n": self.peak_contact,

@@ -82,12 +82,21 @@ def matched(a, b):
 def parity(folder, output):
     rows = []
     limits = Path(__file__).resolve().parents[1] / "docx/validation/ut27-data/numeric-gates.json"
+    archived = any(folder.glob("*-native"))
+    reference = "native" if archived else "cpu"
+    reference_engine = "mujoco" if archived else "newton-mujoco"
     for run in ("cycle-60", "rest-3", "decay-3", "partial-3", "entry-3", "floor-3"):
-        ref = trace(folder / f"{run}-native")
-        for label in ("cpu", "graph"):
+        ref = trace(folder / f"{run}-{reference}")
+        if (ref[0]["engine"], ref[0]["device"], ref[0]["cuda_graph"]) != (reference_engine, "cpu", False):
+            raise ValueError(f"Unexpected parity reference for {run}")
+        for label in (("cpu", "graph") if archived else ("graph",)):
             stem = f"{run}-{label}"
             cand = trace(folder / stem)
             matched(ref, cand)
+            device = "cpu" if label == "cpu" else "cuda:0"
+            if (cand[0]["engine"], cand[0]["device"], cand[0]["cuda_graph"]) != (
+                    "newton-mujoco", device, label == "graph"):
+                raise ValueError(f"Unexpected comparison device for {stem}")
             report = read(folder / f"{stem}.json")
             if (report["thresholds_sha256"] != digest(limits) or report["candidate"] != cand[0]
                     or report["reference"] != ref[0]):
@@ -103,11 +112,12 @@ def parity(folder, output):
                     return float(np.sqrt(np.square(delta[:, start:stop]).sum() / n))
                 rows.append(dict(revision=cand[0]["revision"], scenario=run, candidate=label, **row,
                                  external_force_n=rms(0, 3), external_moment_nm=rms(3, 6), actuator_vector_n=rms(6, 12),
-                                 native_contact_ticks=int(np.count_nonzero(a[:, 14])),
+                                 reference_engine=reference_engine, reference_contact_ticks=int(np.count_nonzero(a[:, 14])),
                                  candidate_contact_ticks=int(np.count_nonzero(b[:, 14]))))
     table(output, "parity", rows)
     selected = [r for r in rows if r["candidate"] == "graph" and r["scenario"] == "cycle-60"]
-    figure(output, "parity", "Trajectory agreement with native MuJoCo",
+    title = "native MuJoCo" if archived else "Newton CPU"
+    figure(output, "parity", f"Trajectory agreement with {title}",
            "Newton MJWarp with CUDA Graph   /   0.5 ms integration   /   Same six PWM channels   /   Cumulative RMS",
            [f"{r['seconds']} s" for r in selected], [
                ("Position (mm)", [r["position_m"] * 1000 for r in selected]),
@@ -116,9 +126,12 @@ def parity(folder, output):
 
 def physics(folder, output):
     rows = []
-    runs = [trace(folder / name) for name in ("native", "cpu", "graph", "plain")]
-    labels = ["Native CPU", "Newton CPU", "CUDA Graph", "CUDA direct"]
-    for label, run, name in zip(labels, runs, ("native", "cpu", "graph", "plain"), strict=True):
+    modes = {"cpu": "Newton CPU", "graph": "CUDA Graph", "plain": "CUDA direct"}
+    if (folder / "native").exists():
+        modes = {"native": "Native CPU", **modes}
+    runs = [trace(folder / name) for name in modes]
+    labels = list(modes.values())
+    for label, run, name in zip(labels, runs, modes, strict=True):
         matched(runs[0], run)
         m, data = run
         expected = {"Native CPU": ("mujoco", "cpu", False), "Newton CPU": ("newton-mujoco", "cpu", False),
@@ -185,26 +198,34 @@ def worlds(folder, output):
 
 
 def feedback(folder, output):
+    from tools.wrench_replay.score import reference_identity
+
     rows = []
     for i in (1, 2, 3):
         result = read(folder / f"replay-{i}/results.json")
         meta = result["input"]
-        for solver, values in result["rmse_against_native_proxy"].items():
+        stem, checksum, metric = reference_identity(meta)
+        if digest(folder / f"replay-{i}/{stem}.txt") != meta[checksum]:
+            raise ValueError("Feedback reference changed")
+        for solver, values in result[metric].items():
             trace_path = folder / f"replay-{i}/{solver}.txt"
             if digest(trace_path) != values["sha256"]:
                 raise ValueError("External trace changed")
-            rows.append(dict(repeat=i, engine=solver, dt_s=meta["dt_s"], steps=meta["steps"],
+            rows.append(dict(repeat=i, reference=stem, engine=solver, dt_s=meta["dt_s"], steps=meta["steps"],
                              input_sha256=meta["loads_sha256"], **values))
-        if set(result["rmse_against_native_proxy"]) != {"stonefish", "gazebo", "isaac"}:
+        if set(result[metric]) != {"stonefish", "gazebo", "isaac"}:
             raise ValueError("Missing feedback engine")
+    if len({r["reference"] for r in rows}) != 1:
+        raise ValueError("Mixed reference solvers")
     if len(rows) != 9 or len({r["input_sha256"] for r in rows}) != 1:
         raise ValueError("Expected three identical feedback schedules per engine")
     table(output, "feedback", rows)
     names = ["stonefish", "gazebo", "isaac"]
     def medians(key):
         return [median(r[key] for r in rows if r["engine"] == name) for name in names]
+    reference = "native MuJoCo" if rows[0]["reference"] == "native" else "Newton CPU"
     figure(output, "feedback", "Shared underwater load model",
-           "Median RMS difference from a MuJoCo rigid proxy   /   Three 1 s replays   /   No native hydrodynamics or SITL",
+           f"Median RMS difference from a {reference} rigid proxy   /   Three 1 s replays   /   No native hydrodynamics or SITL",
            ["Stonefish", "Gazebo", "Isaac PhysX"], [("COM position (m)", medians("com_position_m")),
                                                      ("Attitude (rad)", medians("attitude_rad"))])
 

@@ -1,7 +1,7 @@
 """Screen imported vehicle profiles using batched reduced-order CUDA dynamics.
 
 The screen uses recorded motor forces and training observations. Final selection
-must use native MuJoCo training replays. It never reads holdout recordings.
+must use Newton SolverMuJoCo CPU training replays. It never reads holdout recordings.
 """
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ def variants(profile, names):
     base = parameters(profile, names)
     options = [('base', base.copy())]
     # Coarse least squares already fits all coefficients. Screen adjacent gains,
-    # yaw torque and individual linear damping to find native-replay candidates.
+    # yaw torque and individual linear damping to find Newton replay candidates.
     for index in [*range(6), 15, *range(16, 16+len(names))]:
         for direction in (-1, 1):
             values = base.copy()
@@ -189,11 +189,11 @@ def screen(manifest, scene, profile, performance, trial_dirs):
     ranked = sorted(range(len(options)), key=lambda i: (scores[i], options[i][0]))
     chosen = [i for i in ranked if options[i][0] != 'base'][:2]
     profiles = {f'cuda_{options[i][0]}': profile_from_parameters(profile, names, params[i]) for i in chosen}
-    details = dict(method='50 Hz reduced-order CUDA screening, native CPU training selects final profile',
+    details = dict(method='50 Hz reduced-order CUDA screening, Newton CPU training selects final profile',
                    device=str(device), motor_order=names, candidates=len(options), windows=windows,
                    vehicle_steps=steps, gpu_wall_s=elapsed, gpu_vehicle_steps_per_s=steps/elapsed,
                    timing_scope='Synchronized CUDA kernel launches, including first-use compilation; excludes input transfer and CPU checks',
                    maximum_cpu_state_difference=max_difference, scores={options[i][0]:float(scores[i]) for i in ranked},
                    selected=list(profiles), training_only=True,
-                   limitation='Offline approximation. Native MuJoCo CPU training replays decide the final profile.')
+                   limitation='Offline approximation. Newton SolverMuJoCo CPU training replays decide the final profile.')
     return profiles, details

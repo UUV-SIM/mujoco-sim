@@ -37,9 +37,27 @@ def parser(viewer="viser"):
     return cli
 
 
+def _read_sensor_layout(path: Path) -> list:
+    """Read a bounded local CLI input. Station requests carry values only."""
+    limit = 65536
+    try:
+        if not path.is_file():
+            raise ValueError("expected a regular file")
+        with path.open("rb") as stream:
+            data = stream.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError("file exceeds 64 KiB")
+        rows = json.loads(data.decode("utf-8"))
+        if not isinstance(rows, list):
+            raise ValueError("expected a JSON list")
+        return rows
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ValueError(f"Invalid --sensor-layout {path}: {exc}") from exc
+
+
 def selection(args):
     """Resolve the same physical options as a finite mission before opening sockets."""
-    pool = args.preset == "pool" and args.engine != "legacy"
+    pool = args.preset == "pool"
     args.vehicle = args.vehicle or ("standard" if pool else "heavy")
     args.world = args.world or ("pool" if pool and args.task not in ("valve", "inspection") else None)
     if pool and args.task is None:
@@ -55,16 +73,16 @@ def selection(args):
         raise ValueError("Jaw contact requires a manipulator")
     if sonar == "ping360":
         cfg = replace(cfg, live_instruments=True, ping360=True)
+    if args.sensor_layout is not None:
+        if args.calibration_only:
+            raise ValueError("Calibration-only mode has no sensor mounts.")
+        cfg = replace(cfg, sensor_mounts=_read_sensor_layout(args.sensor_layout))
     setup = Setup.from_scene(cfg, echo)
-    if args.engine == "legacy":
-        if not args.headless and args.dt not in (None, .0005):
-            raise ValueError("Live SITL requires --dt 0.0005. Use --headless for other legacy timesteps.")
-        setup = replace(setup, legacy_dt=cfg.dt if args.headless else .0005)
+    if args.controller == "direct-force":
+        setup = replace(setup, direct_force_dt=cfg.dt)
     args.echo = echo
     args.requested_profile = args.profile
     args.profile = setup.resolve_profile(args.requested_profile, args.engine, args.device)
-    if args.engine == "newton" and setup != Setup():
-        raise ValueError("The original Newton solver supports the stock scene only")
     return setup
 
 
@@ -95,7 +113,7 @@ def main(argv=None, *, viewer="viser"):
                 cfg = replace(cfg, jaw_contact=False)
             result = execute_common(cfg, args.out, args.echo, save_echo=args.save_echo, grip=not args.open_jaws,
                                     engine=args.engine, device=args.device, physics_profile=args.profile,
-                                    cuda_graph=args.cuda_graph)
+                                    cuda_graph=args.cuda_graph, controller=args.controller)
             print(json.dumps(result, indent=2, allow_nan=False), flush=True)
             return 0 if result["pass"] else 1
         if args.out or args.open_jaws or args.disable_contact or args.save_echo:

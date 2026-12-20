@@ -30,6 +30,15 @@ def compare(base, other, count, dt):
                 first_velocity_error_mps=float(np.linalg.norm(e[0, 8:11])))
 
 
+def reference_identity(manifest):
+    """Keep the original name and digest for archived native comparisons."""
+    if manifest.get("engine") == "newton-mujoco" and manifest.get("device") == "cpu":
+        return "newton-cpu", "reference_sha256", "rmse_against_newton_cpu_proxy"
+    if "engine" not in manifest and "native_sha256" in manifest:
+        return "native", "native_sha256", "rmse_against_native_proxy"
+    raise ValueError("Unknown proxy reference")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
@@ -38,16 +47,18 @@ if __name__ == "__main__":
     args = parser.parse_args()
     folder = args.folder
     m = json.loads((folder/"manifest.json").read_bytes())
-    if digest(folder/"loads.txt") != m["loads_sha256"] or digest(folder/"native.txt") != m["native_sha256"]:
+    stem, checksum, metric = reference_identity(m)
+    reference = folder / f"{stem}.txt"
+    if digest(folder/"loads.txt") != m["loads_sha256"] or digest(reference) != m[checksum]:
         raise ValueError("Reference hashes changed")
-    baseline = np.loadtxt(folder/"native.txt")
-    result = dict(input=m, rmse_against_native_proxy={})
+    baseline = np.loadtxt(reference)
+    result = {"input": m, metric: {}}
     for path in args.traces:
-        if path.stem in result["rmse_against_native_proxy"]:
+        if path.stem in result[metric]:
             raise ValueError("Repeated trial name")
         row = compare(baseline, np.loadtxt(path), m["steps"], m["dt_s"])
         row.update(sha256=digest(path))
-        result["rmse_against_native_proxy"][path.stem] = row
+        result[metric][path.stem] = row
         print(path.stem, row)
     with args.out.open("x") as f:
         json.dump(result, f, indent=2, allow_nan=False)

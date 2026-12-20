@@ -11,6 +11,7 @@ import numpy as np
 from onboard_bag import read_trial, EVALUATION, RESERVED
 from replay_recorded_pwm_plant import create_runtime, RUNTIME, sha256
 sys.path.insert(0, str(RUNTIME))
+from physics.engines import DEFAULT_ENGINE, ENGINES, require_engine, _use_cuda_graph
 
 # Match hydrostatic pressure to the replay tank, independently of mjOption.density
 # which is zero after the custom-fluid contract disables MuJoCo drag.
@@ -59,9 +60,12 @@ def _summary(error):
                 bias=np.mean(error, axis=0).tolist(), mae=np.mean(abs(error), axis=0).tolist())
 
 
-def _replay(streams, t0, folder, profile, engine):
+def _replay(streams, t0, folder, profile, engine, *, device="cpu", graph=None):
     import run_uuv_mujoco as runner
     from bridge.sensor_runtime import SensorRuntime
+    from sim.runtime.physics_step_guard import solver_contacts
+    engine = require_engine(engine)
+    graph = _use_cuda_graph(engine, device, graph)
     folder.mkdir(parents=True, exist_ok=False)
     rc, att, press, bat = (streams[k] for k in ("rc-out", "attitude", "pressure2", "battery"))
     seed = _last(att, t0)
@@ -75,6 +79,7 @@ def _replay(streams, t0, folder, profile, engine):
                header="sim_time,voltage_v", comments="")
     args = runner.build_parser().parse_args([
         "--headless", "--engine", engine, "--vehicle", "bluerov2_standard",
+        "--device", device, "--cuda-graph" if graph else "--no-cuda-graph",
         "--scene", str(RUNTIME/"scenes/bluerov2_dfki_scene.xml"),
         "--profile", profile, "--pwm-layout", "dfki",
         "--initial-bar30-depth-m", str(depth), "--initial-rpy-rad", *map(str, seed[:3]),
@@ -101,7 +106,7 @@ def _replay(streams, t0, folder, profile, engine):
                 i += 1
             plant.last_wall["value"] = time.monotonic()
             steps.run_step(False, publish_ros=False)
-            contact_steps += int(data.ncon > 0)
+            contact_steps += int(solver_contacts(steps.step_runtime.mujoco, data) > 0)
             bridge.publish(data)
     finally:
         bridge.shutdown()
@@ -114,8 +119,10 @@ def _replay(streams, t0, folder, profile, engine):
                 rates_rad_s=_summary(rates[:,1:]))
 
 
-def evaluate(bag, out, profile, engine="newton-mujoco"):
+def evaluate(bag, out, profile, engine=DEFAULT_ENGINE, *, device="cpu", graph=None):
     """Run three non-overlapping fixed windows. Never fit on recorded outputs."""
+    engine = require_engine(engine)
+    graph = _use_cuda_graph(engine, device, graph)
     os.environ.update(ROS2_UUV_BAR30_WATER_DENSITY=str(RHO), ROS2_UUV_BAR30_GRAVITY=str(G),
                       ROS2_UUV_BAR30_SURFACE_PRESSURE_PA=str(SURFACE_PA),
                       UUV_RUN_MODE="plant_replay", ROS2_UUV_ALLOW_RCOUT_PLANT_OVERRIDE="1",
@@ -129,10 +136,10 @@ def evaluate(bag, out, profile, engine="newton-mujoco"):
     end = min(a[-1,0] for a in streams.values())
     if end-start < 3*DURATION:
         raise ValueError("Need nonoverlapping windows")
-    rows = [_replay(streams, start+f*(end-start), out/str(i), profile, engine)
+    rows = [_replay(streams, start+f*(end-start), out/str(i), profile, engine, device=device, graph=graph)
             for i, f in enumerate(FRACTIONS)]
     result = dict(source=src, profile=profile, seconds=DURATION,
-                  engine=engine, versions={k: version(k) for k in ("mujoco", "newton", "warp-lang")},
+                  engine=engine, device=device, cuda_graph=graph, versions={k: version(k) for k in ("mujoco", "newton", "warp-lang")},
                   config_sha256=sha256(RUNTIME/"config/sim_profiles_bluerov2.json"),
                   bag_sha256=[sha256(p) for p in sorted(bag.glob("*.db3"))], windows=rows)
     (out/"scores.json").write_text(json.dumps(result, indent=2, allow_nan=False))
@@ -143,7 +150,8 @@ if __name__ == "__main__":
     parser.add_argument("bag", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--profile", choices=["bluerov2_standard", "bluerov2_cfd"], required=True)
-    from physics.engines import DEFAULT_ENGINE, ENGINES
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--cuda-graph", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE)
     opts = parser.parse_args()
-    evaluate(opts.bag, opts.out, opts.profile, opts.engine)
+    evaluate(opts.bag, opts.out, opts.profile, opts.engine, device=opts.device, graph=opts.cuda_graph)

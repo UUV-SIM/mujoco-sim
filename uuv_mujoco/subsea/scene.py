@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from xml.etree import ElementTree as ET
 
 import mujoco as mj
 import numpy as np
 
+from ..sensor_layout import SensorMount, apply_sensor_layout, parse_sensor_layout, sensor_layout_wire
 from . import hardware
 from .arm import MOUNTS, add_arm, tool_reach
 from .biomes import add_biome
@@ -45,6 +46,16 @@ class SceneConfig:
     mount_layout: int = 1
     echo_mount_deg: int | None = None
     pipeline_version: int = 2
+    sensor_mounts: tuple[SensorMount, ...] = ()
+
+    def wire(self) -> dict:
+        """Keep factory configurations byte-compatible with pre-layout traces."""
+        result = vars(self).copy()
+        if self.sensor_mounts:
+            result["sensor_mounts"] = sensor_layout_wire(self.sensor_mounts)
+        else:
+            del result["sensor_mounts"]
+        return result
 
     @property
     def echo_tilt_deg(self):
@@ -54,6 +65,15 @@ class SceneConfig:
         return 20. if self.world in BIOMES and self.world != "farm" else 5.
 
     def __post_init__(self):
+        mounts = parse_sensor_layout(self.sensor_mounts)
+        if mounts:
+            enabled = {"dvl": self.dvl, "echo": self.sonar, "ping360": self.ping360}
+            if not all(type(flag) is bool for flag in enabled.values()):
+                raise ValueError("Use boolean instrument selections with sensor mounts.")
+            for mount in mounts:
+                if mount.role == "primary" and not enabled.get(mount.kind, True):
+                    raise ValueError(f"Enable {mount.kind} or remove its primary mount '{mount.id}'.")
+        object.__setattr__(self, "sensor_mounts", mounts)
         if type(self.pipeline_version) is not int or self.pipeline_version not in (1, 2):
             raise ValueError("Unknown pipeline layout")
         if type(self.assembly_version) is not int or self.assembly_version not in (1, 2, 3):
@@ -90,6 +110,7 @@ class SceneConfig:
                 or not -.25 <= self.start_offset <= .25 or not isinstance(self.seed, int)
                 or self.seed < 0 or self.seed > 2**32-1):
             raise ValueError("Invalid water, time step, seed, initial offset or resistance")
+        object.__setattr__(self, "current", tuple(self.current))
 
 
 @dataclass
@@ -208,6 +229,12 @@ def build(config: SceneConfig, *, profile=None) -> Scene:
         from .arm_visual import finish_arm
         finish_arm(root, base)
     hardware.attach(root, base, config)
+    if config.sensor_mounts:
+        from ..physics.r147 import PROFILES as R147_PROFILES, check_factory_bar30
+
+        if profile in R147_PROFILES:
+            check_factory_bar30(base)
+        apply_sensor_layout(base, config.sensor_mounts)
     # Two rigid chase views also move with a rolling or pitching hull.
     _overview(base, "chase", (-1.35, -1.48, .74), (.44, .18, -.08), 42)
     _overview(base, "wrist", (.52, -.43, .105), (.748, 0., -.10), 34)
@@ -257,7 +284,7 @@ def build(config: SceneConfig, *, profile=None) -> Scene:
         normalized = normalized.replace(stock.attrib["file"], "@heavy/stock.stl")
     normalized = normalized.replace(str(hardware.asset_dir()), "@hardware").replace(str(ROOT), "@assets")
     fingerprint = hashlib.sha256(normalized.encode())
-    fingerprint_config = asdict(config)
+    fingerprint_config = config.wire()
     if not shortened:
         fingerprint_config.pop("pipeline_version")
     if config.echo_mount_deg is None:

@@ -47,7 +47,7 @@ class _Runner(BatchRunner):
 
 def _trial(slots, steps, warmup, path):
     _, initial, _, setup, _, _ = load_plant([
-        "--engine", "mujoco", "--headless", "--profile", "bluerov2_cfd", "--thruster-loop-hz", "100",
+        "--engine", "newton-mujoco", "--headless", "--profile", "bluerov2_cfd", "--thruster-loop-hz", "100",
         *runtime_options("cycle")])
     scene = ROOT / "uuv_mujoco/scenes/bluerov2_research_pool_scene.xml"
     plant = NewtonCudaPlant(initial.model, scene, setup.physics, mounts=True, mirror=False)

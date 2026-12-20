@@ -28,24 +28,39 @@ def load_model_with_binary_cache(
     enabled: bool,
     cache_dir: str | Path | None = None,
     log: Callable[[str], None] = print,
+    sensorless: bool = False,
 ) -> Any:
     """Load *scene* from a valid MJB cache, otherwise compile and refresh it."""
 
     scene_path = Path(scene).expanduser().resolve()
+    def compile_scene():
+        if not sensorless:
+            return mujoco_module.MjModel.from_xml_path(str(scene_path))
+        spec = mujoco_module.MjSpec.from_file(str(scene_path))
+        for sensor in list(spec.sensors):
+            spec.delete(sensor)
+        return spec.compile()
+
     if not enabled:
-        return mujoco_module.MjModel.from_xml_path(str(scene_path))
+        return compile_scene()
 
     try:
         fingerprint = scene_dependency_fingerprint(scene_path)
-        paths = model_cache_paths(scene_path, cache_dir=cache_dir)
+        key = scene_path
+        if sensorless:
+            fingerprint = "sensorless-" + fingerprint
+            key = scene_path.with_name(scene_path.stem + ".sensorless.xml")
+        paths = model_cache_paths(key, cache_dir=cache_dir)
     except Exception as exc:
         log(f"[runtime] model cache fingerprint unavailable; compiling XML: {exc}")
-        return mujoco_module.MjModel.from_xml_path(str(scene_path))
+        return compile_scene()
 
     version = str(getattr(mujoco_module, "__version__", "unknown"))
     if _cache_metadata_matches(paths.metadata, fingerprint=fingerprint, mujoco_version=version):
         try:
             model = mujoco_module.MjModel.from_binary_path(str(paths.binary))
+            if sensorless and model.nsensor:
+                raise ValueError("Unexpected sensor channels")
         except Exception as exc:
             log(f"[runtime] cached MuJoCo model rejected; recompiling XML: {exc}")
         else:
@@ -55,7 +70,7 @@ def load_model_with_binary_cache(
             )
             return model
 
-    model = mujoco_module.MjModel.from_xml_path(str(scene_path))
+    model = compile_scene()
     try:
         _write_model_cache(
             mujoco_module=mujoco_module,

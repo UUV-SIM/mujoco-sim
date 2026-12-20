@@ -268,14 +268,25 @@ def test_cuda_assembly_passes_device_to_private_session(monkeypatch):
 
 @pytest.mark.parametrize("engine,device,expected", [
     ("newton-mujoco", "cuda", True), ("newton-mujoco", "cpu", True),
-    ("mujoco", "cpu", True), ("mujoco", "cuda", False), ("newton", "cpu", True),
-    ("legacy", "cpu", True), ("legacy", "cuda", False),
+    ("mujoco", "cpu", False), ("mujoco", "cuda", False), ("newton", "cpu", False),
+    ("legacy", "cpu", False), ("legacy", "cuda", False),
 ])
 def test_editor_and_session_share_assembly_capability(engine, device, expected):
     from uuv_mujoco.station_setup import supports_assembly
     row = {"engine": engine, "device": device}
     Setup().panel(None, row)
     assert row["assembly_supported"] is supports_assembly(engine, device) is expected
+
+
+def test_device_change_keeps_the_direct_force_controller():
+    from uuv_mujoco.pilot import Options
+
+    setup = Setup(direct_force_dt=.0005)
+    fields = {key: getattr(setup, key) for key in LOADOUT}
+    updated, launch = setup.reconfigure(fields, {}, {"device": "cuda"}, Options(profile=None))
+    assert updated == setup and updated.scene_config().dt == .0005
+    assert launch.device == "cuda" and launch.engine == "newton-mujoco"
+    assert updated.resolve_profile(None, launch.engine, launch.device) == "bluerov2_cfd"
 
 
 def test_tool_packet_does_not_survive_disarm_and_rearm_in_one_poll():

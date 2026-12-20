@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 import math
-from dataclasses import asdict, replace
+from dataclasses import replace
 from time import monotonic
 
 import numpy as np
 
+from ..physics.engines import require_engine
 from .arm import Arm
 from .control import hold
 from .echo import EchoConfig, Imager
@@ -18,8 +19,13 @@ from .record import Replay, intensity_digest
 class Session:
     """Only one execution path may advance the local timeline."""
 
-    def __init__(self, config, profile, trace=None, *, engine=None, device="cpu", physics_profile="bluerov2_cfd"):
-        self.engine = engine or ("newton-mujoco" if config and config.live_instruments else "legacy")
+    def __init__(self, config, profile, trace=None, *, engine=None, device="cpu", physics_profile="bluerov2_cfd",
+                 controller=None):
+        self.engine = require_engine(engine)
+        # SceneConfig predates station instruments. Preserve the original controls for those API calls.
+        if controller is None:
+            controller = "direct-force" if config and not config.live_instruments else "t200"
+        self.controller = controller
         self.device, self.physics_profile = device, physics_profile
         self._resources = ExitStack()
         self.epoch = 0
@@ -69,7 +75,8 @@ class Session:
         with ExitStack() as stage:
             from .mission_runtime import open_mission
             p = stage.enter_context(open_mission(config, engine=self.engine, device=self.device,
-                                                 physics_profile=self.physics_profile, echo=profile))
+                                                 physics_profile=self.physics_profile, echo=profile,
+                                                 controller=self.controller))
             mission = Mission(p, profile, epoch=self.epoch+1)
             # Prime on the simulation clock, without publishing an in-flight return.
             mission._scan(0., None)
@@ -117,7 +124,7 @@ class Session:
             raise ValueError("Invalid sonar rate")
         if span is not None and hz is None:
             raise ValueError("Sonar rate is required")
-        base = self.profile or (EchoConfig() if self.engine == "legacy" else EchoConfig.live(seed))
+        base = self.profile or (EchoConfig() if self.controller == "direct-force" else EchoConfig.live(seed))
         if span is not None and 2 * span * hz > base.sound_speed_m_s:
             raise ValueError("Sonar rate exceeds the two-way propagation limit")
         precise = self.config.precise_jaws if payload["tool"] == self.config.tool else None
@@ -328,7 +335,7 @@ class Session:
             "echo_range_m": self.profile.range_m if self.profile else None,
             "echo_hz": self.profile.hz if self.profile else None,
             "held": held, "lift": lift,
-            "epoch": self.epoch, "config": asdict(cfg), "task": cfg.fixture,
+            "epoch": self.epoch, "config": cfg.wire(), "task": cfg.fixture,
             "state": self.state, "phase": self.phase, "time": self.time,
             "elapsed": self.time-float(self.replay.times[0]) if self.replay else self.time,
             "duration": self.duration, "rate": self.rate, "replay": bool(self.replay),

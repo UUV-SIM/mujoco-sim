@@ -22,13 +22,32 @@ The [BlueROV2 station](../communication.md#viser) starts a passive native viewer
 
 ::: bridge.plant_link
 
+## Sensor layouts
+
+Pass the [JSON list](../communication.md#sensor-mounts) or a tuple of frozen `SensorMount` objects to `Setup(sensor_mounts=...)` or `SceneConfig(sensor_mounts=...)`. Each entry has `id`, `kind`, `position_m`, `quaternion_wxyz` and optional `role`. The parser returns an immutable tuple. A setup change replaces the complete list. Omitting `sensor_mounts` in a reconfiguration keeps the existing entries. Send `[]` to remove them.
+
+```python
+import json
+from pathlib import Path
+from uuv_mujoco.sensor_layout import parse_sensor_layout, sensor_layout_wire
+from uuv_mujoco.station_setup import Setup
+
+mounts = parse_sensor_layout(json.loads(Path("layout.json").read_text(encoding="utf-8")))
+setup = Setup(sensor_mounts=mounts)
+assert Setup.parse(setup.wire()) == setup
+assert setup.scene_config().sensor_mounts == mounts
+print(json.dumps(sensor_layout_wire(mounts)))
+```
+
+The native Zenoh topic is `uuv/bluerov2/sensor_<id>`. The finite observer exposes `named_samples[id]` and `measurements["sensor_" + id]`. Packets include `id`, `kind`, `role`, `run`, `epoch`, `generation`, `seq`, `valid`, `frame`, `units`, `values`, `capture_s`, `arrival_s` and `delivered_s`. Use the device sequence within its run, discard old generations and check validity before using values. The original channels remain available. The station sends named readings in `sensor_samples` and fetches JPEGs separately while the details panel is open.
+
 ## Newton and Zenoh
 
 ::: physics.engines
 
-::: physics.legacy.semi_implicit
+Use `uuv_mujoco.assembly_runtime.open_assembly(config, device="cpu")` for a scoped station assembly. The context manager accepts `device="cuda"` and `controller="direct-force"`. The T200 controller requires a 0.5 ms step. The public `uuv_mujoco.subsea.plant.Plant(config, device="cpu")` selects direct motor forces with lag. Close it after use. Neither entry point selects a second integrator.
 
-The previous import `physics.newton_step.NewtonStep` remains available for compatibility.
+The engine identifier is `newton-mujoco`. The engine policy rejects retired identifiers. A read-only recording exposes its original runtime metadata independently of that policy.
 
 ::: physics.newton_mujoco_step
 

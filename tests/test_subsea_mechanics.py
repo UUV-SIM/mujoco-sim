@@ -5,10 +5,11 @@ import mujoco as mj
 import numpy as np
 import pytest
 
+from uuv_mujoco.physics.newton_mujoco_step import NewtonMuJoCoStep
 from uuv_mujoco.subsea.arm import Arm, add_arm
 
 
-def model_fixture(kind='gripper', bar_x=None, gravity='0 0 0', *, detailed=False):
+def model_fixture(kind='gripper', bar_x=None, gravity='0 0 0', *, detailed=False, scene=None):
     root = ET.fromstring(f'<mujoco><compiler angle="radian"/><option timestep=".0005" gravity="{gravity}" integrator="implicitfast"/><worldbody><body name="base_link"><freejoint/><geom type="sphere" size=".03" mass="20"/></body></worldbody><actuator/></mujoco>')
     world = root.find('worldbody')
     base = world.find('body')
@@ -20,10 +21,15 @@ def model_fixture(kind='gripper', bar_x=None, gravity='0 0 0', *, detailed=False
         ET.SubElement(root, "asset")
         apply_contacts(root, base, asset_dir() / "newton")
     if bar_x is not None:
-        base.remove(base.find('freejoint'))
+        # Keep a Newton free root and fasten the load stand to the world.
+        ET.SubElement(root.find("equality"), "weld", name="stand", body1="base_link",
+                      solref=".001 1", solimp=".999 .9999 .00001")
         # Fixed load cell; reaction is integrated solver contact normal force.
         ET.SubElement(world, 'geom', name='load_cell', type='box', pos=f'{bar_x} -.092 -.077', size='.001 .015 .012', friction='0 0 0')
-    m = mj.MjModel.from_xml_string(ET.tostring(root, encoding='unicode'))
+    xml = ET.tostring(root, encoding="unicode")
+    if scene is not None:
+        scene.write_text(xml)
+    m = mj.MjModel.from_xml_string(xml)
     d = mj.MjData(m)
     mj.mj_forward(m, d)
     return m, d, Arm(m, kind)
@@ -44,14 +50,17 @@ def test_tip_opening_independent_kinematics():
     assert arm.state(d)["aperture_mm"] == pytest.approx(62., abs=.001)
 
 
-def test_floating_base_reaction_and_forward_kinematics():
-    m, d, arm = model_fixture('arm')
+def test_floating_base_reaction_and_forward_kinematics(tmp_path):
+    path = tmp_path / "arm.xml"
+    m, d, arm = model_fixture("arm", scene=path)
+    step = NewtonMuJoCoStep(mj, m, path, composed=True)
+    arm.contact_data = step.contact_data
     mj.mj_forward(m, d)
     assert d.site('tool_tip').xpos == pytest.approx([.20+.30+.235+.050, 0, -.105])
     arm.command([.4, 0, 0, 0])
     arm.apply(d, [0, 0, 0])
     d.xfrc_applied[:] = 0
-    mj.mj_step(m, d)
+    step.mj_step(m, d)
     assert d.qvel[m.jnt_dofadr[arm.joints[0]]] > 0
     assert d.qvel[5] < 0
     mj.mj_forward(m, d)
@@ -79,8 +88,11 @@ def test_drag_dissipates_and_buoyancy_matches_gravity():
         assert d.xfrc_applied[body, :3] == pytest.approx(-arm.buoyant_mass[body]*m.opt.gravity)
 
 
-def load_cell_force(bar_x, *, detailed=False):
-    m, d, arm = model_fixture(bar_x=bar_x, detailed=detailed)
+def load_cell_force(bar_x, tmp_path, *, detailed=False):
+    path = tmp_path / "cell.xml"
+    m, d, arm = model_fixture(bar_x=bar_x, detailed=detailed, scene=path)
+    step = NewtonMuJoCoStep(mj, m, path, composed=True)
+    arm.contact_data = step.contact_data
     for joint in arm.jaws:
         d.qpos[m.jnt_qposadr[joint]] = m.jnt_range[joint, 1]
     d.joint("newton_stroke").qpos[0] = .0135
@@ -89,27 +101,27 @@ def load_cell_force(bar_x, *, detailed=False):
     for _ in range(6000):
         d.xfrc_applied[:] = 0
         arm.apply(d, [0, 0, 0])
-        mj.mj_step(m, d)
+        step.mj_step(m, d)
     force = 0.
     wrench = np.zeros(6)
     geom = m.geom('load_cell').id
-    for i, contact in enumerate(d.contact):
+    for i, contact in enumerate(step.contact_data.contact):
         if geom in (contact.geom1, contact.geom2):
-            mj.mj_contactForce(m, d, i, wrench)
+            mj.mj_contactForce(m, step.contact_data, i, wrench)
             force += wrench[0]
     return force
 
 
 @pytest.mark.parametrize('axial,expected', [(.067, 97.), (.045, 124.)])
-def test_grip_load_cell_combined_normal(axial, expected):
-    force = load_cell_force(.034 + .235 + axial)
+def test_grip_load_cell_combined_normal(axial, expected, tmp_path):
+    force = load_cell_force(.034 + .235 + axial, tmp_path)
     assert force == pytest.approx(expected, rel=.15)
 
 @pytest.mark.parametrize('axial,expected', [(.067, 97.), (.045, 124.)])
-def test_sectioned_cad_grip_load_cell(axial, expected):
+def test_sectioned_cad_grip_load_cell(axial, expected, tmp_path):
     from uuv_mujoco.subsea.hardware import asset_dir
 
     if not (asset_dir() / 'catalogue.json').is_file():
         pytest.skip("Requires locally prepared manufacturer CAD")
-    force = load_cell_force(.034 + .235 + axial, detailed=True)
+    force = load_cell_force(.034 + .235 + axial, tmp_path, detailed=True)
     assert force == pytest.approx(expected, rel=.15)

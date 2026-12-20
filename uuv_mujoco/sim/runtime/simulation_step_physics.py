@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import time
 
-import mujoco
-
 from .simulation_step_timing import record_step_phase
 from .physics_step_guard import step_with_reset_guard
 
@@ -22,7 +20,10 @@ def apply_common_step_physics(
     if journal is not None and thruster_due and not is_paused:
         journal.mask |= journal.MOTOR
     thr_dt = thruster_dt if not is_paused else 0.0
+    direct_forces = getattr(owner, "direct_forces", None)
     if getattr(owner.mujoco, "resident_cuda", False):
+        if direct_forces is not None:
+            raise ValueError("Direct forces cannot share the resident T200 and hull load path")
         # PWM decoding, hold/release and observation clocks remain on the host.
         # The captured plant applies both site and hull loads before integration.
         if auto_release_initial_hold:
@@ -43,8 +44,7 @@ def apply_common_step_physics(
         owner.emit_thruster_debug()
         owner.enforce_descent_contract()
         return
-    legacy = getattr(owner, "legacy", None)
-    if thruster_due and legacy is None:
+    if thruster_due and direct_forces is None:
         started = time.perf_counter()
         owner.update_thruster_forces(thr_dt)
         if journal is not None:
@@ -58,10 +58,10 @@ def apply_common_step_physics(
     owner.process_pending_initial_depth_release()
     owner.apply_initial_depth_hold()
     started = time.perf_counter()
-    if legacy is None:
+    if direct_forces is None:
         owner.apply_underwater_wrench(owner.model.opt.timestep if not is_paused else 0.0)
     elif not is_paused:
-        legacy.prepare_step(owner)
+        direct_forces.prepare_step(owner)
     if getattr(owner, "payload", None) is not None and not is_paused:
         owner.payload.apply()
     record_step_phase(owner, "wrenches", time.perf_counter() - started)
@@ -71,15 +71,6 @@ def apply_common_step_physics(
     if not is_paused:
         started = time.perf_counter()
         step_with_reset_guard(owner.mujoco, owner.model, owner.data, getattr(owner, "contact_counts", None))
-        if owner.mujoco is mujoco:
-            # Position refresh invalidates the native solver's force addresses.
-            contacts = getattr(owner, "native_contact_data", None)
-            if contacts is not None:
-                mujoco.mj_copyData(contacts, owner.model, owner.data)
-            # mj_step integrates after evaluating transforms. Refresh the next
-            # load inputs without solving for acceleration or advancing again.
-            mujoco.mj_fwdPosition(owner.model, owner.data)
-            mujoco.mj_fwdVelocity(owner.model, owner.data)
         record_step_phase(owner, "mj_step", time.perf_counter() - started)
         owner.apply_initial_depth_hold()
 

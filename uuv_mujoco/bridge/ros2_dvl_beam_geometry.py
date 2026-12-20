@@ -124,7 +124,7 @@ def _ray_hits(query: _BeamQuery, groups: np.ndarray):
 
 
 def bottom_track(model: mujoco.MjModel, data: mujoco.MjData,
-                 site: str = "dvl_site", base: str = "base_link", *, surface_z: float = 0.):
+                 site: str = "dvl_site", base: str = "base_link", *, surface_z: float = 0., directions=None):
     """Return tracked ranges, incidences and rejection reasons at the sampled waterline.
 
     The site orientation maps A50 FRD beam directions into world coordinates.
@@ -142,7 +142,8 @@ def bottom_track(model: mujoco.MjModel, data: mujoco.MjData,
     query = None
     if origin[2] < surface_z:
         rotation = np.asarray(data.site_xmat[site_id], dtype=float).reshape(3, 3)
-        query = _BeamQuery(model, data, origin, rotation, base_id, beam_directions_frd())
+        query = _BeamQuery(model, data, origin, rotation, base_id,
+                           beam_directions_frd() if directions is None else directions)
     hits = beam_returns(query)
     return (*hits.tracked, hits.reasons)
 

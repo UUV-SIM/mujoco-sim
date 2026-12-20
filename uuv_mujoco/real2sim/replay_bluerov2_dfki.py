@@ -1,4 +1,4 @@
-"""Replay DFKI BlueROV2 servo PWM through the production MuJoCo runtime."""
+"""Replay DFKI BlueROV2 servo PWM through the production Newton SolverMuJoCo runtime."""
 
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ def verify_tracking_start(initial, release, depth_reference, target_depth):
     }
 
 
-def record_state(initial, stamp: float, floor: int, attitude_deg) -> list[float]:
+def record_state(initial, stamp: float, floor: int, attitude_deg, driver=None) -> list[float]:
     data = initial.data
     rotation = data.xmat[initial.base_id].reshape(3, 3)
     roll, pitch, yaw = attitude_deg(rotation, data.xquat[initial.base_id])
@@ -112,10 +112,24 @@ def record_state(initial, stamp: float, floor: int, attitude_deg) -> list[float]
     body_velocity = (rotation.T @ twist[:3]) * AXES
     body_rate = twist[3:] * AXES
     position = initial.base_origin_world()
-    floor_contacts = sum(floor in (contact.geom1, contact.geom2) for contact in data.contact)
+    # The initial sample predates the first solve. Subsequent samples must
+    # reflect solver contacts even when the display state is refreshed.
+    if driver is None:
+        solved = data
+    elif getattr(driver, "resident_cuda", False) or getattr(driver, "host_cuda", False):
+        solved = None
+    else:
+        solved = driver.contact_data
+    if solved is not None:
+        contacts = int(solved.ncon)
+        floor_contacts = sum(floor >= 0 and floor in (c.geom1, c.geom2) for c in solved.contact)
+    else:
+        from sim.runtime.physics_step_guard import solver_contacts
+        contacts = solver_contacts(driver, data)
+        floor_contacts = sum(floor >= 0 and floor in (a, b) for a, b, *_ in driver.contact_samples())
     return [stamp, *body_velocity[:2], initial.water_surface_z - position[2],
             roll, -pitch, 90.0 - yaw, body_velocity[2], *body_rate, *position,
-            floor_contacts, data.ncon]
+            floor_contacts, contacts]
 
 
 def run(args: argparse.Namespace) -> None:
@@ -129,6 +143,12 @@ def run(args: argparse.Namespace) -> None:
         raise ValueError("Positive start depth and a nonempty replay window are required")
     sys.path.insert(0, str(RUNTIME))
     from sim.runtime.vehicle_manifest import load_vehicle_manifest, parse_thrusters
+    from sim.runtime.physics_step_guard import solver_contacts
+    from physics.engines import select_engine, _use_cuda_graph
+
+    engine = select_engine(args, replay=True)
+    device = getattr(args, "device", "cpu")
+    graph = _use_cuda_graph(engine, device, getattr(args, "cuda_graph", None))
 
     manifest_path = getattr(args, "vehicle_manifest", None)
     tracking_start = getattr(args, "tracking_start", False)
@@ -168,6 +188,7 @@ def run(args: argparse.Namespace) -> None:
         def attitude_deg(rotation, _quaternion):
             return Rotation.from_matrix(rotation).as_euler("xyz", degrees=True)
     command = [
+        "--engine", engine, "--device", device, "--cuda-graph" if graph else "--no-cuda-graph",
         "--vehicle", "custom" if manifest else "bluerov2_standard", "--headless",
         "--pwm-layout", "standard" if manifest else args.pwm_layout,
         "--scene", str(scene), "--profile", args.profile,
@@ -194,6 +215,7 @@ def run(args: argparse.Namespace) -> None:
     runner, initial, controls, setup, steps, profile = create_runtime(runner_args)
     assert controls.ros_bridge_runtime.get() is None and profile.perf_cfg["direct"]
     physics = setup.physics
+    driver = steps.step_runtime.mujoco
     floor = runner.mujoco.mj_name2id(initial.model, runner.mujoco.mjtObj.mjOBJ_GEOM, "pool_floor")
     dt = float(initial.model.opt.timestep)
     origin = float(initial.data.time)
@@ -251,10 +273,10 @@ def run(args: argparse.Namespace) -> None:
                     delay = wall_start + (stamp - start) / playback_rate - time.monotonic()
                     if delay > 0:
                         time.sleep(delay)
-                if data.ncon and first_contact is None:
+                if first_contact is None and solver_contacts(driver, data):
                     first_contact = stamp
                 if stamp >= next_sample - 1e-9 or stamp >= end - 1e-9:
-                    writer.writerow(record_state(initial, stamp, floor, attitude_deg))
+                    writer.writerow(record_state(initial, stamp, floor, attitude_deg, driver))
                     next_sample += .01
         if not packets:
             raise RuntimeError("No measured motor packet was applied")
@@ -266,6 +288,7 @@ def run(args: argparse.Namespace) -> None:
         np.savetxt(args.output / "packets.csv", packets, delimiter=",", comments="",
                    header="applied_s,original_s,row", fmt=("%.9f", "%.9f", "%d"))
         result = dict(
+            engine=engine, device=device, cuda_graph=graph,
             complete=stamp >= end - 1e-9, vehicle="custom" if manifest else "bluerov2_standard",
             start_s=start, end_s=stamp, timestep_s=dt,
             elapsed_wall_s=time.monotonic() - wall_start, source_packets=len(packets),
@@ -292,6 +315,8 @@ def run(args: argparse.Namespace) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--cuda-graph", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--pwm", type=Path, required=True)
     parser.add_argument("--real", type=Path, required=True)
     parser.add_argument("--voltage", type=Path, required=True)

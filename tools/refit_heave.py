@@ -131,7 +131,7 @@ def trial_windows(bags, root, name, trial, seeded, engine, confirm):
 def training_task(args):
     bags, root, name, trial, seeded = args
     cal.validate_split([trial], "training")
-    return name, trial_windows(bags, root, name, trial, seeded, "mujoco", False)
+    return name, trial_windows(bags, root, name, trial, seeded, "newton-mujoco", False)
 
 
 def choose(scores):
@@ -157,7 +157,7 @@ def search(bags, output, workers):
         save(output / f"{name}.json", {"offline_candidate": profile})
     contract = dict(sources=provenance(bags), horizons_s=cal.HORIZONS, scales=SCALES,
                     training=cal.TRAINING, regression=cal.EVALUATION, fractions=cal.replay.FRACTIONS,
-                    regression_independent=False, deployed=False, engine="mujoco",
+                    regression_independent=False, deployed=False, engine="newton-mujoco",
                     versions={k: version(k) for k in ("mujoco", "numpy", "scipy", "rosbags", "newton", "warp-lang")},
                     selection="minimum training objective, then lexicographic candidate name",
                     profile_hashes={k: cal.sha256(output / f"{k}.json") for k in candidates},
@@ -234,7 +234,7 @@ def main():
     parser.add_argument("bags", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--workers", type=int, default=1)
-    parser.add_argument("--engine", choices=("mujoco", "newton-mujoco"), default="newton-mujoco")
+    parser.add_argument("--engine", choices=("newton-mujoco",), default="newton-mujoco")
     args = parser.parse_args()
     setup_environment()
     if args.mode == "search":

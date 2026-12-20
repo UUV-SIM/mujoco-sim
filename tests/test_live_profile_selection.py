@@ -11,6 +11,21 @@ from uuv_mujoco.station_setup import LOADOUT, Setup
 from uuv_mujoco.subsea.scene import WORLDS
 
 
+def test_bench_resolves_omitted_profile_without_mutating_options(monkeypatch):
+    from uuv_mujoco import pilot
+
+    @contextmanager
+    def session(options, setup):
+        assert setup == Setup()
+        yield options
+
+    monkeypatch.setattr(pilot, "_session", session)
+    requested = Options(profile=None)
+    with pilot.bench(requested) as resolved:
+        assert resolved.profile == LIVE_PROFILE
+        assert requested.profile is None
+
+
 def select(*flags):
     args = simulator.parser().parse_args(flags)
     setup = simulator.selection(args)
@@ -30,11 +45,11 @@ def test_only_omission_selects_live(flags):
     ("--vehicle", "heavy"), ("--vehicle", "scout"), ("--tool", "arm"), ("--tool", "gripper"),
     ("--current", "0", "0", ".00001"), ("--world", "wreck", "--vehicle", "heavy"), ("--simple",),
     ("--device", "cuda", "--tool", "arm"), ("--device", "cuda", "--world", "wreck", "--simple"),
-    ("--engine", "mujoco"), ("--engine", "newton"), ("--engine", "legacy"),
+    ("--controller", "direct-force"),
 ])
 def test_incompatible_assemblies_preserve_stock_and_reject_forced_live(flags):
     assert select(*flags)[0].profile == "bluerov2_cfd"
-    with pytest.raises(ValueError, match="R147|legacy"):
+    with pytest.raises(ValueError, match="R147|Direct-force"):
         select(*flags, "--profile", LIVE_PROFILE)
 
 
@@ -100,7 +115,10 @@ def test_apply_and_reset_resolve_before_scene_and_session(monkeypatch):
 def test_reconfigure_uses_new_device_and_current_and_keeps_explicit_profile():
     setup = Setup()
     fields = {k: getattr(setup, k) for k in LOADOUT}
-    for changes in ({"engine": "mujoco"}, {"current": [0., .1, 0.]},
+    for engine in ("mujoco", "newton", "legacy"):
+        with pytest.raises(ValueError, match="SolverMuJoCo"):
+            setup.reconfigure(fields, {}, {"engine": engine}, Options(profile=None))
+    for changes in ({"current": [0., .1, 0.]},
                     {"device": "cuda", "current": [0., .1, 0.]}):
         with pytest.raises(ValueError, match="R147"):
             setup.reconfigure(fields, {}, changes, Options(profile=LIVE_PROFILE))

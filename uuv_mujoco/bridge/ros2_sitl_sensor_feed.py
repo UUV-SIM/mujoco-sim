@@ -19,6 +19,8 @@ def build_and_send_sitl_sensor_snapshot(self, data: mujoco.MjData) -> Ros2Sensor
 
     source = getattr(self, "sensor_input", None)
     inputs = None if source is None else source.capture(data)
+    if getattr(self, "mounted_sensors", None) is not None:
+        self.mounted_sensors.inputs = inputs
     base = build_base_kinematic_state(self, data, inputs)
     if base is None:
         return None

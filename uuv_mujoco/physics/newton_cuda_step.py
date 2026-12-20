@@ -1,5 +1,6 @@
 """Resident Newton/MJWarp plant and a synchronized single-vehicle sensor mirror."""
 
+from copy import copy
 from pathlib import Path
 import time
 
@@ -9,9 +10,9 @@ from newton.solvers import SolverMuJoCo
 import numpy as np
 import warp as wp
 
-from .newton_mujoco_step import _free_joints, _validate_import, _write_free_joint
+from .newton_mujoco_step import _bind_root_inertia, _builder, _free_joints, _validate_import, _write_free_joint
 from .warp_t200 import WarpT200
-from .warp_vehicle_hull import WarpVehicleHull
+from .warp_vehicle_hull import resident_hull
 
 
 def _cuda_device(requested="cuda:0"):
@@ -160,14 +161,7 @@ class NewtonCudaPlant:
         self.motors = WarpT200(physics.thruster_actuator_runtime, ids, device)
         self.errors = wp.zeros(worlds, dtype=int, device=device)
         wrench = physics.underwater_wrench_runtime
-        if wrench.cpu_fluid is not None:
-            from .r147 import Loads
-            from .warp_r147 import WarpR147
-            if not isinstance(wrench.cpu_fluid, Loads):
-                raise ValueError("Requested CPU fluid law has no device implementation")
-            self.hull = WarpR147(wrench, ids, device, self.motors, self.errors)
-        else:
-            self.hull = WarpVehicleHull(wrench, ids, device)
+        self.hull = resident_hull(wrench, ids, device, self.motors, self.errors)
         self.targets = wp.zeros((worlds, self.motors.nu), dtype=float, device=device)
         self.motor_dt = wp.full(worlds, value=-1., dtype=float, device=device)
         self.ticks = wp.zeros(worlds, dtype=int, device=device)
@@ -253,6 +247,7 @@ class NewtonCudaPlant:
 class NewtonCudaStep:
     """Bridge a causal one-step CUDA plant to existing host sensor schedules."""
 
+    newton_mujoco = True
     resident_cuda = True
 
     _tick_time = None
@@ -403,3 +398,132 @@ class NewtonCudaStep:
         if p.steps == 4 or p.steps % 20000 == 0:
             print(f"[physics] CUDA tick={p.steps} graphs={len(p.graphs)} command_bytes={self.upload_bytes} "
                   f"mirror_bytes={p.steps*p.view.nbytes} stream_wait_s={self.sync_s:.6f}", flush=True)
+
+
+class NewtonCudaHostStep:
+    """Run a single CUDA world with host-evaluated controls and Cartesian loads.
+
+    This adapter uses neither WarpT200 nor a resident hull. Its input state,
+    including externally imposed poses and arm brakes, is refreshed every tick.
+    """
+
+    newton_mujoco = True
+    resident_cuda = False
+    host_cuda = True
+    _tick_time = None
+
+    def __init__(self, module, model, scene, *, graph):
+        self.mj, self.model, self.graph = module, model, graph
+        self.device = device = _cuda_device()
+        self.dt = float(model.opt.timestep)
+        template = _builder(newton, model)
+        SolverMuJoCo.register_custom_attributes(template)
+        template.add_mjcf(str(Path(scene).resolve()), ctrl_direct=True)
+        _bind_root_inertia(module, template, model)
+        builder = _builder(newton, model)
+        SolverMuJoCo.register_custom_attributes(builder)
+        builder.replicate(template, copy_count=1, separate_worlds=True)
+        rigid = self.rigid = builder.finalize(device=device)
+        self.solver = SolverMuJoCo(rigid, use_mujoco_cpu=False, use_mujoco_contacts=True,
+                                  integrator="implicit", density=0., viscosity=0.)
+        _validate_import(module, model, self.solver.mj_model, composed=True)
+        # Fluid coefficients and wind may change every tick. Evaluate only
+        # the passive fluid term on the query model and disable it in MJWarp.
+        self.fluid = bool(model.opt.density or model.opt.viscosity)
+        source = model
+        if self.fluid:
+            source = copy(model)
+            source.opt.density = source.opt.viscosity = 0.
+            self.jac = np.empty((model.nbody - 1, 6, model.nv))
+        _bind_assembly(self.solver, source, 1, device)
+        self.data = d = self.solver.mjw_data
+        if (self.solver.use_mujoco_cpu or d.nworld != 1 or rigid.body_count != model.nbody - 1
+                or any(a.device != device or a.shape != (1, width) for a, width in (
+                    (d.qpos, model.nq), (d.qvel, model.nv), (d.qacc, model.nv), (d.ctrl, model.nu)))):
+            raise RuntimeError("Expected a matching Newton CUDA world for host loads")
+        self.src, self.dst, self.control = rigid.state(), rigid.state(), rigid.control()
+        self.free_joints = _free_joints(module, model)
+        self.rot = np.empty(9)
+        self.contact_count = 0
+        self.steps = 0
+        self.capture = None
+        self.last_time = None
+        print(f"[physics] Newton SolverMuJoCo CUDA ready device={device} graph={int(graph)} "
+              f"loads=host passive_fluid={int(self.fluid)}", flush=True)
+
+    def __getattr__(self, name):
+        return getattr(self.mj, name)
+
+    def contact_samples(self):
+        if self.contact_count:
+            from .warp_payload import contact_samples
+            yield from contact_samples(self, self.contact_count)
+
+    def _loads(self, model, data):
+        loads = data.xfrc_applied[1:]
+        if not self.fluid:
+            return loads
+        # A non-integrating passive evaluation preserves geom-specific drag
+        # and lift, excluding damping, springs and gravity compensation.
+        self.mj.mj_passive(model, data)
+        for body, jac in enumerate(self.jac, 1):
+            self.mj.mj_jacBodyCom(model, data, jac[:3], jac[3:], body)
+        mapping = self.jac.reshape(-1, model.nv).T
+        forces, _, rank, _ = np.linalg.lstsq(mapping, data.qfrc_fluid, rcond=None)
+        if rank != model.nv or not np.allclose(mapping @ forces, data.qfrc_fluid):
+            raise ValueError("Unable to represent the requested fluid loads at body COMs")
+        return loads + forces.reshape(-1, 6)
+
+    def _integrate(self):
+        newton.eval_fk(self.rigid, self.src.joint_q, self.src.joint_qd, self.src)
+        self.solver.step(self.src, self.dst, self.control, None, self.dt)
+
+    def mj_step(self, model, data):
+        if model is not self.model or model.opt.timestep != self.dt or np.any(data.qfrc_applied):
+            raise ValueError("Expected unchanged scene, timestep and Cartesian loading")
+        q, v = data.qpos.copy(), data.qvel.copy()
+        for qi, vi, com in self.free_joints:
+            _write_free_joint(self.mj, self.rot, data, q, v, qi, vi, com)
+        loads = self._loads(model, data)
+        if not all(np.isfinite(x).all() for x in (q, v, data.ctrl, loads, data.time)):
+            raise ValueError("Nonfinite CUDA state, commands or forces")
+        self.src.joint_q.assign(q.astype(np.float32))
+        self.src.joint_qd.assign(v.astype(np.float32))
+        self.src.body_f.assign(loads.astype(np.float32))
+        self.control.mujoco.ctrl.assign(data.ctrl.astype(np.float32))
+        for name in ("qpos_spring", "jnt_stiffness", "dof_damping"):
+            getattr(self.solver.mjw_model, name).assign(getattr(model, name).astype(np.float32)[None, :])
+        d = self.data
+        if model.neq:
+            d.eq_active.assign(data.eq_active[None, :])
+        if self.last_time != data.time:
+            d.qacc_warmstart.zero_()
+        d.time.fill_(float(data.time))
+        if self.graph and self.steps >= 2:
+            if self.capture is None:
+                with wp.ScopedCapture(device=self.device) as capture:
+                    self._integrate()
+                self.capture = capture.graph
+            wp.capture_launch(self.capture)
+        else:
+            self._integrate()
+        # Read the solved world before refreshing the query model. Never
+        # integrate a second time on the host or replay a failed launch.
+        wp.synchronize_stream(wp.get_stream(self.device))
+        self.contact_count = int(d.nacon.numpy()[0])
+        if d.overflow.numpy().any() or not 0 <= self.contact_count <= d.naconmax:
+            raise RuntimeError("MJWarp contact or constraint overflow")
+        position, velocity, acceleration = (array.numpy()[0] for array in (d.qpos, d.qvel, d.qacc))
+        if not all(np.isfinite(x).all() for x in (position, velocity, acceleration)):
+            raise RuntimeError("Nonfinite MJWarp output")
+        data.qpos[:3] += position[:3] - q[:3].astype(np.float32)
+        data.qpos[3:] = position[3:]
+        data.qvel[:] = velocity
+        data.qacc[:] = acceleration
+        data.time += self.dt
+        if self._tick_time is not None:
+            data.time = self._tick_time(data.time)
+        self.last_time = data.time
+        self.steps += 1
+        self.mj.mj_fwdPosition(model, data)
+        self.mj.mj_fwdVelocity(model, data)

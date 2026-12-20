@@ -170,7 +170,7 @@ def _setup(streams, t0, profile_path, worlds):
         raise ValueError('Pressure outside replay tank')
     velocity = fit.heave_velocity(streams, t0)
     scene = RUNTIME/'scenes/bluerov2_dfki_scene.xml'
-    args = ['--engine', 'mujoco', '--headless', '--vehicle', 'bluerov2_standard',
+    args = ['--engine', 'newton-mujoco', '--headless', '--vehicle', 'bluerov2_standard',
             '--scene', str(scene), '--profile', 'offline_candidate', '--profile-file', str(profile_path),
             '--pwm-layout', 'dfki', '--initial-bar30-depth-m', str(depth),
             '--initial-rpy-rad', *map(np.format_float_positional, seed[:3]), '--hold-initial-depth-until-release',

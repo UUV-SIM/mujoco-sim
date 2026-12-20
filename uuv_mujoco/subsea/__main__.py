@@ -6,6 +6,17 @@ import json
 import sys
 from pathlib import Path
 
+from ..assembly_runtime import CONTROLLERS
+from ..physics.engines import DEFAULT_ENGINE, ENGINES, require_engine
+
+
+def _solver_options(parser, controller):
+    parser.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE,
+                        help="Newton SolverMuJoCo")
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--controller", choices=CONTROLLERS, default=controller,
+                        help="T200 inverse curve or direct motor force with lag")
+
 
 def _scene_options(parser, *, station=False):
     from .scene import TOOLS, VEHICLES, WORLDS
@@ -17,14 +28,12 @@ def _scene_options(parser, *, station=False):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--offset", type=float, default=0., help="Initial sway offset in metres")
     parser.add_argument("--current", type=float, nargs=3, default=(0., 0., 0.), metavar=("E", "N", "U"))
-    engines = ("mujoco", "newton-mujoco", "legacy", "newton")
-    parser.add_argument("--engine", choices=engines, default="newton-mujoco",
-                        help="Shared physics or the original legacy mission controller")
-    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    _solver_options(parser, "t200")
     parser.add_argument("--profile", help="Override automatic physics selection (live R147 for unladen "
                         "Standard CAD in still water on any map with CPU or CUDA SolverMuJoCo, otherwise bluerov2_cfd)"
                         if station else "Shared physics profile, default bluerov2_cfd")
-    parser.add_argument("--dt", type=float, help="Shared step is 0.0005 s, legacy defaults to 0.002 s")
+    parser.add_argument("--dt", type=float, help="Live step is 0.0005 s. Direct-force trials default to 0.002 s")
+    parser.add_argument("--sensor-layout", type=Path, help="UTF-8 JSON list of hull-local sensor mounts")
     parser.add_argument("--no-dvl", action="store_true", help="Omit the bottom tracking sensor")
     parser.add_argument("--echo-tilt", type=int, choices=(5, 20), help="ECHO mount tilt in degrees down")
     parser.add_argument("--simple", action="store_true", help="Use a reduced-detail vehicle")
@@ -41,14 +50,14 @@ def resolve(args):
     from .echo import EchoConfig
     from .scene import SceneConfig
 
-    shared = args.engine != "legacy"
-    if args.device == "cuda" and args.engine != "newton-mujoco":
-        raise ValueError("CUDA requires the shared Newton SolverMuJoCo engine")
-    if not shared and args.profile is not None:
-        raise ValueError("The legacy controller has no station physics profile")
-    dt = args.dt if args.dt is not None else (.0005 if shared else .002)
-    if shared and dt != .0005:
-        raise ValueError("Shared missions require --dt 0.0005. Use --engine legacy for the original clock.")
+    require_engine(args.engine)
+    direct = args.controller == "direct-force"
+    if direct and args.profile is not None:
+        raise ValueError("Direct-force control uses its original trim and drag")
+    finite = getattr(args, "headless", getattr(args, "action", None) == "run")
+    dt = args.dt if args.dt is not None else (.002 if direct and finite else .0005)
+    if dt != .0005 and not (direct and finite):
+        raise ValueError("Only headless direct-force missions accept a step other than 0.0005 s")
     if args.no_sonar and any(x is not None for x in (args.span, args.hz, args.echo_tilt)):
         raise ValueError("Cannot configure the disabled ECHO imager")
     world = args.world or ("pool" if args.task == "lift" else "pipeline")
@@ -58,17 +67,17 @@ def resolve(args):
                          "lift": "gripper"}[task]
     cfg = SceneConfig(world=world, tool=tool, vehicle=args.vehicle, fixture=task,
                       seed=args.seed, current=tuple(args.current), dt=dt, dvl=not args.no_dvl,
-                      live_instruments=shared, echo_mount_deg=args.echo_tilt or (5 if shared and not args.no_sonar else None),
+                      live_instruments=True, echo_mount_deg=args.echo_tilt or (5 if not direct and not args.no_sonar else None),
                       cad=not args.simple, sonar=not args.no_sonar,
                       precise_jaws=None if args.jaw_contact is None else args.jaw_contact == "cad",
                       resistance=args.resistance, start_offset=args.offset, locked=args.locked)
     if not cfg.sonar:
         return cfg, None
     span = args.span if args.span is not None else 10.
-    hz = args.hz if args.hz is not None else (5. if shared else 10.)
+    hz = args.hz if args.hz is not None else (10. if direct else 5.)
     if not .20 < span <= 200. or not 0 < hz <= 25.:
         raise ValueError("ECHO requires range in (0.2, 200] m and rate in (0, 25] Hz")
-    sensor = EchoConfig.live if shared else EchoConfig
+    sensor = EchoConfig if direct else EchoConfig.live
     profile = sensor(seed=args.seed, hz=hz, range_m=span, mode="near" if span <= 30 else "far")
     return cfg, profile
 
@@ -94,8 +103,7 @@ def parser():
     _scene_options(run)
     _record_options(run)
     test = sub.add_parser("matrix", help="Run the common mission benchmark and controls")
-    test.add_argument("--engine", choices=("mujoco", "newton-mujoco", "legacy"), default="legacy")
-    test.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    _solver_options(test, "direct-force")
     test.add_argument("--cross-current", action="store_true",
                       help="Pair still water and both signs of 0.10 m/s cross-flow for each seed")
     _output(test)
@@ -151,7 +159,8 @@ def compatibility(argv):
             result = prepare(args.archives, args.out)
         elif args.action == "matrix":
             from .suite import matrix
-            report = matrix(args.out, cross_current=args.cross_current, engine=args.engine, device=args.device)
+            report = matrix(args.out, cross_current=args.cross_current, engine=args.engine, device=args.device,
+                            controller=args.controller)
             result = {k: v for k, v in report.items() if k != "rows"}
         elif args.action == "field":
             from .field import compare_field

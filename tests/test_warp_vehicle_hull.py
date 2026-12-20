@@ -17,7 +17,7 @@ def device(request):
 
 
 def _plant(profile):
-    _, initial, _, setup, _, _ = load_plant(["--headless", "--engine", "mujoco", "--profile", profile])
+    _, initial, _, setup, _, _ = load_plant(["--headless", "--engine", "newton-mujoco", "--profile", profile])
     return initial, setup.physics.underwater_wrench_runtime
 
 

@@ -20,6 +20,18 @@ def echo_profile(frame):
                 bins=config.bins, beams=config.beams, frequency_khz=config.frequency_khz)
 
 
+def echo_values(frame):
+    """Encode an already modeled ECHO return without issuing another ping."""
+    jpeg = None
+    if frame.valid:
+        from PIL import Image
+        from uuv_mujoco.subsea.echo import fan_rgb
+        output = BytesIO()
+        Image.fromarray(fan_rgb(frame, width=560, gain_db=8.)).save(output, format="JPEG", quality=90)
+        jpeg = b64encode(output.getvalue()).decode("ascii")
+    return dict(jpeg=jpeg, profile=echo_profile(frame))
+
+
 def echo_key(run):
     return f"uuv/station/{run}/echo"
 
@@ -31,7 +43,7 @@ def jaw_normal_sum(arm, data):
 
 
 class AssemblyObservations:
-    def __init__(self, model, setup, arm, send, *, seed=0, owner=None):
+    def __init__(self, model, setup, arm, send, *, seed=0, owner=None, echo_site=None, executor=None):
         self.owner = owner
         self.epoch = self.lost = 0
         self.model, self.arm, self.send = model, arm, send
@@ -40,19 +52,21 @@ class AssemblyObservations:
         self.captures = 0
         self.on_delivery = None
         self.job = None
-        self.executor = None
+        self.executor = executor
+        self._owns_executor = executor is None
         self.imager = self.delivered_echo = None
-        if setup.sonar == "echo":
+        if echo_site is not None or setup.sonar == "echo":
             from uuv_mujoco.subsea.echo import Imager, EchoConfig
             span = getattr(setup, "echo_range_m", 10.)
-            self.imager = Imager(model, EchoConfig.live(seed, range_m=span, hz=getattr(setup, "echo_hz", 5.),
-                                                        mode="near" if span <= 30 else "far"))
+            config = EchoConfig.live(seed, site=echo_site or "echo_site", range_m=span,
+                                     hz=getattr(setup, "echo_hz", 5.),
+                                     mode="near" if span <= 30 else "far")
+            self.imager = Imager(model, config)
             self.snapshot = mujoco.MjData(model)
-            self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="echo")
+            if self._owns_executor:
+                self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="echo")
 
     def _image(self, sequence, surface, positioned):
-        from PIL import Image
-        from uuv_mujoco.subsea.echo import fan_rgb
         if not positioned:
             mujoco.mj_forward(self.model, self.snapshot)
         frame = self.imager.capture(self.snapshot, sequence, self.epoch, surface_z=surface)
@@ -65,13 +79,8 @@ class AssemblyObservations:
                              float(np.arctan2(rotation[1, 0], rotation[0, 0])),
                              float(position[1]), float(position[0]), rotation[:2, :2].copy())
         self.captured_echo = frame
-        jpeg = None
-        if frame.valid:
-            output = BytesIO()
-            Image.fromarray(fan_rgb(frame, width=560, gain_db=8.)).save(output, format="JPEG", quality=90)
-            jpeg = b64encode(output.getvalue()).decode("ascii")
         return dict(seq=int(sequence), epoch=self.epoch, valid=frame.valid, capture_s=frame.capture_s,
-                    wave_return_s=frame.arrival_s, jpeg=jpeg, profile=echo_profile(frame))
+                    wave_return_s=frame.arrival_s, **echo_values(frame))
 
     def reply_echo(self, query, key):
         """Copy linear intensity only on demand, outside the physics thread."""
@@ -98,16 +107,20 @@ class AssemblyObservations:
         self.captures += 1
         self.job = self.executor.submit(self._image, sequence, surface, dynamic)
 
+    def reset(self, stamp):
+        """Retire the previous scene before its outstanding job can deliver."""
+        if self.job is not None:
+            self.job.result()
+            self.job = None
+        self.delivered_echo = None
+        self.epoch += 1
+        self.lost = 0
+        self.last_stamp = self.next_tool = self.next_echo = stamp
+
     def publish(self, data, sequence):
         stamp = float(data.time)
         if stamp < self.last_stamp:
-            if self.job is not None:
-                self.job.result()
-                self.job = None
-            self.delivered_echo = None
-            self.epoch += 1
-            self.lost = 0
-            self.next_tool = self.next_echo = stamp
+            self.reset(stamp)
         previous, self.last_stamp = self.last_stamp, stamp
         if self.arm is not None and self.arm.jaws and stamp + 1e-8 >= self.next_tool:
             state = self.arm.state(data)
@@ -145,5 +158,5 @@ class AssemblyObservations:
             self.next_echo = (int((stamp + 1e-8) * hz) + 1) / hz
 
     def close(self):
-        if self.executor is not None:
+        if self._owns_executor and self.executor is not None:
             self.executor.shutdown(wait=True, cancel_futures=True)

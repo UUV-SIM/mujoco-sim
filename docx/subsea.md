@@ -8,15 +8,15 @@ Follow a pipe, detect coating defects in forward-looking sonar returns, grip a p
 
 Install the [station dependencies and local ArduSub firmware](communication.md#viser). From the repository root, set `ARDUPILOT_ROOT` to the built ArduPilot checkout and run `make sim`. Open [the loopback station](http://127.0.0.1:8765/) in a WebGL-capable browser. The initial scene is Standard in the Pool. The shortcuts `make blue`, `make viser` and `make subsea` select a native viewer, browser 3D or the Heavy inspection preset. Use `ARGS="--port 8790"` to choose another browser port. Separate live sessions also need separate SITL and Zenoh ports.
 
-With no profile override, the bare Standard CAD vehicle uses [R147 live dynamics](validation/r147-replay.md#live-standard-and-dfki-replay) in still water on all maps with Newton SolverMuJoCo. Use `make sim DEVICE=cuda GRAPH=1` to run the same model on CUDA. The station checks the clock before allowing control. A working C++17 compiler accelerates the CPU calculation. If compilation fails, the slower NumPy calculation can miss real-time deadlines.
+With T200 control and no profile override, the bare Standard CAD vehicle uses [R147 live dynamics](validation/r147-replay.md#live-standard-and-dfki-replay) in still water on all maps with Newton SolverMuJoCo. Use `make sim DEVICE=cuda GRAPH=1` to run the same model on CUDA. The station checks the clock before allowing control. A working C++17 compiler accelerates the CPU calculation. If compilation fails, the slower NumPy calculation can miss real-time deadlines.
 
 ### Change a scene
 
 The station chooses the physics profile again after each setup change. Adding a tool, enabling a current, or choosing a different vehicle leaves the unladen R147 configuration. An explicit override such as `make sim ARGS="--profile bluerov2_cfd"` persists across setup changes. An incompatible forced R147 configuration is rejected.
 
-While ready and disarmed, select **Configure**. Choose the vehicle, manipulator, sonar, DVL, map, solver, full mission and seed. **Apply setup** creates a new disarmed run. **Reset** repeats the current setup from its initial state. Changing cameras or returning to manual leaves the current physical state intact.
+While ready and disarmed, select **Configure**. Choose the vehicle, manipulator, sonar, DVL, map, **Device** (CPU or CUDA), full mission and seed. **Apply setup** creates a new disarmed run. **Reset** repeats the current setup from its initial state. Changing cameras or returning to manual leaves the current physical state intact.
 
-![Configuring a full mission in the shared station](validation/live-setup.png)
+[Earlier setup screen with the retired solver menu](validation/live-setup.png)
 
 | Full mission | Required setup | What the controller does |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ An external cache can be selected with `UUV_SUBSEA_ASSETS`. The simulator uses t
 
 The [Newton gripper](https://bluerobotics.com/store/thrusters/grippers/newton-gripper-asm-r2-rp/) has two pivoting, interleaved jaws with a coupled pin and slot. The CAD collision option partitions three stepped sections per jaw into convex pieces. This preserves the serrated contact surfaces and window openings without using a single convex hull across the gap. The reported gap follows nominal piston travel. Actual clearance depends on where the object touches the teeth. Grip is the sum of contact normal forces.
 
-The Standard keeps its registered hull. The Heavy uses kit parts with estimated mounting offsets. The four-axis arm is a configurable reference mechanism with yaw, shoulder, elbow and roll. Its links have simple collision bodies. Each link sees its own current-relative velocity and buoyancy, with an approximate projected drag area in link axes. The vehicle is trimmed once at the initial pose. Link motion, tool reaction and object contact then act through the same MuJoCo dynamics. The test bar and valve move through contact. Neither is attached to the gripper by a scripted constraint.
+The Standard keeps its registered hull. The Heavy uses kit parts with estimated mounting offsets. The four-axis arm is a configurable reference mechanism with yaw, shoulder, elbow and roll. Its links have simple collision bodies. Each link sees its own current-relative velocity and buoyancy, with an approximate projected drag area in link axes. The vehicle is trimmed once at the initial pose. Link motion, tool reaction and object contact then act through the same Newton SolverMuJoCo step. The test bar and valve move through contact. Neither is attached to the gripper by a scripted constraint.
 
 ## Record and replay
 
@@ -90,7 +90,9 @@ To open a saved trace from a new station, use `make sim ARGS="--trace PATH"`. Th
 .venv/bin/python -m uuv_mujoco.subsea serve --trace ../inspection --port 0
 ```
 
-`run` selects the common assembly and a 0.5 ms physics step. Newton SolverMuJoCo defaults to CPU and accepts `--device cuda`. The CPU `--engine legacy` force model uses a 2 ms step by default offline and the 0.5 ms station step live. Commands use a nominal 20 ms interval. The controller reads simulated navigation state. It allocates a bounded wrench to named site motors. The T200 path inverts the steady thrust curve and applies RPM dynamics. Legacy forces use first-order lag. The four-axis arm and gripper have their own channels. The controller receives polar sonar intensities and vehicle pose for tracking. Only the scorer reads the hidden defect locations.
+`run` selects the common assembly and a 0.5 ms physics step. Newton SolverMuJoCo defaults to CPU and accepts `--device cuda`. On both devices, `--controller direct-force` uses a 2 ms step by default offline and the 0.5 ms station step live. Commands use a nominal 20 ms interval. The controller reads simulated navigation state. It allocates a bounded wrench to named site motors. The T200 path inverts the steady thrust curve and applies RPM dynamics. Direct-force control uses the original fixed trim, drag and 55 ms first-order motor lag. The four-axis arm and gripper have their own channels. The controller receives polar sonar intensities and vehicle pose for tracking. Only the scorer reads the hidden defect locations.
+
+Add `--sensor-layout layout.json` to `make sim` arguments or to `subsea run` and `subsea serve` for a [custom sensor layout](communication.md#sensor-mounts). The trace keeps the resolved poses and the delivered packets under `sensor_<id>`. Playback uses the recorded layout. Omit the flag with `--trace`.
 
 The recorder saves `manifest.json`, `trace.npz` and `result.json`. The manifest identifies source files, scene geometry, hardware settings, sample times and acoustic returns. Playback validates the recording, resolves its scene and checks the compiled input digest. Restore the same CAD revision to open a recording made with manufacturer hardware. Time interpolation is for display. Contact forces and available sensor packets come from recorded samples. Live traces retain raw ECHO returns. For finite runs, `--save-echo` keeps lossless float32 arrays. Without that option the station recomputes each return at its recorded capture pose and checks the intensity digest.
 
@@ -115,7 +117,7 @@ All three controllers use the known uniform current to compensate for drag. The 
 
 ## Imaging sonar and field evidence
 
-The [Sonoptix ECHO](https://bluerobotics.com/store/sonars/imaging-sonars/sonoptix-echo/) profile on the shared runtime uses 192 bearings, 384 range bins and seven elevation samples at 5 Hz over 0.2–10 m. The legacy profile defaults to 256 bearings, 512 bins and nine elevation samples at 10 Hz. The near preset spans 120° at 700 kHz. Beyond 30 m the far preset uses 90° at 400 kHz. Frequency identifies the preset. The current approximation uses configurable attenuation, incidence, surface response, beam spreading, seeded speckle and noise. Each elevation sample contributes a first intersection. Multiple bounce paths, instrument processing and range-dependent firmware gain remain unmodelled.
+The [Sonoptix ECHO](https://bluerobotics.com/store/sonars/imaging-sonars/sonoptix-echo/) profile on the shared runtime uses 192 bearings, 384 range bins and seven elevation samples at 5 Hz over 0.2–10 m. The finite direct-force profile defaults to 256 bearings, 512 bins and nine elevation samples at 10 Hz. The near preset spans 120° at 700 kHz. Beyond 30 m the far preset uses 90° at 400 kHz. Frequency identifies the preset. The current approximation uses configurable attenuation, incidence, surface response, beam spreading, seeded speckle and noise. Each elevation sample contributes a first intersection. Multiple bounce paths, instrument processing and range-dependent firmware gain remain unmodelled.
 
 Open the **ECHO** tab to read the delivered frame’s range, field of view, configured rate, frequency, beam count and range bins. The instrument rate elsewhere on the panel reflects received messages. Adjust **Gain** from −18 to +30 dB, enable **−42 dB threshold** to suppress weaker returns before applying gain, or select **Mono**. These choices change the displayed fan only. The controller, saved intensities and detections keep the same source observations.
 
@@ -240,4 +242,12 @@ make sim ARGS="--headless --out ../runs/pipeline-valve --task valve --world pipe
 
 The Scout example scores transit. Replace `--no-sonar` with `--sonar echo` for acoustic scoring. Use a new output directory for each run. The exit code is zero for a passing evaluation and one for failed mission gates.
 
-The matrix uses the same mission runner. Specify `--engine newton-mujoco --device cpu` or `--engine newton-mujoco --device cuda` to test SolverMuJoCo. The default matrix selects the legacy force model. Offline evaluation does not exercise the browser, operator lease, ArduSub link or paced deadlines.
+The matrix uses the same mission runner and records the solver, device and controller separately in `protocol.json` and `suite.json`. Its default is direct-force control on CPU. Use a fresh directory for each comparison.
+
+```bash
+.venv/bin/python -m uuv_mujoco.subsea matrix --out ../runs/direct-cpu
+.venv/bin/python -m uuv_mujoco.subsea matrix --device cuda --out ../runs/direct-cuda
+.venv/bin/python -m uuv_mujoco.subsea matrix --controller t200 --out ../runs/t200-cpu
+```
+
+Add `--cross-current` to select the paired current scenarios. Offline evaluation does not exercise the browser, operator lease, ArduSub link or paced deadlines.

@@ -15,7 +15,7 @@ spec.loader.exec_module(rate)
 
 
 def test_defaults_and_explicit_cuda_modes():
-    assert rate.replay_modes("cpu", None, None, None) == (("mujoco", "newton-mujoco"), (500, 1000, 2000), False)
+    assert rate.replay_modes("cpu", None, None, None) == (("newton-mujoco",), (500, 1000, 2000), False)
     assert rate.replay_modes("cuda", None, None, [2000]) == (("newton-mujoco",), (2000,), True)
     assert rate.replay_modes("cuda", "newton-mujoco", False, [500, 2000]) == (
         ("newton-mujoco",), (500, 2000), False)
@@ -23,7 +23,7 @@ def test_defaults_and_explicit_cuda_modes():
 
 
 @pytest.mark.parametrize("args", [
-    ("cuda", "mujoco", None, None), ("cpu", "mujoco", True, None),
+    ("cuda", "mujoco", None, None), ("cpu", "mujoco", None, None), ("cpu", "newton-mujoco", True, None),
     ("other", None, None, None), ("cpu", "newton", None, None),
     ("cpu", None, None, [500, 500]), ("cpu", None, None, [400]),
 ])
@@ -48,6 +48,8 @@ def _driver(device="cuda:0", graph=True, native=False):
 
 
 def test_actual_device_graph_and_solver_are_checked():
+    with pytest.raises(ValueError, match="driver"):
+        rate.actual_execution(SimpleNamespace(step_runtime=SimpleNamespace(mujoco=object())), "cpu", False)
     driver = _driver()
     steps = SimpleNamespace(step_runtime=SimpleNamespace(mujoco=driver))
     observed = rate.actual_execution(steps, "cuda", True)
@@ -57,6 +59,11 @@ def test_actual_device_graph_and_solver_are_checked():
         rate.actual_execution(steps, "cpu", False)
     with pytest.raises(ValueError, match="graph"):
         rate.actual_execution(steps, "cuda", False)
+    host = SimpleNamespace(**vars(driver.plant), host_cuda=True, graph=True, capture=object())
+    host_steps = SimpleNamespace(step_runtime=SimpleNamespace(mujoco=host))
+    assert rate.actual_execution(host_steps, "cuda", True)["actual_device"] == "cuda:0"
+    with pytest.raises(ValueError, match="driver"):
+        rate.actual_execution(host_steps, "cpu", False)
     driver.plant.solver.use_mujoco_cpu = True
     with pytest.raises(ValueError, match="solver"):
         rate.actual_execution(steps, "cuda", True)
@@ -66,7 +73,7 @@ def test_actual_device_graph_and_solver_are_checked():
 def test_run_window_passes_device_preserving_pwm_layout(monkeypatch, tmp_path, device, graph):
     initial = SimpleNamespace(model=SimpleNamespace(opt=SimpleNamespace(timestep=.0005)),
                               data=SimpleNamespace(time=0.))
-    driver = _driver(graph=graph) if device == "cuda" else SimpleNamespace(solver=object())
+    driver = _driver(graph=graph) if device == "cuda" else SimpleNamespace(solver=SimpleNamespace(use_mujoco_cpu=True))
     def advance(*args, **kwargs):
         initial.data.time += initial.model.opt.timestep
         if device == "cuda":

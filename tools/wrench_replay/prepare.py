@@ -14,6 +14,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path.cwd()))
 from tools.compare_engines import validate_config, scene_bundle
+from tools.wrench_replay.proxy import free_body
+from uuv_mujoco.physics.newton_mujoco_step import NewtonMuJoCoStep
 
 
 def export(common, out):
@@ -43,6 +45,7 @@ def export(common, out):
     lever = model.site("cob_site").pos - com
     a = np.array(cfg["linear_damping_linear"] + cfg["linear_damping_angular"])
     b = np.array(cfg["quadratic_damping_linear"] + cfg["quadratic_damping_angular"])
+    driver = NewtonMuJoCoStep(mj, model, c["scene_path"], composed=True)
     data = mj.MjData(model)
     data.ctrl[:] = c["command"]
     sites = model.actuator_trnid[:, 0]
@@ -70,38 +73,38 @@ def export(common, out):
         data.xfrc_applied[h, 3:] = rotation @ drag[3:]+np.cross(rotation @ lever, lift)
         loads.append(np.r_[data.xfrc_applied[h, :3]+mass*model.opt.gravity+rotation @ motor_force,
                            data.xfrc_applied[h, 3:]+rotation @ motor_torque])
-        mj.mj_step(model, data)
-        if data.ncon:
+        driver.mj_step(model, data)
+        if driver.contact_data.ncon:
             raise RuntimeError("Contact invalidates open water")
         r, v, w = state()
         states.append(np.r_[(i+1)*dt, data.qpos[:3]+r @ com-center0, data.qpos[4:7], data.qpos[3], v, w])
     # The source has six 10 mg visual rotor hinges. Use the same reduced
     # single rigid body and zero gravity for every integration comparison.
-    diagonal = " ".join(map(str, inertia))
-    proxy = mj.MjModel.from_xml_string(f"""<mujoco><option gravity="0 0 0" timestep="{dt}"
-        integrator="implicit"/><worldbody><body><freejoint/>
-        <inertial pos="0 0 0" mass="{mass}" diaginertia="{diagonal}"/>
-        </body></worldbody></mujoco>""")
+    proxy, reference = free_body(dt, mass, inertia)
     body = mj.MjData(proxy)
     baseline = []
+    # Newton stores the input velocity and wrench in float32. Propagate
+    # the analytical impulse independently at that same precision boundary.
+    velocity = np.zeros(3)
     for load in loads:
         body.xfrc_applied[1] = load
-        mj.mj_step(proxy, body)
+        reference.mj_step(proxy, body)
+        velocity = velocity.astype(np.float32).astype(float) + load[:3].astype(np.float32).astype(float)*dt/mass
+        np.testing.assert_allclose(body.qvel[:3], velocity, atol=1.e-11, rtol=1.e-11)
         mj.mj_kinematics(proxy, body)
         w = body.xmat[1].reshape(3, 3) @ body.qvel[3:6]
         baseline.append(np.r_[body.time, body.qpos[:3], body.qpos[4:7], body.qpos[3], body.qvel[:3], w])
-    np.testing.assert_allclose(np.cumsum(np.array(loads)[:, :3], axis=0)*dt/mass,
-                               np.array(baseline)[:, 8:11], atol=1e-11, rtol=1e-11)
     out.mkdir(parents=True, exist_ok=False)
     header = " ".join(map(str, (n, dt, mass, *inertia)))
     np.savetxt(out/"loads.txt", loads, header=header, comments="")
     np.savetxt(out/"source.txt", states)
-    np.savetxt(out/"native.txt", baseline)
+    np.savetxt(out/"newton-cpu.txt", baseline)
     manifest = dict(steps=n, dt_s=dt, mass_kg=float(mass), diagonal_kg_m2=inertia.tolist(),
         common_sha256=hashlib.sha256(common.read_bytes()).hexdigest(),
         loads_sha256=hashlib.sha256((out/"loads.txt").read_bytes()).hexdigest(),
-        native_sha256=hashlib.sha256((out/"native.txt").read_bytes()).hexdigest(),
-        origin= center0.tolist(), native_final_body_position=data.qpos[:3].tolist(),
+        engine="newton-mujoco", device="cpu",
+        reference_sha256=hashlib.sha256((out/"newton-cpu.txt").read_bytes()).hexdigest(),
+        origin= center0.tolist(), source_final_body_position=data.qpos[:3].tolist(),
         fields="time_s, COM displacement xyz m, xyzw, v_COM xyz m/s, omega xyz rad/s",
         scope="Fixed net world force and COM torque including gravity. Disable every native external load.")
     (out/"manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False)+"\n")

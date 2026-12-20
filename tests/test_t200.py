@@ -8,7 +8,7 @@ from sim.physics.thruster_voltage import select_supply_voltage
 
 
 def test_recorded_six_motor_reversal(simulator):
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     motors = sim.thruster_actuator
     motors.thruster_global["reaction_torque_gain"] = .01
     select_supply_voltage(motors.perf_cfg, 10.0)
@@ -51,7 +51,7 @@ assert T200().step(1700, 14.8, .1, 0).power_w > 0
 def test_motor_and_six_channel_plant_agree(simulator):
     from physics.t200 import T200
 
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     a = sim.thruster_actuator
     motor = T200(torque_gain_m=.013, spin=-1)
     battery = BatteryEstimate(a)
@@ -103,7 +103,7 @@ def test_fixed_mount_cache_matches_world_wrench(simulator, quat):
     """Rotation, COM offset, signed PWM and reaction torque share one frame."""
     import mujoco
 
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     a = sim.thruster_actuator
     base = sim.model.body("base_link").id
     sim.data.qpos[:3] = [1.2, -2., -.7]
@@ -124,7 +124,7 @@ def test_fixed_mount_cache_matches_world_wrench(simulator, quat):
 
 
 def test_batch_preserves_scalar_rotor_force_and_wrench(simulator):
-    sim = simulator("--engine", "mujoco", "--profile", "bluerov2_cad")
+    sim = simulator("--engine", "newton-mujoco", "--profile", "bluerov2_cad")
     motors = sim.thruster_actuator
     motors.thruster_global["reaction_torque_gain"] = .011
     names = motors.all_thruster_names

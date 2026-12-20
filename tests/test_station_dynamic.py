@@ -49,7 +49,7 @@ class FakeStation:
             armed = False
         if not self.freeze_pwm:
             self.last_pwm = [1500 + round(400 * self.last_axes[i % 4]) for i in range(6)]
-        return json.dumps(dict(engine="mujoco", phase=self.mode, status="Ready", online=True,
+        return json.dumps(dict(engine="newton-mujoco", device="cpu", cuda_graph=False, phase=self.mode, status="Ready", online=True,
                                armed=armed, enabled=True, mine=armed, stamp=self.stamp,
                                pwm=self.last_pwm, force=[0.] * 6, input_seq=self.seq,
                                sensor_seq=[int(self.clock.now * 20)] * 4))
@@ -59,7 +59,7 @@ def run_station(monkeypatch, **kwargs):
     clock = FakeClock()
     monkeypatch.setattr(check_station, "monotonic", clock)
     ws = FakeStation(clock, **kwargs)
-    args = SimpleNamespace(engine="mujoco", observe=False, motion=False, dynamic=True, seconds=1.)
+    args = SimpleNamespace(engine="newton-mujoco", observe=False, motion=False, dynamic=True, seconds=1.)
     report = {}
     return ws, args, report, [(clock.now, 0, 0, 0)]
 

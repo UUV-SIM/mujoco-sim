@@ -16,17 +16,16 @@ p.update(added_mass_linear=[.3,.2,.4],added_mass_angular=[.001,.002,.001],
          profile_note="Synthetic bounded diagonal inertia only. Do not deploy.")
 Path(sys.argv[1]).write_text(json.dumps({'synthetic':p},indent=2)+'\n')
 PY
-for backend in native cpu graph; do
+for backend in cpu graph; do
   date -Is
   case "$backend" in
-    native) args=(--engine mujoco --device cpu) ;;
     cpu) args=(--engine newton-mujoco --device cpu) ;;
     graph) args=(--engine newton-mujoco --device cuda --cuda-graph) ;;
   esac
   "$p" -m tools.vehicle_trial run "$out/$backend" "${args[@]}" --seconds 60 --warmup 5 --profile synthetic --profile-file "$out/synthetic.json" --scenario cycle > "$out/$backend.log" 2>&1
   tail -1 "$out/$backend.log"
-  if [[ "$backend" != native ]]; then
-    "$p" -m tools.vehicle_trial compare "$out/native" "$out/$backend" "$out/$backend.json" docx/validation/ut27-data/numeric-gates.json > "$out/$backend-compare.log" 2>&1
+  if [[ "$backend" != cpu ]]; then
+    "$p" -m tools.vehicle_trial compare "$out/cpu" "$out/$backend" "$out/$backend.json" docx/validation/ut27-data/numeric-gates.json > "$out/$backend-compare.log" 2>&1
   fi
 done
 for n in 1 8 32; do

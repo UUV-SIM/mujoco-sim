@@ -7,27 +7,37 @@ import mujoco as mj
 import numpy as np
 import pytest
 
-from physics.engines import DEFAULT_ENGINE, select_engine
+from physics.engines import DEFAULT_ENGINE, ENGINES, require_engine, select_engine
 from tools.step_report import summarize
 
 
 SCENES = Path(__file__).resolve().parents[1] / "uuv_mujoco/scenes"
 
 
-def test_default_pool_and_legacy_routes():
-    args = dict(vehicle="bluerov2_standard", engine=None, ros2=False, fluid_model="legacy",
-                scene=SCENES / "bluerov2_research_pool_scene.xml")
-    base = SimpleNamespace(**args)
-    assert select_engine(base) == DEFAULT_ENGINE == "newton-mujoco"
-    assert select_engine(base, replay=True) == "mujoco"
-    for override in (dict(ros2=True), dict(fluid_model="current"), dict(vehicle="custom"),
-                     dict(scene=SCENES / "bluerov2_dfki_scene.xml"), dict(engine="mujoco")):
-        assert select_engine(SimpleNamespace(**(args | override))) == "mujoco"
-    for engine in ("newton", "newton-mujoco"):
-        assert select_engine(SimpleNamespace(**(args | dict(engine=engine)))) == engine
-    from physics.newton_step import NewtonStep
-    from physics.legacy.semi_implicit import NewtonStep as Legacy
-    assert NewtonStep is Legacy
+def test_only_solver_for_all_routes():
+    assert ENGINES == (DEFAULT_ENGINE,) == ("newton-mujoco",)
+    assert require_engine() == require_engine(DEFAULT_ENGINE) == DEFAULT_ENGINE
+    for override in ({}, dict(ros2=True), dict(fluid_model="current"), dict(vehicle="custom"),
+                     dict(scene=SCENES / "bluerov2_dfki_scene.xml"), dict(engine=DEFAULT_ENGINE)):
+        for device in ("cpu", "cuda"):
+            args = SimpleNamespace(device=device, **override)
+            assert select_engine(args) == select_engine(args, replay=True) == DEFAULT_ENGINE
+
+
+@pytest.mark.parametrize("obsolete", ["mujoco", "newton", "legacy", "", False, "unknown"])
+def test_obsolete_engine_never_redirects(obsolete):
+    for device in ("cpu", "cuda"):
+        with pytest.raises(ValueError, match="newton-mujoco"):
+            select_engine(SimpleNamespace(engine=obsolete, device=device), replay=True)
+
+
+def test_native_module_cannot_advance_guarded_runtime():
+    from sim.runtime.physics_step_guard import step_with_reset_guard
+    model = mj.MjModel.from_xml_string("<mujoco><worldbody/></mujoco>")
+    data = mj.MjData(model)
+    with pytest.raises(ValueError, match="SolverMuJoCo"):
+        step_with_reset_guard(mj, model, data)
+    assert data.time == 0.
 
 
 def test_default_steps_once_and_no_mjcf_sensor_fallback(simulator):
@@ -65,7 +75,8 @@ def test_dfki_plane_contact_and_guard_against_wrong_floor():
         _validate_import(mj, model, engine.solver.mj_model)
 
 
-def test_solver_warning_stops_before_next_command(tmp_path, monkeypatch):
+@pytest.mark.parametrize("failure", ["warning", "double_step"])
+def test_solver_warning_stops_before_next_command(tmp_path, monkeypatch, failure):
     from sim.runtime import physics_step_guard as guard
     monkeypatch.setattr(guard, "__file__", str(tmp_path/"a/b/guard.py"))
     model = mj.MjModel.from_xml_string("<mujoco><worldbody/></mujoco>")
@@ -73,9 +84,12 @@ def test_solver_warning_stops_before_next_command(tmp_path, monkeypatch):
 
     def advance(model, data):
         data.time += model.opt.timestep
-        other.warning[mj.mjtWarning.mjWARN_BADQACC].number += 1
+        if failure == "double_step":
+            data.time += model.opt.timestep
+        else:
+            other.warning[mj.mjtWarning.mjWARN_BADQACC].number += 1
 
-    adapter = SimpleNamespace(mjtWarning=mj.mjtWarning, warning_data=other, mj_step=advance)
+    adapter = SimpleNamespace(newton_mujoco=True, mjtWarning=mj.mjtWarning, warning_data=other, mj_step=advance)
     with pytest.raises(RuntimeError, match="Physics instability"):
         guard.step_with_reset_guard(adapter, model, data)
     assert len(list(tmp_path.rglob("*.npz"))) == 1
@@ -118,9 +132,80 @@ def test_small_vector_guard_saves_the_finite_state_before_failure(tmp_path, monk
         else:
             getattr(data, field)[-1] = np.nan
 
-    adapter = SimpleNamespace(mjtWarning=mj.mjtWarning, mj_step=advance)
+    adapter = SimpleNamespace(newton_mujoco=True, mjtWarning=mj.mjtWarning, mj_step=advance)
     with pytest.raises(RuntimeError, match="Physics instability"):
         guard.step_with_reset_guard(adapter, model, data)
     with np.load(next(tmp_path.rglob("*.npz"))) as saved:
         for key, value in previous.items():
             np.testing.assert_array_equal(saved[key], value)
+
+
+@pytest.mark.parametrize("joint", ["free", "slide"])
+def test_research_proxy_preserves_one_axis_and_free_body_loads(tmp_path, joint):
+    from physics.newton_mujoco_step import NewtonMuJoCoStep
+
+    scene = tmp_path / "proxy.xml"
+    slide = joint == "slide"
+    joint_xml = '<joint type="slide" axis="1 0 0"/>' if slide else "<freejoint/>"
+    site = '<site name="motor"/>' if slide else ""
+    motors = '<actuator><motor name="thrust" site="motor" gear="1 0 0 0 0 0"/></actuator>' if slide else ""
+    scene.write_text(f"""<mujoco><option gravity="0 0 0" timestep=".001"/>
+        <worldbody><body name="base_link">{joint_xml}
+        <inertial mass="2" pos="0 0 0" diaginertia="1 1 1"/>{site}
+        </body></worldbody>{motors}</mujoco>""")
+    model = mj.MjModel.from_xml_path(str(scene))
+    step = NewtonMuJoCoStep(mj, model, scene, proxy=True)
+    for force in (2., -1.):
+        data = mj.MjData(model)
+        data.xfrc_applied[1, 0] = force
+        data.ctrl[:] = 3.
+        step.mj_step(model, data)
+        assert step.contact_data.time == data.time == pytest.approx(.001)
+        assert data.qvel[0] == pytest.approx((force + 3. * slide) * .001 / 2)
+        np.testing.assert_allclose(data.qvel[1:], 0.)
+
+
+@pytest.mark.parametrize("device,graph", [("cpu", False), ("cuda", False), ("cuda", True)])
+def test_direct_force_controller_preserves_clock_and_single_load_owner(monkeypatch, device, graph):
+    from uuv_mujoco.assembly_runtime import open_assembly
+    from uuv_mujoco.station_setup import Setup
+
+    if device == "cuda" and not pytest.importorskip("warp").is_cuda_available():
+        pytest.skip("Requires CUDA hardware")
+
+    def unexpected(*_):
+        pytest.fail("Extra T200 or hull force evaluation")
+
+    with open_assembly(Setup().scene_config(), device=device, controller="direct-force",
+                       cuda_graph=graph) as env:
+        runtime = env["step_setup"].step_runtime
+        step = runtime.mujoco
+        assert step.solver.use_mujoco_cpu == (device == "cpu")
+        assert not getattr(step, "resident_cuda", False)
+        monkeypatch.setattr(runtime, "update_thruster_forces", unexpected)
+        monkeypatch.setattr(runtime, "apply_underwater_wrench", unexpected)
+        control = runtime.direct_forces
+        control.set_forces(np.ones(len(control.channels)))
+        dt = runtime.model.opt.timestep
+        for tick in range(5):
+            env["step_setup"].run_step(True, publish_ros=False)
+            assert runtime.data.time == pytest.approx(tick * dt)
+            env["step_setup"].run_step(False, publish_ros=False)
+            assert runtime.data.time == pytest.approx((tick + 1) * dt)
+            assert runtime.contact_counts["steps"] == tick + 1
+            np.testing.assert_allclose(runtime.data.ctrl[control.indices],
+                                       -np.expm1(-(tick + 1) * dt / .055), atol=1.e-7)
+        if device == "cuda":
+            assert step.steps == 5 and (step.capture is not None) == graph
+
+
+def test_ellipsoid_uses_runtime_model_for_mutable_wind_and_fluid(simulator):
+    sim = simulator("--fluid-model", "ellipsoid")
+    driver = sim.steps.step_runtime.mujoco
+    assert driver.solver.use_mujoco_cpu and driver.contact_model is sim.model
+    assert sim.model.opt.density > 0
+    sim.data.qvel[0] = .2
+    mj.mj_forward(sim.model, sim.data)
+    sim.steps.run_step(False, publish_ros=False)
+    assert driver.contact_data.time == sim.data.time == pytest.approx(sim.model.opt.timestep)
+    assert driver.contact_data.qfrc_fluid[0] < 0.

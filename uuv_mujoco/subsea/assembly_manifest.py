@@ -100,6 +100,10 @@ def compiled_assembly(scene):
         echo = {'parent': model.body(int(site.bodyid[0])).name, 'position_m': site.pos.tolist(),
                 'quaternion_wxyz': site.quat.tolist(), 'tilt_deg': scene.config.echo_tilt_deg,
                 'selection': 'legacy world-derived' if scene.config.echo_mount_deg is None else 'explicit' }
+        if any(m.role == "primary" and m.kind == "echo" for m in scene.config.sensor_mounts):
+            axis = np.empty(3)
+            mj.mju_rotVecQuat(axis, np.array([1., 0., 0.]), site.quat)
+            echo.update(selection="sensor layout", tilt_deg=float(np.degrees(np.arcsin(np.clip(-axis[2], -1., 1.)))))
     parts = []
     for i in range(model.ngeom):
         g = model.geom(i)

@@ -56,16 +56,20 @@ def test_endpoint_comparison_rejects_unmatched_inputs_and_resets(tmp_path):
         compare_worlds([changed], tmp_path, {"worlds": 1})
     path = tmp_path / "result.json"
     metadata = json.loads(path.read_text())
+    path.write_text(json.dumps({**metadata, "device": "cpu", "engine": "newton-mujoco"}))
+    with pytest.raises(ValueError, match="CUDA output"):
+        compare_worlds([row()], tmp_path, {"worlds": 1})
     metadata["reset_world"] = 1
     path.write_text(json.dumps(metadata))
     with pytest.raises(ValueError, match="world reset"):
         compare_worlds([row()], tmp_path, {"worlds": 1})
 
 
-def test_small_native_cpu_run_preserves_seed_and_command(tmp_path):
+def test_small_newton_cpu_run_preserves_seed_and_command(tmp_path):
     from tools.vehicle_worlds_cpu import run
     output = tmp_path / "cpu"
     result = run(output, worlds=1, steps=25, seed=731, current_spread=0.)
+    assert (result["engine"], result["device"]) == ("newton-mujoco", "cpu")
     assert result["worlds"] == 1 and result["steps"] == 25
     seeds, commands = seeded_inputs(1, 25, 731)
     with (output / "worlds.csv").open(newline="") as file:

@@ -4,7 +4,6 @@ from __future__ import annotations
 import multiprocessing as mp
 import os
 import signal
-from dataclasses import asdict
 from queue import Empty, Full
 from time import monotonic
 
@@ -157,7 +156,7 @@ class Preview:
         if self.error or now-self.last_submit < interval or self.last_time == frame:
             return
         self.last_submit = now
-        sample = (self.generation, self.seq, dict(asdict(scene.config), physics_profile=scene.profile), scene.digest,
+        sample = (self.generation, self.seq, dict(scene.config.wire(), physics_profile=scene.profile), scene.digest,
                   float(data.time), data.qpos.copy(), name, water, lamps, clip)
         try:
             self.inbox.put_nowait(sample)

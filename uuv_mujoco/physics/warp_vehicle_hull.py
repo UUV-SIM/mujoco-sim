@@ -1,4 +1,4 @@
-"""Device-resident hull wrench for the CPU diagonal single-CoB model.
+"""Resident displacement, single-CoB diagonal loads and shared COM balance.
 
 The input Newton twist is world linear velocity at the COM followed by world
 angular velocity. The output is a world wrench at that same COM. Gravity and
@@ -7,6 +7,28 @@ site actuator forces belong to the rigid solver and are not applied here.
 
 import numpy as np
 import warp as wp
+
+from .hull_dynamics import HullDynamics
+
+
+@wp.func
+def _pair(a: wp.vec3d, b: wp.vec3d):
+    return wp.spatial_vectord(a[0], a[1], a[2], b[0], b[1], b[2])
+
+
+@wp.func
+def _transport(p: wp.spatial_vectord, v: wp.spatial_vectord):
+    u = wp.spatial_top(v)
+    w = wp.spatial_bottom(v)
+    lin = wp.spatial_top(p)
+    return _pair(wp.cross(w, lin), wp.cross(u, lin) + wp.cross(w, wp.spatial_bottom(p)))
+
+
+@wp.func
+def _world_wrench(force: wp.vec3, moment: wp.vec3, shaft: wp.vec3):
+    # Root COM, world axes. The solver owns gravity and site forces. Shaft
+    # torque enters the coupled acceleration solve but is applied only here.
+    return wp.spatial_vector(force, moment + shaft)
 
 
 @wp.func
@@ -80,8 +102,8 @@ def _hull_load(
     buoy_torque = wp.vec3()
     if wp.abs(torque_scale) > 1.0e-9:
         buoy_torque = wp.vec3(lever[1] * buoy[2] * torque_scale, -lever[0] * buoy[2] * torque_scale, 0.0)
-    torque = wp.quat_rotate(q, torque_body) + buoy_torque + reaction[i]
-    body_f[h] = body_f[h] + wp.spatial_vector(force, torque)
+    torque = wp.quat_rotate(q, torque_body) + buoy_torque
+    body_f[h] = body_f[h] + _world_wrench(force, torque, reaction[i])
 
 
 @wp.kernel
@@ -102,9 +124,9 @@ def _added_mass_load(ids: wp.array(dtype=int), poses: wp.array(dtype=wp.transfor
     previous[i] = nu
     a = wp.vec3d(added[0] * v[0], added[1] * v[1], added[2] * v[2])
     b = wp.vec3d(added[3] * w[0], added[4] * w[1], added[5] * w[2])
-    force = wp.cross(a, w) - wp.vec3d(added[0] * acc[0], added[1] * acc[1], added[2] * acc[2])
-    torque = (wp.cross(a, v) + wp.cross(b, w)
-              - wp.vec3d(added[3] * acc[3], added[4] * acc[4], added[5] * acc[5]))
+    transport = _transport(_pair(a, b), nu)
+    force = -wp.spatial_top(transport) - wp.vec3d(added[0] * acc[0], added[1] * acc[1], added[2] * acc[2])
+    torque = -wp.spatial_bottom(transport) - wp.vec3d(added[3] * acc[3], added[4] * acc[4], added[5] * acc[5])
     wet = fractions[i]
     body_f[h] = body_f[h] + wp.spatial_vector(wp.quat_rotate(q, wp.vec3(force)) * wet,
                                               wp.quat_rotate(q, wp.vec3(torque)) * wet)
@@ -116,6 +138,17 @@ def _batch_interval(ticks: wp.array(dtype=int), dt: wp.float64, elapsed: wp.arra
     elapsed[i] = wp.where(ticks[i] > 0, dt, wp.float64(0.0))
 
 
+def resident_hull(runtime, ids, device, motors, errors):
+    """Select the resident evaluator once, before capture or stepping."""
+    model = getattr(runtime.hydrodynamics, "hull_dynamics", None)
+    if model is not None and model.coupled is not None:
+        from .warp_r147 import WarpR147
+        return WarpR147(runtime, ids, device, motors, errors)
+    if runtime.cpu_fluid is not None:
+        raise ValueError("Requested CPU fluid law has no device implementation")
+    return WarpVehicleHull(runtime, ids, device)
+
+
 class WarpVehicleHull:
     """Add supported CPU-model hull loads on one Warp device per Newton world.
 
@@ -123,6 +156,8 @@ class WarpVehicleHull:
     caller may update that persistent device array between graph replays.
     Unsupported CPU model features fail at construction rather than disappearing.
     """
+
+    _coupled = False
 
     def __init__(self, runtime, hull_ids, device):
         ids = np.asarray(hull_ids)
@@ -149,9 +184,10 @@ class WarpVehicleHull:
                     "hydro_yawrate_heave_neg_coeff", "heave_extra_damping_n_per_mps"):
             if abs(getattr(hyd, key, 0.0)) > 1e-9:
                 unsupported.append(key)
-        added = np.asarray(hyd.added_mass_diag, dtype=np.float64)
-        if added.shape != (6,) or not np.isfinite(added).all() or np.any(added < 0):
-            raise ValueError("added_mass_diag must contain six finite nonnegative coefficients")
+        self.dynamics = model = getattr(hyd, "hull_dynamics", None) or HullDynamics.resolve(runtime)
+        if self._coupled != (model.coupled is not None) or self._coupled != (runtime.cpu_fluid is not None):
+            raise ValueError("Resident load law does not match the bound hull")
+        added = model.added_mass_diag
         if hyd.current_field_runtime.field.config.active:
             unsupported.append("current_field")
         if hs.active_body_components or hs.active_buoyancy_points or hs.hydrostatic_restoring_active:
@@ -160,44 +196,30 @@ class WarpVehicleHull:
             raise ValueError("Unsupported Warp hull features: " + ", ".join(unsupported))
         self.added_mass_active = bool(np.any(added))
         if self.added_mass_active:
-            from .hull import check_added_mass_feedback
-
-            check_added_mass_feedback(runtime.model, int(runtime.base_id), added)
             self.added = wp.array(added, dtype=wp.float64, device=self.device)
             self.previous = wp.zeros(self.count, dtype=wp.spatial_vectord, device=self.device)
             self.elapsed = wp.zeros(self.count, dtype=wp.float64, device=self.device)
             self._elapsed_host = wp.empty(self.count, dtype=wp.float64, device="cpu", pinned=self.device.is_cuda)
             self._elapsed_view = self._elapsed_host.numpy()
             self._interval_ready = False
-            self.launch = self._launch_added_mass
         if hs.cob_site_id < 0 or runtime.model.site_bodyid[hs.cob_site_id] != runtime.base_id:
             raise ValueError("Warp hull requires a CoB site attached to the root body")
-        self.reference = wp.vec3(*runtime.model.body_ipos[runtime.base_id])
-        self.cob = wp.vec3(*runtime.model.site_pos[hs.cob_site_id])
+        self.reference = wp.vec3(*model.reference)
+        self.cob = wp.vec3(*model.cob)
         self.surface = float(runtime.water_surface_z)
-        self.half_height = float(hyd.half_height)
-        self.linear = int(str(hyd.buoyancy_model).strip().lower() == "linear")
-        self.slope = float(hyd.buoyancy_slope_scale)
-        self.blend = float(hyd.buoyancy_point_blend)
-        self.lift = float(runtime.rho * runtime.gravity * hyd.neutral_volume * hyd.buoyancy_scale)
-        self.torque_scale = float(hyd.cob_torque_scale)
-        self.heave_scale = float(hyd.heave_damping_scale)
-        self.surface_heave = float(hyd.surface_heave_damping)
-        self.yaw_asymmetry = float(hyd.yaw_damping_asymmetry)
-        scalar_values = (self.surface, self.half_height, self.slope, self.blend, self.lift,
-                         self.torque_scale, self.heave_scale, self.surface_heave, self.yaw_asymmetry)
-        if not np.isfinite(scalar_values).all():
+        if not np.isfinite(self.surface):
             raise ValueError("Hull parameters must be finite")
-        linear = np.asarray(hyd.linear_damping_diag, dtype=np.float32)
-        quadratic = np.asarray(hyd.quadratic_damping_diag, dtype=np.float32)
-        reverse = hyd.negative_velocity_damping
-        negative = np.stack((linear[:3], quadratic[:3])) if reverse is None else np.asarray(reverse, dtype=np.float32)
-        if linear.shape != (6,) or quadratic.shape != (6,) or negative.shape != (2, 3):
-            raise ValueError("Expected six-axis and directional damping coefficients")
-        coefficients = np.r_[linear, quadratic, negative[0], negative[1]]
-        if not np.isfinite(coefficients).all():
-            raise ValueError("Damping coefficients must be finite")
-        self.coeff = wp.array(coefficients, dtype=float, device=self.device)
+        # Preserve the scalar launch interface used by offline batch consumers.
+        self.half_height = model.half_height
+        self.linear = int(model.buoyancy_model.strip().lower() == "linear")
+        self.slope = model.buoyancy_slope_scale
+        self.blend = model.buoyancy_point_blend
+        self.lift = model.lift
+        self.torque_scale = model.cob_torque_scale
+        self.heave_scale = model.heave_damping_scale
+        self.surface_heave = model.surface_heave_damping
+        self.yaw_asymmetry = model.yaw_damping_asymmetry
+        self.coeff = wp.array(model.packed_damping(), dtype=float, device=self.device)
         current = np.asarray(hyd.current_field_runtime.field.config.base_velocity_world_mps, dtype=np.float32)
         if current.shape != (3,) or not np.isfinite(current).all():
             raise ValueError("Current must be a finite world velocity vector")
@@ -218,23 +240,24 @@ class WarpVehicleHull:
 
     def launch(self, state, reaction_world):
         """Accumulate water loads and the supplied world reaction torque."""
+        if self.added_mass_active and not self._interval_ready:
+            raise ValueError("Added-mass history interval must be supplied before launch")
         if self.geometry is not None:
             self.geometry.launch(state)
+        self._launch_wet(state, reaction_world)
+        if self.added_mass_active:
+            wp.launch(_added_mass_load, dim=self.count, device=self.device,
+                      inputs=[self.ids, state.body_q, state.body_qd, state.body_f, self.currents,
+                              self.fractions, self.added, self.previous, self.elapsed])
+            self._interval_ready = False
+
+    def _launch_wet(self, state, reaction_world):
         wp.launch(_hull_load, dim=self.count, device=self.device,
                   inputs=[self.ids, state.body_q, state.body_qd, state.body_f, self.currents,
-                          reaction_world, self.fractions, self.centroids, self.buoyancy, self.coeff, self.reference,
-                          self.cob, self.center, self.surface, self.half_height, self.linear,
+                          reaction_world, self.fractions, self.centroids, self.buoyancy, self.coeff,
+                          self.reference, self.cob, self.center, self.surface, self.half_height, self.linear,
                           self.slope, self.blend, self.lift, self.torque_scale, self.heave_scale,
                           self.surface_heave, self.yaw_asymmetry, int(self.geometry is not None)])
-
-    def _launch_added_mass(self, state, reaction_world):
-        if not self._interval_ready:
-            raise ValueError("Added-mass history interval must be supplied before launch")
-        type(self).launch(self, state, reaction_world)
-        wp.launch(_added_mass_load, dim=self.count, device=self.device,
-                  inputs=[self.ids, state.body_q, state.body_qd, state.body_f, self.currents,
-                          self.fractions, self.added, self.previous, self.elapsed])
-        self._interval_ready = False
 
     def set_batch_interval(self, ticks, dt):
         """Recompute each interval on the device, including captured reset ticks."""
