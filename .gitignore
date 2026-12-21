@@ -102,12 +102,16 @@ venv/
 
 # Environment files
 .env
-.env.*.local
-.env.local
+.env.*
+!.env.example
+!.env.sample
+!.env.template
 
 # mise
-.mise/locks/
+.mise/locks/mise.local/
+mise.*.local.lock
 mise.*.local.toml
+mise.local.lock
 mise.local.toml
 
 # Secrets and credentials
