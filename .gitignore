@@ -63,6 +63,10 @@ CMakeFiles/
 # Documentation build
 /.docs-build/
 
+# Logs
+*.log
+logs/
+
 
 # Temporary files
 
@@ -121,6 +125,11 @@ mise.local.toml
 credentials.json
 secrets.yaml
 
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
 
 # Project-specific
 
@@ -157,12 +166,10 @@ secrets.yaml
 *.tlog
 *.xwd
 /MUJOCO_LOG.TXT
-/logs/
 /output/
 /outputs/
 /test_artifacts/
 /uuv_mujoco/generated/
-/uuv_mujoco/logs/
 /uuv_mujoco/test_artifacts/
 
 # Local manufacturer CAD cache
