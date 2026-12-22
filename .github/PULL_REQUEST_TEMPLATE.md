@@ -1,6 +1,6 @@
 ## Summary
 
-<!-- What changed and why -->
+<!-- What changed and why; known limitations and outstanding validation -->
 
 ## Changes
 
@@ -8,7 +8,7 @@
 
 ## Test Plan
 
-- [ ] <!-- Command or check to run, with its expected result -->
+- [ ] <!-- Command or check actually run, with its result; list skips and missing GPU, ROS, SITL or data -->
 
 ## Breaking Changes
 
@@ -21,6 +21,8 @@
 ## Checklist
 
 ### Quality
+
+<!-- Mark unconfigured checks as (not configured) -->
 
 - [ ] Format
 - [ ] Lint
