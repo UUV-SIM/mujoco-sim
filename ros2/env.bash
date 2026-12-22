@@ -1,6 +1,7 @@
 # Source from the repository root in ROS 2 client shells.
 env_dir="${SIM_ENV:-.venv}"
-if [[ -z "${ROS_DISTRO:-}" ]]; then
+# ROS container images preset ROS_DISTRO without loading the installation.
+if [[ -z "${ROS_DISTRO:-}" || -z "${AMENT_PREFIX_PATH:-}" ]]; then
     source /opt/ros/jazzy/setup.bash
 fi
 if [[ -f ros2/install/local_setup.bash ]]; then
