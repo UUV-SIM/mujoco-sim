@@ -1,11 +1,39 @@
 ## Summary
 
-Describe the problem, the resulting behavior and its scope.
+<!-- What changed and why -->
 
-## Verification
+## Changes
 
-List the commands and checks actually run, with their results and any skips.
+- <!-- Notable change -->
 
-## Risks and follow-up
+## Test Plan
 
-Identify compatibility changes, known limitations, and outstanding validation or migration work.
+- [ ] <!-- Command or check to run, with its expected result -->
+
+## Breaking Changes
+
+- <!-- Compatibility impact and migration, or None -->
+
+## Related Issues
+
+- <!-- Related issue, such as Closes #123, or None -->
+
+## Checklist
+
+### Quality
+
+- [ ] Format
+- [ ] Lint
+- [ ] Build
+- [ ] Test
+- [ ] Static analysis
+
+### Documentation
+
+- [ ] Build
+- [ ] Updated
+
+### Readiness
+
+- [ ] Rebased on latest base branch
+- [ ] Self-reviewed
