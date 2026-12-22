@@ -1,11 +1,22 @@
 # Source from the repository root in ROS 2 client shells.
 env_dir="${SIM_ENV:-.venv}"
-if [[ -z "${ROS_DISTRO:-}" ]]; then
+# ROS setup scripts read unset variables. Suspend nounset while sourcing them.
+nounset=
+if [[ $- == *u* ]]; then
+    nounset=1
+    set +u
+fi
+# ROS container images preset ROS_DISTRO without loading the installation.
+if [[ -z "${ROS_DISTRO:-}" || -z "${AMENT_PREFIX_PATH:-}" ]]; then
     source /opt/ros/jazzy/setup.bash
 fi
 if [[ -f ros2/install/local_setup.bash ]]; then
     source ros2/install/local_setup.bash
 fi
+if [[ -n "$nounset" ]]; then
+    set -u
+fi
+unset nounset
 # Optional per-environment overlay for machines without system mavros_msgs.
 overlay="$env_dir/ros-pkgs/extracted/opt/ros/$ROS_DISTRO"
 if [[ -d "$overlay" ]]; then

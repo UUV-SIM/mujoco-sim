@@ -1,16 +1,143 @@
-# Local environment and editor state
-.uuv_mujoco_env.sh
-.uuv_sim_current_version
-.env
-.venv/
-.venv-*/
-venv/
-.vscode/
+# OS-specific files
+
+# macOS
+.AppleDouble
+.DS_Store
+.LSOverride
+
+# Windows
+Desktop.ini
+Thumbs.db
+ehthumbs.db
+
+# Linux
+*~
+.directory
+
+
+# IDE and editor files
+
+# JetBrains IDEs
+*.iml
+*.iws
 .idea/
+
+# Visual Studio Code
+*.code-workspace
+.vscode/
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Zed
+.zed/
+
+# Vim
+*.swo
+*.swp
+
+# Neovim
+.exrc
+.nvim.lua
+.nvimrc
+
+
+# Build artifacts
+
+# Compiled output
+*.a
+*.dll
+*.dylib
+*.exe
+*.o
+*.so
+/build/
+/dist/
+/out/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+
+# Documentation build
+/.docs-build/
+
+# Logs
+*.log
+logs/
+
+
+# Temporary files
+
+# Backup and temporary files
+*.bak
+*.bak_*
+*.orig
+*.rej
+*.temp
+*.tmp
+
+# Temporary directories
+.temp/
+.tmp/
+
+
+# Dependencies
+
+# Python
+*$py.class
+*.egg-info/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.venv-*/
+.venv/
+__pycache__/
+venv/
+
+# Compiler caches
 .cache/
 .ccache/
-.codex/
-/.serena/
+
+
+# Environment and secrets
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# mise
+.mise/locks/mise.local/
+mise.*.local.lock
+mise.*.local.toml
+mise.local.lock
+mise.local.toml
+
+# Secrets and credentials
+*.key
+*.pem
+.credentials.json
+credentials.json
+secrets.yaml
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+
+# Project-specific
+
+# Local simulator environment
+.uuv_mujoco_env.sh
+.uuv_sim_current_version
+
+# Agent state (track only .agents/skills/*/SKILL.md; order matters)
 .agents/
 !/.agents/
 /.agents/*
@@ -19,24 +146,12 @@ venv/
 !/.agents/skills/*/
 /.agents/skills/*/*
 !/.agents/skills/*/SKILL.md
-/.agent-local/
+.codex/
 .worktrees/
-
-# Python, pytest and native build caches
-__pycache__/
-*.py[cod]
-.pytest_cache/
-*.egg-info/
-.mypy_cache/
-.ruff_cache/
-*.o
-*.so
-*.a
-CMakeFiles/
-CMakeCache.txt
+/.agent-local/
+/.serena/
 
 # ROS/colcon build products
-/build/
 /install/
 /log/
 /ros2/build/
@@ -44,30 +159,21 @@ CMakeCache.txt
 /ros2/log/
 
 # Runtime output and mutable simulator state
-/logs/
-/outputs/
-/output/
-/test_artifacts/
-/MUJOCO_LOG.TXT
-/uuv_mujoco/logs/
-/uuv_mujoco/generated/
-/uuv_mujoco/test_artifacts/
 *.bag
 *.db3
 *.mcap
+*.mjb
 *.tlog
 *.xwd
-
-# Generated backups and temporary scene edits
-*.bak
-*.bak_*
-*.orig
-*~
-
-# Locally generated documentation and build products
-/.docs-build/
-*.mjb
-/dist/
+/MUJOCO_LOG.TXT
+/output/
+/outputs/
+/test_artifacts/
+/uuv_mujoco/generated/
+/uuv_mujoco/test_artifacts/
 
 # Local manufacturer CAD cache
 /.subsea-assets
+
+# Machine-local link to an external data checkout
+/storage
