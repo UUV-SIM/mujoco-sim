@@ -1,14 +1,16 @@
 name: BlueROV2 simulator
-on: [push, pull_request, workflow_dispatch]
+# No pull_request trigger here, but a fork can add one or edit any workflow to use this runner.
+# Before approving a fork's run, review all its changes, especially .github/workflows/.
+on: [push, workflow_dispatch]
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
+  group: ${{ github.workflow }}-${{ github.sha }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   standalone:
-    runs-on: ${{ github.event_name == 'push' && fromJSON('["self-hosted", "Linux", "X64", "docker"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    runs-on: [self-hosted, Linux, X64, docker]
+    timeout-minutes: 25
     env:
       # Render without a display.
       MUJOCO_GL: egl
@@ -22,14 +24,8 @@ jobs:
         with:
           version: 2026.12.14
           install_args: python
-          # The self-hosted runner keeps its tools, and saving them takes longer than installing.
-          cache: ${{ github.event_name != 'push' }}
-      # The self-hosted runner image already includes these libraries.
-      - name: Install EGL for rendering
-        if: github.event_name != 'push'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1-mesa-dri
+          # The runner keeps its tools, and saving them takes longer than installing.
+          cache: false
       - name: Install the simulator
         run: make setup
       - name: Check repository automation and compile Python
@@ -40,12 +36,27 @@ jobs:
         run: make headless ARGS="--steps 10"
       - name: Install native sensor dependencies
         run: make research-setup
+      - name: Install the CAD tools
+        run: .venv/bin/python -m pip install -r requirements-cad.txt
+      # The CAD tests are skipped when the vendor site is unavailable.
+      - name: Download manufacturer CAD
+        id: fetch-cad
+        continue-on-error: true
+        timeout-minutes: 5
+        run: .venv/bin/python -m uuv_mujoco.subsea fetch-cad "$RUNNER_TEMP/cad"
+      - name: Warn about skipped CAD tests
+        if: steps.fetch-cad.outcome != 'success'
+        run: echo "::warning::fetch-cad failed, so the CAD tests are skipped. See its step log for the cause."
+      - name: Prepare manufacturer CAD
+        if: steps.fetch-cad.outcome == 'success'
+        run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_TEMP/cad" --out .subsea-assets
       - name: Check changed paths
         env:
-          PREVIOUS: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PREVIOUS: ${{ github.event.before }}
         run: |
           base="$PREVIOUS"
-          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+          # A force push drops the previous commit, so it may be missing here.
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             base=$(git merge-base origin/main HEAD)
           fi
           make agent-check BASE="$base"
