@@ -8,7 +8,7 @@ permissions:
 jobs:
   standalone:
     runs-on: ${{ github.event_name == 'push' && fromJSON('["self-hosted", "Linux", "X64", "docker"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       # Render without a display.
       MUJOCO_GL: egl
@@ -25,11 +25,12 @@ jobs:
           # The self-hosted runner keeps its tools, and saving them takes longer than installing.
           cache: ${{ github.event_name != 'push' }}
       # The self-hosted runner image already includes these libraries.
-      - name: Install EGL for rendering
+      - name: Install EGL for rendering and the Gmsh libraries
         if: github.event_name != 'push'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1-mesa-dri
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1-mesa-dri \
+            libglu1-mesa libgomp1 libxcursor1 libxfixes3 libxft2 libxinerama1 libxrender1
       - name: Install the simulator
         run: make setup
       - name: Check repository automation and compile Python
@@ -40,6 +41,16 @@ jobs:
         run: make headless ARGS="--steps 10"
       - name: Install native sensor dependencies
         run: make research-setup
+      # The CAD tests are skipped when the vendor site is unavailable.
+      - name: Download manufacturer CAD
+        id: fetch-cad
+        continue-on-error: true
+        run: |
+          .venv/bin/python -m pip install -r requirements-cad.txt
+          .venv/bin/python -m uuv_mujoco.subsea fetch-cad "$RUNNER_TEMP/cad"
+      - name: Prepare manufacturer CAD
+        if: steps.fetch-cad.outcome == 'success'
+        run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_TEMP/cad" --out .subsea-assets
       - name: Check changed paths
         env:
           PREVIOUS: ${{ github.event.pull_request.base.sha || github.event.before }}
