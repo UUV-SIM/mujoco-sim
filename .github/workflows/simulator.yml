@@ -24,6 +24,12 @@ jobs:
           install_args: python
           # The self-hosted runner keeps its tools, and saving them takes longer than installing.
           cache: ${{ github.event_name != 'push' }}
+      # The self-hosted runner image already includes these libraries.
+      - name: Install EGL for rendering
+        if: github.event_name != 'push'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1-mesa-dri
       - name: Install the simulator
         run: make setup
       - name: Check repository automation and compile Python
