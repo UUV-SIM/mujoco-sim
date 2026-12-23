@@ -110,6 +110,17 @@ def feed():
         stream.close()
 
 
+def test_stale_frames_are_refused_without_rendering(feed):
+    frame = np.array([.1, 0])
+    assert feed.publish(1, frame, time.monotonic() - 1.) == []
+
+    src = feed.publish(2, frame, time.monotonic())[0]["src"]
+    stamp, pose, paths, publication = feed.snapshots[2]
+    feed.snapshots[2] = stamp - 1., pose, paths, publication
+    assert asyncio.run(feed.get(src)) is None
+    assert not feed.jobs
+
+
 def test_camera_parameters_are_per_request_and_cached_with_the_frame(feed):
     calls = []
 

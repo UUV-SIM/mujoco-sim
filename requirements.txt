@@ -11,3 +11,4 @@ Pillow>=10,<14
 pymavlink>=2.4.41,<3
 PyYAML>=6,<7
 pytest>=8,<10
+pytest-xdist>=3.9,<4

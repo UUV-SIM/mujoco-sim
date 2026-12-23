@@ -67,7 +67,8 @@ jobs:
           fi
           make agent-check BASE="$base"
       - name: Test physics, sensors, bridges and replay
-        run: make test PYTEST_ADDOPTS="--junitxml=.agent-local/results/pytest.xml"
+        # More workers gain little time. loadfile keeps the tests of a file in one worker.
+        run: make test PYTEST_ADDOPTS="-n 4 --dist loadfile --junitxml=.agent-local/results/pytest.xml"
       - name: Run Newton with native Zenoh
         run: |
           make headless ARGS="--zenoh --profile bluerov2_cfd --steps 2000 --unpaced" | tee /tmp/blue-sensors.log
