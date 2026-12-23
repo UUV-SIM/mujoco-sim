@@ -19,6 +19,8 @@ import xml.etree.ElementTree as ET
 _CACHE_SCHEMA = 1
 _CHUNK_BYTES = 1024 * 1024
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]+")
+_FINGERPRINT_DIGITS = 16
+_MAX_ENTRIES_PER_STEM = 4
 
 
 def load_model_with_binary_cache(
@@ -37,7 +39,7 @@ def load_model_with_binary_cache(
 
     try:
         fingerprint = scene_dependency_fingerprint(scene_path)
-        paths = model_cache_paths(scene_path, cache_dir=cache_dir)
+        paths = model_cache_paths(scene_path, cache_dir=cache_dir, fingerprint=fingerprint)
     except Exception as exc:
         log(f"[runtime] model cache fingerprint unavailable; compiling XML: {exc}")
         return mujoco_module.MjModel.from_xml_path(str(scene_path))
@@ -57,6 +59,9 @@ def load_model_with_binary_cache(
 
     model = mujoco_module.MjModel.from_xml_path(str(scene_path))
     try:
+        # The compiler may have read newer files than the fingerprint names.
+        if scene_dependency_fingerprint(scene_path) != fingerprint:
+            raise RuntimeError("scene changed while compiling")
         _write_model_cache(
             mujoco_module=mujoco_module,
             model=model,
@@ -74,6 +79,7 @@ def load_model_with_binary_cache(
             "[runtime] MuJoCo binary cache refreshed: "
             f"{paths.binary} fingerprint={fingerprint[:12]}"
         )
+        _prune_model_cache(paths.binary)
     return model
 
 
@@ -94,17 +100,17 @@ class ModelCachePaths(tuple):
         return self[1]
 
 
-def model_cache_paths(scene: Path, *, cache_dir: str | Path | None = None) -> ModelCachePaths:
+def model_cache_paths(
+    scene: Path, *, fingerprint: str, cache_dir: str | Path | None = None
+) -> ModelCachePaths:
     if cache_dir is None:
         root = Path(__file__).resolve().parents[2]
         directory = root / "generated" / "model_cache"
     else:
         directory = Path(cache_dir).expanduser().resolve()
     safe_stem = _SAFE_NAME.sub("_", scene.stem).strip("._") or "scene"
-    return ModelCachePaths(
-        directory / f"{safe_stem}.mjb",
-        directory / f"{safe_stem}.mjb.json",
-    )
+    name = f"{safe_stem}-{fingerprint[:_FINGERPRINT_DIGITS]}.mjb"
+    return ModelCachePaths(directory / name, directory / f"{name}.json")
 
 
 def scene_dependency_fingerprint(scene: str | Path) -> str:
@@ -217,6 +223,37 @@ def _write_model_cache(
             try:
                 temporary.unlink()
             except FileNotFoundError:
+                pass
+
+
+def _prune_model_cache(written: Path) -> None:
+    """Keep the newest entries of the stem of *written*, always including it."""
+
+    stem = written.stem[: -(_FINGERPRINT_DIGITS + 1)]
+    entry_name = re.compile(rf"({re.escape(stem)}-[0-9a-f]{{{_FINGERPRINT_DIGITS}}}\.mjb)(\.json)?")
+    try:
+        files = list(written.parent.iterdir())
+    except OSError:
+        return
+    # A binary and its metadata form one entry, as new as its newest file.
+    modified: dict[Path, int] = {}
+    for path in files:
+        match = entry_name.fullmatch(path.name)
+        if match is None or match.group(1) == written.name:
+            continue
+        try:
+            mtime = path.stat().st_mtime_ns
+        except OSError:
+            continue
+        binary = path.with_name(match.group(1))
+        modified[binary] = max(mtime, modified.get(binary, mtime))
+
+    oldest_first = sorted(modified, key=modified.__getitem__)
+    for binary in oldest_first[: -(_MAX_ENTRIES_PER_STEM - 1)]:
+        for path in (binary.with_name(binary.name + ".json"), binary):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
                 pass
 
 
