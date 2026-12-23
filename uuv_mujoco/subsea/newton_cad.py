@@ -14,6 +14,7 @@ from zipfile import ZipFile
 import numpy as np
 
 from .arm import PIVOT_X
+from .cad_mesh import split_solids
 from .vehicle import vec
 
 
@@ -26,7 +27,7 @@ def _parts(archive, checksum, member):
     with ZipFile(archive) as z:
         path, = (n for n in z.namelist() if n.endswith(member))
         model = trimesh.load_mesh(BytesIO(z.read(path)), file_type="stl")
-    parts = model.split(only_watertight=False)
+    parts = split_solids(model)
     if not all(m.is_watertight for m in parts):
         raise ValueError("Incomplete CAD solids")
     return parts

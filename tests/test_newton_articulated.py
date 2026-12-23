@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 import mujoco as mj
 from physics.newton_mujoco_step import NewtonMuJoCoStep
+from uuv_mujoco.subsea.hardware import asset_dir
 from uuv_mujoco.subsea.scene import SceneConfig, build
 
 @pytest.mark.parametrize('vehicle,tool,world', [('heavy','arm','pipeline'),('standard','gripper','pool'),('scout','none','reef')])
@@ -40,6 +41,8 @@ def test_composed_contact_forces_match_native(tmp_path):
         mj.mj_contactForce(adapter.contact_model,adapter.contact_data,i,force_b)
         np.testing.assert_allclose(force_a,force_b,rtol=.02,atol=.1)
 
+@pytest.mark.skipif(not (asset_dir() / "catalogue.json").is_file(),
+                    reason="Requires locally prepared manufacturer CAD")
 def test_cad_hardware_contact_model_is_source(tmp_path):
     scene=build(SceneConfig(vehicle='heavy',tool='arm',world='pipeline',cad=True,hardware=True))
     path=tmp_path/'scene.xml';path.write_text(scene.xml)

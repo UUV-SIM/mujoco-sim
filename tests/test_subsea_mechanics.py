@@ -13,6 +13,11 @@ def model_fixture(kind='gripper', bar_x=None, gravity='0 0 0', *, detailed=False
     root = ET.fromstring(f'<mujoco><compiler angle="radian"/><option timestep=".0005" gravity="{gravity}" integrator="implicitfast"/><worldbody><body name="base_link"><freejoint/><geom type="sphere" size=".03" mass="20"/></body></worldbody><actuator/></mujoco>')
     world = root.find('worldbody')
     base = world.find('body')
+    if bar_x is not None:
+        # Newton imports welds before joint constraints. Keep the stand at the
+        # world origin with an explicit identity pose in both models.
+        ET.SubElement(ET.SubElement(root, "equality"), "weld", name="stand", body1="base_link",
+                      relpose="0 0 0 1 0 0 0", solref=".001 1", solimp=".999 .9999 .00001")
     add_arm(root, base, kind)
     if detailed:
         from uuv_mujoco.subsea.hardware import asset_dir
@@ -21,9 +26,6 @@ def model_fixture(kind='gripper', bar_x=None, gravity='0 0 0', *, detailed=False
         ET.SubElement(root, "asset")
         apply_contacts(root, base, asset_dir() / "newton")
     if bar_x is not None:
-        # Keep a Newton free root and fasten the load stand to the world.
-        ET.SubElement(root.find("equality"), "weld", name="stand", body1="base_link",
-                      solref=".001 1", solimp=".999 .9999 .00001")
         # Fixed load cell; reaction is integrated solver contact normal force.
         ET.SubElement(world, 'geom', name='load_cell', type='box', pos=f'{bar_x} -.092 -.077', size='.001 .015 .012', friction='0 0 0')
     xml = ET.tostring(root, encoding="unicode")

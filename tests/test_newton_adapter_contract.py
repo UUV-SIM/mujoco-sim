@@ -12,6 +12,23 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def test_nonstandard_vertical_gravity_reaches_newton(tmp_path):
+    pytest.importorskip("newton")
+    scene = tmp_path / "gravity.xml"
+    scene.write_text("""<mujoco>
+      <option gravity="0 0 -1.62" timestep="0.001"/>
+      <worldbody><body name="base_link">
+        <freejoint/>
+        <inertial mass="2" pos="0 0 0" diaginertia="1 1 1"/>
+      </body></worldbody>
+    </mujoco>""")
+    model = mj.MjModel.from_xml_path(str(scene))
+    step = NewtonMuJoCoStep(mj, model, scene, proxy=True)
+    data = mj.MjData(model)
+    step.mj_step(model, data)
+    np.testing.assert_allclose(data.qvel[:3], model.opt.gravity * model.opt.timestep)
+
+
 @pytest.fixture
 def synthetic_vehicle(tmp_path):
     pytest.importorskip("newton")

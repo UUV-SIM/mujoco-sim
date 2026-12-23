@@ -1,5 +1,11 @@
 # Migration guide
 
+## Manufacturer CAD cache and Newton diagnostics
+
+Rebuild the [manufacturer cache](subsea.md#manufacturer-models) in a new directory. Set `UUV_SUBSEA_ASSETS` to that directory for new runs. Keep the previous cache and simulator revision together for old recordings. The new mesh ordering changes prepared file hashes and scene identities.
+
+The API inventory now includes the existing keyword-only argument `proxy=False` on `NewtonMuJoCoStep`. Vehicle callers can keep their current arguments. Only offline single-body diagnostics such as wrench replay use `proxy=True`. This setting is independent of jaw contact quality and visual detail.
+
 ## Sensor layouts and hull profiles
 
 Existing sensor layouts and recorded traces need no conversion. The optional final field `sensor_mounts` on `Setup` and `SceneConfig` defaults to an empty tuple. Empty layouts retain the original wire keys, model and scene digest. A [nonempty list](communication.md#sensor-mounts) becomes part of the scene identity. Use `--sensor-layout layout.json` when creating a session. Playback reads its layout from the recording. Restore factory poses and remove extra devices by applying an empty list. Enabling a primary override requires the corresponding factory instrument.

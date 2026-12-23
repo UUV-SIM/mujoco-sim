@@ -96,6 +96,8 @@ def _record_options(run, required=True):
 def parser():
     root = argparse.ArgumentParser(prog="python -m uuv_mujoco.subsea", description=__doc__)
     sub = root.add_subparsers(dest="action", required=True)
+    get = sub.add_parser("fetch-cad", help="Download six pinned manufacturer ZIP files")
+    get.add_argument("archives", type=Path)
     cad = sub.add_parser("prepare-cad", help="Prepare six local manufacturer ZIP files")
     cad.add_argument("archives", type=Path)
     _output(cad)
@@ -154,7 +156,10 @@ def compatibility(argv):
         return simulate([*preset, *(["--headless"] if argv[0] == "run" else []), *argv[1:]])
     args = parser().parse_args(argv)
     try:
-        if args.action == "prepare-cad":
+        if args.action == "fetch-cad":
+            from .hardware import fetch
+            result = fetch(args.archives)
+        elif args.action == "prepare-cad":
             from .hardware import prepare
             result = prepare(args.archives, args.out)
         elif args.action == "matrix":

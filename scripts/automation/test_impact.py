@@ -39,6 +39,12 @@ class ImpactTests(unittest.TestCase):
                                'uuv_mujoco/generated/foo.py'], quick=False)['modules'], [])
         self.assertIn('full', plan(['custom_domain/mystery.foo'], quick=False)['actions'])
 
+    def test_instruction_files_select_selftest_and_full_suite(self):
+        for path in ('AGENTS.md', 'CLAUDE.md'):
+            with self.subTest(path=path):
+                self.assertEqual(plan([path], quick=True)['actions'], ['selftest'])
+                self.assertEqual(plan([path], quick=False)['actions'], ['docs', 'full', 'selftest'])
+
     def test_valid_files_and_invalid_contents(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

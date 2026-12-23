@@ -7,6 +7,7 @@ import os
 from dataclasses import replace
 from pathlib import Path
 
+CAD_URL = "https://cad.bluerobotics.com/"
 # The public archives can change independently of a simulator release.
 SOURCES = {
     "NEWTON-GRIPPER-ASM-R3-PUBLIC.zip": "d7ca1fc9adcca9dc0c63baa9b2548327f9e96fe3405743a905b68e909f444f05",
@@ -21,6 +22,19 @@ SOURCES = {
 def asset_dir():
     default = Path(__file__).resolve().parents[2] / ".subsea-assets"
     return Path(os.environ.get("UUV_SUBSEA_ASSETS", default)).expanduser().resolve()
+
+
+def fetch(destination):
+    """Download the pinned vendor ZIPs, reusing files whose hashes already match."""
+    try:
+        import pooch
+    except ImportError as exc:
+        raise ImportError("fetch-cad needs pooch. Install requirements-cad.txt") from exc
+
+    store = pooch.create(path=Path(destination), base_url=CAD_URL,
+                         registry={name: "sha256:" + digest for name, digest in SOURCES.items()},
+                         retry_if_failed=2)
+    return {"files": [store.fetch(name) for name in SOURCES]}
 
 
 def prepare(source, output):

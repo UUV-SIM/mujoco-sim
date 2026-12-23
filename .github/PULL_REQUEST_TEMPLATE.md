@@ -1,11 +1,41 @@
 ## Summary
 
-Describe the problem, the resulting behavior and its scope.
+<!-- What changed and why; known limitations and outstanding validation -->
 
-## Verification
+## Changes
 
-List the commands and checks actually run, with their results and any skips.
+- <!-- Notable change -->
 
-## Risks and follow-up
+## Test Plan
 
-Identify compatibility changes, known limitations, and outstanding validation or migration work.
+- [ ] <!-- Command or check actually run, with its result; list skips and missing GPU, ROS, SITL or data -->
+
+## Breaking Changes
+
+- <!-- Compatibility impact and migration, or None -->
+
+## Related Issues
+
+- <!-- Related issue, such as Closes #123, or None -->
+
+## Checklist
+
+### Quality
+
+<!-- Mark unconfigured checks as (not configured) -->
+
+- [ ] Format
+- [ ] Lint
+- [ ] Build
+- [ ] Test
+- [ ] Static analysis
+
+### Documentation
+
+- [ ] Build
+- [ ] Updated
+
+### Readiness
+
+- [ ] Rebased on latest base branch
+- [ ] Self-reviewed

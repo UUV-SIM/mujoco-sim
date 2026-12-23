@@ -1,10 +1,18 @@
 # Project status
 
+## Manufacturer CAD on the Newton branch
+
+23 December 2026. Rebuild [local manufacturer assets](../../docx/subsea.md#manufacturer-models) before selecting an existing cache. The six source archives and 29 prepared files matched their registered hashes on Linux x86-64. A cache from the previous revision failed the catalogue check. Keep previous recordings with their matching revision and cache.
+
+Newton CPU pipeline runs with the T200 controller rendered Heavy with the inspection arm and both Heavy and Standard with the directly mounted gripper. Mesh IDs in the rendered frames confirmed the detailed jaws and Heavy hardware. The Heavy comparisons matched the previous mass, inertia, actuator mapping and state after 21 steps. Precise jaw sections have slightly different polygon partitions. The two detailed lift and release trials matched the previous hold time, height and peak jaw load. These checks do not establish identical contacts for every trajectory.
+
+The Newton 1.9 adapter now supplies all three components for custom gravity, including zero-gravity arm diagnostics. Verify with `tests/test_newton_adapter_contract.py`, `tests/test_subsea_mechanics.py` and `tests/test_subsea_newton_cad.py`. The [migration guide](../../docx/migration.md#manufacturer-cad-cache-and-newton-diagnostics) covers the API inventory and cache transition.
+
 ## Newton SolverMuJoCo migration candidate
 
 New simulations use Newton SolverMuJoCo on CPU or CUDA. The station selects a device and preserves the controller through a disarmed setup change. The [direct-force controller](../../docx/subsea.md#finite-mission-runs) keeps the original benchmark force law and clock. Old solver names remain in historical recording metadata. See the [migration guide](../../docx/migration.md#default-cpu-engine-after-d0935b1) for retired choices and changes to research outputs.
 
-This candidate has had a source read-through only. No build, test, documentation generation, browser session, firmware run, device comparison or performance measurement has been run for it. The results below predate this migration.
+The original migration candidate received a source read-through only. The results below predate this migration. See the newer checks above for the integrated branch.
 
 Handoff reviewed at `76362a8` on 16 December 2026. The Ping360 worker comparison uses `ec18ac6` as the baseline. Run `make agent-status` and inspect Git before using this summary. The agent state file is local and may be newer than this shared document. Update this page when a task changes priorities, design decisions or validated results, and link evidence rather than copying machine-generated histories.
 

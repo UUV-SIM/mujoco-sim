@@ -127,9 +127,7 @@ def _builder(newton, model):
     gravity = model.opt.gravity
     if np.array_equal(gravity, [0., 0., -9.81]):
         return newton.ModelBuilder()
-    if np.any(gravity[:2]):
-        return newton.ModelBuilder(gravity=tuple(map(float, gravity)))
-    return newton.ModelBuilder(gravity=float(gravity[2]))
+    return newton.ModelBuilder(gravity=tuple(map(float, gravity)))
 
 
 def _bind_root_inertia(mj, builder, model):

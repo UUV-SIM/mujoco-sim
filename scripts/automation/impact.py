@@ -70,7 +70,7 @@ def plan(paths: list[str], *, quick: bool) -> dict:
             modules.add('environment')
             actions.update(('environment', 'build', 'full'))
             matched = True
-        if path in ('AGENTS.md', '.gitignore', '.gitattributes'):
+        if path in ('AGENTS.md', 'CLAUDE.md', '.gitignore', '.gitattributes'):
             modules.add('project')
             actions.update(('selftest', 'full'))
             matched = True
