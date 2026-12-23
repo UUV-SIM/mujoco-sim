@@ -23,7 +23,7 @@ Open the simulator checkout as the primary Codex project. A plain terminal can u
 | `make agent-handoff` | Update local state and the current handoff from Git, recorded checks and [shared status](status.md). |
 | `make agent-watch MODE=start` | Start the watcher. Use `MODE=status`, `MODE=once` or `MODE=stop` to inspect, run one check or pause. |
 | `make agent-selftest` | Check discovery metadata and isolated event, installation, error, selection and measurement tests. |
-| `make agent-uninstall` | Stop watching and remove this checkout's Git include. Prior hooks and all evidence remain. Tracked instructions and skills stay available. |
+| `make agent-uninstall` | Stop watching and remove this checkout's Git include. Prior hooks and all evidence remain. Tracked skills stay available. |
 
 Use `DRY_RUN=1` to preview commands. Static inspection can still report real errors. `AGENT_TIMEOUT` sets the time limit per child process in seconds. A busy watcher retries after a conflicting operation. Commands fail on invalid inputs or a failed required check. After fixing the cause, rerun the affected command. Hooks never stage files. Commit subject feedback is advisory. Nothing here creates commits, posts reviews, tags releases or pushes on its own.
 
@@ -40,4 +40,4 @@ Use `DEVICE=cpu` or `DEVICE=cuda`, `REPEATS=2`, `AGENT_SECONDS=1` and `SCENARIO=
 
 Only smooth, contact-free comparisons with established thresholds can pass numerical gates. Other scenarios expose errors without granting a numerical pass. GPU samples are device-wide. Unpaced trials cannot establish closed-loop deadlines. Use the [separate station procedure](../../docx/validation/bluerov2-cad.md) for paced latency, sensor delivery and local ArduSub. Launch interactive Viser with `make blue` when controls change and review fresh screenshots.
 
-The repository uses the [Codex instructions](https://developers.openai.com/codex/guides/agents-md/), [repository skills](https://developers.openai.com/codex/skills/) and [Git hook events](https://git-scm.com/docs/githooks).
+The repository uses [repository skills](https://developers.openai.com/codex/skills/) and [Git hook events](https://git-scm.com/docs/githooks).
