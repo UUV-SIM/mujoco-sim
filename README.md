@@ -40,7 +40,7 @@ make headless ARGS="--steps 2000"
 
 This advances the 10 × 5 × 5 m pool by one simulated second at 0.5 ms per step. Use `make run` for the MuJoCo viewer or `make headless` to run until Ctrl+C.
 
-Run `make test` separately for regression tests. One test, `test_cad_hardware_contact_model_is_source`, requires the [local CAD cache](docx/subsea.md#manufacturer-models). The default station runs without it.
+Run `make test` separately for regression tests. Tests that use manufacturer CAD are skipped without the [local CAD cache](docx/subsea.md#manufacturer-models). The default station runs without it.
 
 ## Missions
 
