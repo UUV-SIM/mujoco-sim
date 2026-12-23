@@ -54,11 +54,12 @@ def _prepare_lumen(archive, directory):
     import trimesh
 
     from ..viser_scene import compact_mesh
+    from .cad_mesh import split_solids
     from .heavy_cad import _read_stl
 
     with ZipFile(archive) as source:
         mesh = _read_stl(source, "LUMEN-ASM-R3-PUBLIC.STL")
-    solids = mesh.split(only_watertight=False)
+    solids = split_solids(mesh)
     if len(solids) != 23 or not all(part.is_watertight for part in solids):
         raise ValueError("Unexpected Lumen assembly")
     lens, = (item for item in solids if len(item.faces) == 21606)

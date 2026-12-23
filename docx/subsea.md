@@ -59,13 +59,18 @@ The [Blue Robotics technical reference](https://bluerobotics.com/learn/technical
 | ECHO | [SONOPTIX-ECHO-PUBLIC.zip](https://cad.bluerobotics.com/SONOPTIX-ECHO-PUBLIC.zip) |
 | Lumen R3 | [LUMEN-LIGHT-R3-PUBLIC.zip](https://cad.bluerobotics.com/LUMEN-LIGHT-R3-PUBLIC.zip) |
 
-Use Gmsh 5.0.0 in the conversion environment for the ECHO STEP file. The remaining instruments and kits use the published STLs. Detailed meshes are optional local data. Do not put the archives, converted assets or field bags in Git.
+`requirements-cad.txt` adds Pooch for the download and Gmsh 5.0.0 for the ECHO STEP file. `fetch-cad` downloads the six archives, checks their digests and reuses valid files. `prepare-cad` works offline. The remaining instruments and kits use the published STLs. Detailed meshes are optional local data. Do not put the archives, converted assets or field bags in Git.
 
 ```bash
-.venv/bin/python -m pip install gmsh==5.0.0
+.venv/bin/python -m pip install -r requirements-cad.txt
+.venv/bin/python -m uuv_mujoco.subsea fetch-cad ../archives
 .venv/bin/python -m uuv_mujoco.subsea prepare-cad ../archives --out .subsea-assets
 .venv/bin/python -m uuv_mujoco.subsea serve --jaw-contact cad
 ```
+
+Prepare the cache on Linux x86-64. Gmsh meshes the ECHO differently on macOS, so a cache built there fails verification. A finished cache can be copied to other machines.
+
+Prepare caches again if they were built before the solids were written in a fixed order. `prepare-cad` needs a new output directory. Recordings made with such a cache no longer match its scene digest.
 
 An external cache can be selected with `UUV_SUBSEA_ASSETS`. The simulator uses the cache automatically when available. `--jaw-contact cad` requires it. `--jaw-contact fast` retains the visual model and uses a smaller collision envelope. `--simple` selects lightweight visuals. Check `hardware` and `precise_jaws` in each result before comparing runs.
 
