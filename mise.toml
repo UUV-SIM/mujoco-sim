@@ -1,0 +1,12 @@
+min_version = "2026.11.15"
+
+[settings]
+idiomatic_version_file_enable_tools = ["python"]
+
+[tools]
+just = "1.52.0"
+uv = "0.13.7"
+
+# Conda
+"conda:doxygen" = "1.18.0"
+"conda:graphviz" = "14.1.2"
