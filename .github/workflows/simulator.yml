@@ -2,9 +2,10 @@ name: BlueROV2 simulator
 # No pull_request trigger here, but a fork can add one or edit any workflow to use this runner.
 # Before approving a fork's run, review all its changes, especially .github/workflows/.
 on: [push, workflow_dispatch]
+# A new push replaces the running check of its branch. main and develop finish theirs.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.sha }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
 permissions:
   contents: read
 jobs:
