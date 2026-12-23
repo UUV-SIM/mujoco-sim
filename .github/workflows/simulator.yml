@@ -1,5 +1,6 @@
 name: BlueROV2 simulator
-# No pull_request trigger: pull requests from forks must not reach the self-hosted runner.
+# No pull_request trigger here, but a fork can add one or edit any workflow to use this runner.
+# Before approving a fork's run, review all its changes, especially .github/workflows/.
 on: [push, workflow_dispatch]
 concurrency:
   group: ${{ github.workflow }}-${{ github.sha }}
