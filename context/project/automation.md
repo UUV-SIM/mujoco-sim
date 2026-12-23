@@ -7,7 +7,7 @@ Open the simulator checkout as the primary Codex project. The root [instructions
 | Command | What it runs |
 | --- | --- |
 | `make agent-status` | Read branch, history, drift, current validation, actual Git hook path and watcher status. |
-| `make agent-install` | Check instructions, templates and skills, chain previous hooks for this checkout, refresh the local record and start one watcher. Repeat to refresh the dispatcher. |
+| `make agent-install` | Check templates and skills, chain previous hooks for this checkout, refresh the local record and start one watcher. Repeat to refresh the dispatcher. |
 | `make agent-setup` | Reuse the existing virtual environment. A missing base installation uses `make setup`. Check package compatibility and runtime imports. Install optional dependencies through the existing project targets. |
 | `make agent-build` | Compile simulator, tools and automation Python into an ignored cache. |
 | `make agent-run` | Run 20 headless BlueROV2 CAD physics steps. |

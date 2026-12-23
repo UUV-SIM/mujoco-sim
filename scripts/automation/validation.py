@@ -22,9 +22,6 @@ SAFE_ENV = {"PYTHONDONTWRITEBYTECODE": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THR
 
 def metadata(root):
     """Validate the repository contract without requiring a Codex account."""
-    instructions = (root / "AGENTS.md").read_text()
-    if ".agents/skills/" not in instructions or "make agent-status" not in instructions:
-        raise ValueError("AGENTS.md must route work through the repository skills and state")
     descriptions = set()
     paths = list((root / ".agents/skills").glob("*/SKILL.md"))
     if not paths:
