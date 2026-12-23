@@ -1,15 +1,19 @@
 name: BlueROV2 simulator
-# No pull_request trigger here, but a fork can add one or edit any workflow to use this runner.
-# Before approving a fork's run, review all its changes, especially .github/workflows/.
-on: [push, workflow_dispatch]
-# A new push replaces the running check of its branch. main and develop finish theirs.
+on:
+  push:
+    branches: [main, develop, "release/*"]
+  pull_request:
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   standalone:
+    # Skips pull requests from forks, but a fork can edit this file or any other workflow.
+    # Before approving a fork's run, review all its changes, especially .github/workflows/.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Linux, X64, docker]
     timeout-minutes: 25
     env:
@@ -53,7 +57,7 @@ jobs:
         run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_TEMP/cad" --out .subsea-assets
       - name: Check changed paths
         env:
-          PREVIOUS: ${{ github.event.before }}
+          PREVIOUS: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           base="$PREVIOUS"
           # A force push drops the previous commit, so it may be missing here.
