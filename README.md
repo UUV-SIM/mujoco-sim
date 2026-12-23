@@ -285,7 +285,7 @@ Select **Calibration** or run `make viser ARGS="--calibration-only"` to work off
 
 [Main](https://github.com/UUV-SIM/mujoco-sim/tree/main) · [Simulator development](https://github.com/UUV-SIM/mujoco-sim/tree/feature/simulator-only) · [Legacy competition code](https://github.com/UUV-SIM/mujoco-sim/tree/legacy) · [Historical checkout](https://github.com/UUV-SIM/mujoco-sim/tree/89000c154978aa106a6b4eccedf40ad01f8aa735) · [Previous main](https://github.com/UUV-SIM/mujoco-sim/tree/24708fee09e3d81d7f99d5eb29ba68616d51879e)
 
-Follow the [contribution guidelines](AGENTS.md) and write project content in English. Use `make agent-status` to inspect [local automation](context/project/automation.md). Run `make test` for regressions. For the documentation, install Doxygen and Graphviz, then run `make docs-setup` and `make docs-check BASE=origin/main`. [Developer docs runs](https://github.com/UUV-SIM/mujoco-sim/actions?query=workflow%3A%22Developer+docs%22+branch%3Afeature%2Fsimulator-only) attach the generated site.
+Write project content in English. Use `make agent-status` to inspect [local automation](context/project/automation.md). Run `make test` for regressions. For the documentation, install Doxygen and Graphviz, then run `make docs-setup` and `make docs-check BASE=origin/main`. [Developer docs runs](https://github.com/UUV-SIM/mujoco-sim/actions?query=workflow%3A%22Developer+docs%22+branch%3Afeature%2Fsimulator-only) attach the generated site.
 
 ## Repository layout
 

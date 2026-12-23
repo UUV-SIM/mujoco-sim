@@ -1,6 +1,6 @@
 # Repository automation
 
-Open the simulator checkout as the primary Codex project. The root [instructions](../../AGENTS.md) select only the relevant project skills and context. A plain terminal can use the same commands. The initial installation on this checkout is local. A new checkout needs `make agent-install` once. During a requested coding task the instructions also start it if missing. Installation does not start a machine-wide service.
+Open the simulator checkout as the primary Codex project. A plain terminal can use the same commands. The initial installation on this checkout is local. A new checkout needs `make agent-install` once. Installation does not start a machine-wide service.
 
 ## Local controls
 
