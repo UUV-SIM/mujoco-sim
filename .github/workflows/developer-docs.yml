@@ -1,5 +1,10 @@
 name: Developer docs
-on: [push, pull_request, workflow_dispatch]
+on:
+  # Other branches are checked by their pull request.
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
