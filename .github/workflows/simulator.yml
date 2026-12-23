@@ -36,13 +36,17 @@ jobs:
         run: make headless ARGS="--steps 10"
       - name: Install native sensor dependencies
         run: make research-setup
+      - name: Install the CAD tools
+        run: .venv/bin/python -m pip install -r requirements-cad.txt
       # The CAD tests are skipped when the vendor site is unavailable.
       - name: Download manufacturer CAD
         id: fetch-cad
         continue-on-error: true
-        run: |
-          .venv/bin/python -m pip install -r requirements-cad.txt
-          .venv/bin/python -m uuv_mujoco.subsea fetch-cad "$RUNNER_TEMP/cad"
+        timeout-minutes: 5
+        run: .venv/bin/python -m uuv_mujoco.subsea fetch-cad "$RUNNER_TEMP/cad"
+      - name: Warn about skipped CAD tests
+        if: steps.fetch-cad.outcome != 'success'
+        run: echo "::warning::fetch-cad failed, so the CAD tests are skipped. See its step log for the cause."
       - name: Prepare manufacturer CAD
         if: steps.fetch-cad.outcome == 'success'
         run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_TEMP/cad" --out .subsea-assets
