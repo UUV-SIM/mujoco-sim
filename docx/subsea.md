@@ -70,7 +70,7 @@ The [Blue Robotics technical reference](https://bluerobotics.com/learn/technical
 
 Prepare the cache on Linux x86-64. Gmsh meshes the ECHO differently on macOS, so a cache built there fails verification. A finished cache can be copied to other machines.
 
-Prepare caches again if they were built before the solids were written in a fixed order. `prepare-cad` needs a new output directory. Recordings made with such a cache no longer match its scene digest.
+Prepare caches again if they were built before `fetch-cad` was added. With an old cache, even a default session exits with `Prepared asset hash mismatch for catalogue.json`. Move the old cache aside to start without it, or to rebuild in the same place, because `prepare-cad` needs a new output directory. Recordings made with an old cache do not match a rebuilt one. To replay them, use a revision from before `fetch-cad` was added, together with the old cache.
 
 An external cache can be selected with `UUV_SUBSEA_ASSETS`. The simulator uses the cache automatically when available. `--jaw-contact cad` requires it. `--jaw-contact fast` retains the visual model and uses a smaller collision envelope. `--simple` selects lightweight visuals. Check `hardware` and `precise_jaws` in each result before comparing runs.
 
