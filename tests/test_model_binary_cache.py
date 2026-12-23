@@ -89,6 +89,23 @@ def test_pruning_keeps_newest_entries_of_the_stem(tmp_path, age_s):
     assert {path.name for path in cache_dir.iterdir()} == expected
 
 
+def test_scene_edited_while_compiling_is_not_cached(tmp_path, monkeypatch):
+    scene = _scene(tmp_path / "a", "drive_a")
+    original = scene.read_bytes()
+    real = mujoco.MjModel.from_xml_path
+
+    def edit_then_compile(path):
+        monkeypatch.setattr(mujoco.MjModel, "from_xml_path", real)
+        scene.write_bytes(original.replace(b"drive_a", b"drive_b"))
+        return real(path)
+
+    monkeypatch.setattr(mujoco.MjModel, "from_xml_path", edit_then_compile)
+
+    assert _load(scene, tmp_path / "cache") == "drive_b"
+    scene.write_bytes(original)
+    assert _load(scene, tmp_path / "cache") == "drive_a"
+
+
 def test_binary_removed_after_metadata_check_recompiles(tmp_path, monkeypatch):
     scene = _scene(tmp_path / "a", "drive_a")
     cache_dir = tmp_path / "cache"

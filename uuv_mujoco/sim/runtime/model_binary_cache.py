@@ -59,6 +59,9 @@ def load_model_with_binary_cache(
 
     model = mujoco_module.MjModel.from_xml_path(str(scene_path))
     try:
+        # The compiler may have read newer files than the fingerprint names.
+        if scene_dependency_fingerprint(scene_path) != fingerprint:
+            raise RuntimeError("scene changed while compiling")
         _write_model_cache(
             mujoco_module=mujoco_module,
             model=model,
