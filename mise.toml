@@ -9,4 +9,4 @@ uv = "0.13.7"
 
 # Conda
 "conda:doxygen" = "1.18.0"
-"conda:graphviz" = "14.1.2"
+"conda:graphviz" = { version = "14.1.2", postinstall = "dot -c" }
