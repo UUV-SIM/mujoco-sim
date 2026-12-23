@@ -1,13 +1,14 @@
 name: BlueROV2 simulator
-on: [push, pull_request, workflow_dispatch]
+# No pull_request trigger: pull requests from forks must not reach the self-hosted runner.
+on: [push, workflow_dispatch]
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
+  group: ${{ github.workflow }}-${{ github.sha }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   standalone:
-    runs-on: ${{ github.event_name == 'push' && fromJSON('["self-hosted", "Linux", "X64", "docker"]') || 'ubuntu-24.04' }}
+    runs-on: [self-hosted, Linux, X64, docker]
     timeout-minutes: 25
     env:
       # Render without a display.
@@ -22,15 +23,8 @@ jobs:
         with:
           version: 2026.12.14
           install_args: python
-          # The self-hosted runner keeps its tools, and saving them takes longer than installing.
-          cache: ${{ github.event_name != 'push' }}
-      # The self-hosted runner image already includes these libraries.
-      - name: Install EGL for rendering and the Gmsh libraries
-        if: github.event_name != 'push'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1-mesa-dri \
-            libglu1-mesa libgomp1 libxcursor1 libxfixes3 libxft2 libxinerama1 libxrender1
+          # The runner keeps its tools, and saving them takes longer than installing.
+          cache: false
       - name: Install the simulator
         run: make setup
       - name: Check repository automation and compile Python
@@ -53,7 +47,7 @@ jobs:
         run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_TEMP/cad" --out .subsea-assets
       - name: Check changed paths
         env:
-          PREVIOUS: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PREVIOUS: ${{ github.event.before }}
         run: |
           base="$PREVIOUS"
           if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
