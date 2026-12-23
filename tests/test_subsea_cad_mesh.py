@@ -43,6 +43,21 @@ def test_split_solids_ignores_face_and_vertex_order():
             np.testing.assert_array_equal(a.faces, b.faces)
 
 
+def test_split_solids_ignores_the_sign_of_zero():
+    mesh = trimesh.creation.box((1., 1., 1.))
+    mesh.apply_translation((.5, .5, .5))
+    vertices = mesh.vertices + 0.0
+    zeros = vertices == 0
+    vertices[zeros] = -0.0
+    signed = trimesh.Trimesh(vertices=vertices, faces=mesh.faces, process=False)
+    # The input must hold signed zeros, or the comparison below proves nothing.
+    assert zeros.any() and np.signbit(signed.vertices[zeros]).all()
+    assert not np.signbit(mesh.vertices[zeros]).any()
+    (expected,), (actual,) = split_solids(mesh), split_solids(signed)
+    assert actual.vertices.tobytes() == expected.vertices.tobytes()
+    np.testing.assert_array_equal(actual.faces, expected.faces)
+
+
 def test_fetch_uses_pinned_urls_and_hashes(monkeypatch, tmp_path):
     calls = {}
 
