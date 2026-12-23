@@ -43,13 +43,14 @@ jobs:
         id: fetch-cad
         continue-on-error: true
         timeout-minutes: 5
-        run: .venv/bin/python -m uuv_mujoco.subsea fetch-cad "$RUNNER_TEMP/cad"
+        # The home directory outlives the job. fetch-cad downloads only missing or changed files.
+        run: .venv/bin/python -m uuv_mujoco.subsea fetch-cad "$HOME/.cache/mujoco-sim/cad"
       - name: Warn about skipped CAD tests
         if: steps.fetch-cad.outcome != 'success'
         run: echo "::warning::fetch-cad failed, so the CAD tests are skipped. See its step log for the cause."
       - name: Prepare manufacturer CAD
         if: steps.fetch-cad.outcome == 'success'
-        run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_TEMP/cad" --out .subsea-assets
+        run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$HOME/.cache/mujoco-sim/cad" --out .subsea-assets
       - name: Check changed paths
         env:
           PREVIOUS: ${{ github.event.before }}
