@@ -1,0 +1,12 @@
+{
+  "name": "mujoco-sim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Underwater vehicle simulator for BlueROV2 control, missions and calibration",
+  "packageManager": "pnpm@12.10.0",
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.1",
+    "@commitlint/config-conventional": "^21.2.0",
+    "commitlint-plugin-tense": "^1.0.10"
+  }
+}
