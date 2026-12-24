@@ -14,6 +14,16 @@ import time
 
 import numpy as np
 
+# Both types keep each frame whole. macOS lacks SOCK_SEQPACKET for local sockets.
+SOCKET_TYPE = socket.SOCK_DGRAM if sys.platform == "darwin" else socket.SOCK_SEQPACKET
+
+
+def _python():
+    """Return the interpreter for the child. The macOS viewer needs mjpython."""
+    if sys.platform == "darwin":
+        return str(Path(sys.executable).with_name("mjpython"))
+    return sys.executable
+
 
 class NativeViewer:
     """Manage a disposable local viewer without blocking the station loop."""
@@ -34,14 +44,14 @@ class NativeViewer:
             self._status = "unavailable"
             return
         try:
-            parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+            parent, child = socket.socketpair(socket.AF_UNIX, SOCKET_TYPE)
         except OSError:
             self._status = "unavailable"
             return
         try:
             parent.setblocking(False)
             self._process = subprocess.Popen(
-                [sys.executable, "-m", "uuv_mujoco.station_viewer", str(child.fileno()), str(self.scene_path)],
+                [_python(), "-m", "uuv_mujoco.station_viewer", str(child.fileno()), str(self.scene_path)],
                 pass_fds=(child.fileno(),), stdin=subprocess.DEVNULL,
             )
         except (OSError, ValueError):
@@ -151,6 +161,8 @@ def _run(scene, connection):
                         packet = connection.recv(65536)
                     except BlockingIOError:
                         break
+                    except ConnectionResetError:
+                        return  # A closed datagram peer on macOS.
                     if not packet:
                         return
                     latest = packet
@@ -160,8 +172,8 @@ def _run(scene, connection):
             viewer.sync()
         try:
             connection.send(b"C")
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        except OSError:
+            pass  # The station has already closed its end.
 
 
 if __name__ == "__main__":
