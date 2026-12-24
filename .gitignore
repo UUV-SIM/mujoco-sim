@@ -59,8 +59,15 @@ ehthumbs.db
 # CMake
 CMakeCache.txt
 CMakeFiles/
+cmake-build-*/
 
-# Documentation build
+# Coverage
+.coverage
+.coverage.*
+/coverage.xml
+/htmlcov/
+
+# Documentation
 /.docs-build/
 
 # Logs
@@ -84,6 +91,10 @@ logs/
 
 
 # Dependencies
+
+# Node.js
+.pnpm-store/
+node_modules/
 
 # Python
 *$py.class
@@ -111,6 +122,10 @@ venv/
 !.env.sample
 !.env.template
 
+# Docker
+compose.override.y*ml
+docker-compose.override.y*ml
+
 # mise
 .mise/locks/mise.local/
 mise.*.local.lock
@@ -133,11 +148,11 @@ secrets.yaml
 
 # Project-specific
 
-# Local simulator environment
+# Simulator environment
 .uuv_mujoco_env.sh
 .uuv_sim_current_version
 
-# Agent state (track only .agents/skills/*/SKILL.md; order matters)
+# Agent state: only .agents/skills/*/SKILL.md is tracked, order matters
 .agents/
 !/.agents/
 /.agents/*
@@ -151,14 +166,14 @@ secrets.yaml
 /.agent-local/
 /.serena/
 
-# ROS/colcon build products
+# ROS 2 build
 /install/
 /log/
 /ros2/build/
 /ros2/install/
 /ros2/log/
 
-# Runtime output and mutable simulator state
+# Simulator output
 *.bag
 *.db3
 *.mcap
@@ -172,8 +187,8 @@ secrets.yaml
 /uuv_mujoco/generated/
 /uuv_mujoco/test_artifacts/
 
-# Local manufacturer CAD cache
+# Vendor CAD cache
 /.subsea-assets
 
-# Machine-local link to an external data checkout
+# Machine-local links
 /storage
