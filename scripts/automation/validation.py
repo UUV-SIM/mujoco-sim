@@ -164,7 +164,7 @@ class Checks:
             if f.suffix in (".sh", ".bash"):
                 self.run("bash", "-n", f, root=root)
             if f.suffix in (".yml", ".yaml"):
-                self.run(PYTHON, "-c", "import yaml,sys; yaml.safe_load(open(sys.argv[1]))", f, root=root)
+                self.run(PYTHON, "-c", "import yaml,sys; list(yaml.safe_load_all(open(sys.argv[1])))", f, root=root)
             if f.suffix == ".js" and shutil.which("node"):
                 self.run("node", "--check", f, root=root)
         if "selftest" in actions or not paths:
