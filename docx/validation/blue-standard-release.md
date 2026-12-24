@@ -28,7 +28,7 @@ uses local simulations and existing recordings only.
 
 ## Reproduce the installation
 
-Use separate clean checkouts on Ubuntu 24.04 x86-64 with Python 3.12, venv,
+Use separate clean checkouts on Ubuntu 24.04 x86-64 with Python 3.12, uv,
 Git, Make, OpenGL and GLFW. The tested GPU was an RTX 5080 with the host
 NVIDIA driver. Run from the checkout root. Use a new terminal and checkout
 for CUDA, without the CPU visibility restriction. Keep the CAD assets,
@@ -41,7 +41,7 @@ CUDA_VISIBLE_DEVICES="" make headless DEVICE=cpu GRAPH=0 ARGS="--profile bluerov
 make headless DEVICE=cuda GRAPH=1 ARGS="--profile bluerov2_cad --engine newton-mujoco --steps 2000"
 make blue-setup
 make viser-setup
-.venv/bin/python -m pip check
+uv pip check --python .venv/bin/python
 ```
 
 For a local ArduSub build, use a dedicated ArduPilot checkout at

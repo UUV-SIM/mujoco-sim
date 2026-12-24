@@ -1,6 +1,6 @@
 # Development standards
 
-Reuse existing modules and dependencies. Python uses the pinned `.venv` environment in `requirements.txt`, with Python 3.12 tested for ROS 2 Jazzy. Do not change the shared environment or add dependencies without a reason. Keep configuration separate from source and preserve existing entry points and profiles. Validate inputs and surface errors instead of silently changing simulation behavior. Keep logs useful without exposing credentials or raw logs.
+Reuse existing modules and dependencies. Python uses the `.venv` environment that uv syncs from `pyproject.toml` and `uv.lock`, with Python 3.12 tested for ROS 2 Jazzy. Do not change the shared environment or add dependencies without a reason. Keep configuration separate from source and preserve existing entry points and profiles. Validate inputs and surface errors instead of silently changing simulation behavior. Keep logs useful without exposing credentials or raw logs.
 
 Inspect the relevant call path before editing, reproduce failures where practical and test behavior at its boundary. Use `make agent-check FILES='path ...'` for change-based selection. Broaden to `make test`, `make test-jazzy`, integration or benchmarks when affected. Run `make docs-check` for publishing, and include reproducible commands and evidence in technical documents. Respect repository English-language guidance and `tests/test_project_language.py`.
 
