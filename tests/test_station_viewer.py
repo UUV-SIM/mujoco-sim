@@ -1,9 +1,13 @@
 """Check the native station viewer's passive frame and lifecycle contracts."""
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock
 
 import mujoco
 import numpy as np
+import pytest
 
+from uuv_mujoco import station_viewer
 from uuv_mujoco.station_viewer import NativeViewer, SOCKET_TYPE, apply_frame
 
 
@@ -43,6 +47,32 @@ def test_missing_display_is_nonblocking_and_closes(monkeypatch):
     viewer.update(np.array([0.]))
     viewer.close()
     assert viewer.status == 'closed'
+
+
+@pytest.mark.parametrize("platform, expected", [
+    ("darwin", str(Path("/venv/bin/mjpython"))),
+    ("linux", "/venv/bin/python"),
+])
+def test_child_interpreter_matches_platform(monkeypatch, platform, expected):
+    monkeypatch.setattr(station_viewer, "sys",
+                        SimpleNamespace(platform=platform, executable="/venv/bin/python"))
+    assert station_viewer._python() == expected
+
+
+def test_child_returns_when_datagram_peer_resets(monkeypatch, tmp_path):
+    scene = tmp_path / "scene.xml"
+    scene.write_text('<mujoco><worldbody><body name="base_link"/></worldbody></mujoco>')
+    connection = Mock()
+    connection.recv.side_effect = ConnectionResetError
+    window = MagicMock()
+    # One pass only, so a missed return fails instead of looping forever.
+    window.__enter__.return_value.is_running.side_effect = [True, False]
+    monkeypatch.setattr("mujoco.viewer.launch_passive", lambda *args, **kwargs: window)
+    monkeypatch.setattr(station_viewer, "select",
+                        SimpleNamespace(select=lambda *_: ([connection], [], [])))
+    station_viewer._run(scene, connection)
+    # A normal loop exit would also report the window as closed.
+    connection.send.assert_called_once_with(b"R")
 
 
 def test_update_drops_when_child_cannot_keep_up(monkeypatch):
