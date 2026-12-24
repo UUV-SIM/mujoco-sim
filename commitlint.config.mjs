@@ -44,7 +44,29 @@ export default {
     "tense/subject-tense": [
       2,
       "always",
-      { allowedTenses: ["present-imperative"], firstOnly: true },
+      {
+        allowedTenses: ["present-imperative"],
+        firstOnly: true,
+        // Imperative verbs that the plugin does not recognize.
+        allowlist: [
+          "bleed",
+          "clamp",
+          "cut",
+          "exceed",
+          "feed",
+          "fit",
+          "infer",
+          "isolate",
+          "join",
+          "proceed",
+          "rebuild",
+          "seed",
+          "shed",
+          "stabilize",
+          "weld",
+          "widen",
+        ],
+      },
     ],
   },
 };
