@@ -32,9 +32,7 @@ def poses():
 
 
 @pytest.mark.parametrize('device', ['cpu','cuda:0'])
-@pytest.mark.parametrize('shape,size', [('box',[.2,.15,.1]),('sphere',[.15]),('cylinder',[.12,.2]),
-    pytest.param('pool',None,marks=pytest.mark.xfail(sys.platform == 'darwin',raises=AssertionError,
-                 reason='Centers of buoyancy differ by about 1 mm on macOS arm64'))])
+@pytest.mark.parametrize('shape,size', [('box',[.2,.15,.1]),('sphere',[.15]),('cylinder',[.12,.2]),('pool',None)])
 def test_device_clipping_matches_cpu(device,shape,size):
     if device.startswith('cuda') and not wp.is_cuda_available():
         pytest.skip('CUDA unavailable')
@@ -49,11 +47,16 @@ def test_device_clipping_matches_cpu(device,shape,size):
     fractions = batch.fractions.numpy()
     centers = batch.centroids.numpy()
     np.testing.assert_allclose(fractions,[f for f,_ in expected],rtol=1e-4,atol=1e-4)
-    np.testing.assert_allclose(centers,[c for _,c in expected],rtol=1e-4,atol=.00025)
     assert np.all(np.isfinite(fractions)) and np.all(np.isfinite(centers))
     assert np.all((fractions>=0)&(fractions<=1))
     for group in fractions.reshape(4,-1):
         assert np.max(np.diff(group)) <= 1e-5
+    try:
+        np.testing.assert_allclose(centers,[c for _,c in expected],rtol=1e-4,atol=.00025)
+    except AssertionError:
+        if sys.platform == 'darwin' and shape == 'pool':
+            pytest.xfail('Centers of buoyancy differ by about 1 mm on macOS arm64')
+        raise
 
 
 def test_reject_invalid_ids():
