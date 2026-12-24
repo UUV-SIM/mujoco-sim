@@ -136,7 +136,11 @@ class Checks:
         self.make(root, "headless", f"DEVICE={device}", "ARGS=" + args)
 
     def environment(self, root):
-        self.run(PYTHON, "-m", "pip", "check", root=root)
+        # Run from ROOT. mise shims reject untrusted temporary checkouts.
+        if shutil.which("uv"):
+            self.run("uv", "pip", "check", "--python", PYTHON)
+        else:
+            self.skip("uv is unavailable. Dependency compatibility was not checked.")
         self.run(PYTHON, "-c", "import mujoco,newton,warp,numpy; print('MuJoCo',mujoco.__version__,"
                  "'Newton',newton.__version__,'Warp',warp.__version__,'NumPy',numpy.__version__)", root=root)
 

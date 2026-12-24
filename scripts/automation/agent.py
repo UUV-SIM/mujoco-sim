@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -148,12 +149,14 @@ def hook(event, args):
             paths = snapshot()["last_commit_files"]
     info = sync(event, paths)
     if event in ("post-checkout", "post-merge"):
-        deps = [p for p in paths if p.startswith("requirements") or p.endswith("package.xml")]
+        deps = [p for p in paths if p in ("pyproject.toml", "uv.lock") or p.endswith("package.xml")]
         updates = [p for p in paths if p.startswith("uuv_mujoco/config/") or p.endswith(".yml")]
         check = dict(event=event, time=now(), dependencies=deps, configuration=updates,
                      modules=info["modules"], python=PYTHON.is_file())
-        if PYTHON.is_file():
-            p = subprocess.run([PYTHON, "-m", "pip", "check"], capture_output=True, timeout=45, env=clean_env())
+        uv = shutil.which("uv")  # Git may run hooks with a PATH that lacks uv.
+        if PYTHON.is_file() and uv:
+            p = subprocess.run([uv, "pip", "check", "--python", PYTHON], capture_output=True, timeout=45,
+                               env=clean_env())
             check["pip_check"] = p.returncode
         save(LOCAL / "environment.json", check)
         if deps or not check["python"] or check.get("pip_check"):

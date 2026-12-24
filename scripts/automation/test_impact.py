@@ -28,6 +28,11 @@ class ImpactTests(unittest.TestCase):
         result = plan(['Makefile'], quick=True)
         self.assertEqual(result['actions'], ['build'])
         self.assertNotIn('build', plan(['README.md'], quick=True)['actions'])
+        for path in ('pyproject.toml', 'uv.lock'):
+            with self.subTest(path=path):
+                result = plan([path], quick=False)
+                self.assertEqual(result['modules'], ['environment'])
+                self.assertEqual(result['actions'], ['build', 'environment', 'full'])
 
     def test_cad_quick_checks_do_not_run_gpu_in_same_file(self):
         selected = plan(['uuv_mujoco/sim/runtime/model_runtime_setup.py'], quick=True)['tests']

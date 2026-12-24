@@ -5,7 +5,6 @@ site_dir: .docs-build/site
 repo_url: https://github.com/UUV-SIM/mujoco-sim
 edit_uri: ""  # tools/docsite.py resolves the branch at build time.
 exclude_docs: |
-  requirements.txt
   api/signatures.json
 hooks:
   - tools/docsite.py

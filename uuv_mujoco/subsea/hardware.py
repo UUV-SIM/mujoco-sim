@@ -29,7 +29,7 @@ def fetch(destination):
     try:
         import pooch
     except ImportError as exc:
-        raise ImportError("fetch-cad needs pooch. Install requirements-cad.txt") from exc
+        raise ImportError("fetch-cad needs pooch. Run make cad-setup") from exc
 
     store = pooch.create(path=Path(destination), base_url=CAD_URL,
                          registry={name: "sha256:" + digest for name, digest in SOURCES.items()},
