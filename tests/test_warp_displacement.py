@@ -55,7 +55,7 @@ def test_device_clipping_matches_cpu(device,shape,size):
         np.testing.assert_allclose(centers,[c for _,c in expected],rtol=1e-4,atol=.00025)
     except AssertionError:
         if sys.platform == 'darwin' and shape == 'pool':
-            pytest.xfail('Centers of buoyancy differ by about 1 mm on macOS arm64')
+            pytest.xfail('Centers of buoyancy differ by about 1 mm on macOS')
         raise
 
 
