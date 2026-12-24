@@ -4,7 +4,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from uuv_mujoco.station_viewer import NativeViewer, apply_frame
+from uuv_mujoco.station_viewer import NativeViewer, SOCKET_TYPE, apply_frame
 
 
 def model_and_data():
@@ -34,6 +34,7 @@ def test_invalid_frame_leaves_visual_state_unchanged():
 
 
 def test_missing_display_is_nonblocking_and_closes(monkeypatch):
+    monkeypatch.setattr('uuv_mujoco.station_viewer.sys.platform', 'linux')
     monkeypatch.delenv('DISPLAY', raising=False)
     monkeypatch.delenv('WAYLAND_DISPLAY', raising=False)
     viewer = NativeViewer(Path('/does/not/matter.xml'))
@@ -108,7 +109,7 @@ def test_sender_does_not_repeat_poses_or_starve_a_new_sample(monkeypatch):
     monkeypatch.setattr(station_viewer.time, "monotonic", lambda: next(t))
     viewer = NativeViewer(Path("scene.xml"))
     viewer._status = "running"
-    a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    a, b = socket.socketpair(socket.AF_UNIX, SOCKET_TYPE)
     with a, b:
         a.setblocking(False)
         b.setblocking(False)
@@ -130,7 +131,7 @@ def test_sender_absorbs_polling_jitter_without_bursting(monkeypatch):
 
     viewer = NativeViewer(Path("scene.xml"))
     viewer._status = "running"
-    a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    a, b = socket.socketpair(socket.AF_UNIX, SOCKET_TYPE)
     with a, b:
         a.setblocking(False)
         b.setblocking(False)
