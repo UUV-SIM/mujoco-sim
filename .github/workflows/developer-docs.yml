@@ -26,6 +26,7 @@ jobs:
           MISE_NO_HOOKS: "1"
         with:
           version: 2026.12.14
+          install_args: python conda:doxygen conda:graphviz
       - name: Install the documentation toolchain
         run: make docs-setup
       - name: Build and check against the previous API
