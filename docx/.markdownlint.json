@@ -1,0 +1,4 @@
+{
+  "extends": "../.markdownlint.json",
+  "MD007": { "indent": 4 }
+}
