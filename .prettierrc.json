@@ -1,0 +1,8 @@
+{
+  "overrides": [
+    {
+      "files": "docx/**/*.md",
+      "options": { "tabWidth": 4, "embeddedLanguageFormatting": "off" }
+    }
+  ]
+}
