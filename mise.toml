@@ -21,4 +21,4 @@ uv = "0.13.7"
 "conda:graphviz" = { version = "14.1.2", postinstall = "dot -c" }
 
 [hooks]
-postinstall = "pnpm install && hk install --mise"
+postinstall = "pnpm install --frozen-lockfile && hk install --mise"
