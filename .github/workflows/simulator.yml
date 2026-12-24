@@ -71,6 +71,7 @@ jobs:
         run: make test PYTEST_ADDOPTS="-n 4 --dist loadfile --junitxml=.agent-local/results/pytest.xml"
       - name: Run Newton with native Zenoh
         run: |
+          set -o pipefail
           make headless ARGS="--zenoh --profile bluerov2_cfd --steps 2000 --unpaced" | tee /tmp/blue-sensors.log
           grep -F 'Newton SolverMuJoCo CPU' /tmp/blue-sensors.log
           grep -F "'imu': 50, 'bar30': 10, 'dvl': 10" /tmp/blue-sensors.log
