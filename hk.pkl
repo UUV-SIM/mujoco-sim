@@ -18,7 +18,13 @@ steps {
     check_diff { command = "shfmt --apply-ignore -i 2 -ci -d {{files}}" }
     fix { command = "shfmt --apply-ignore -i 2 -ci -w {{files}}" }
   }
-  ["shellcheck"] = Builtins.shellcheck
+  // Check only: the suggested fixes can change what a script does.
+  ["shellcheck"] = (Builtins.shellcheck) {
+    check = "shellcheck -x {{files}}"
+    check_after_diff = false
+    check_diff = null
+    fix = null
+  }
   ["arbitre"] = Builtins.arbitre
 }
 
