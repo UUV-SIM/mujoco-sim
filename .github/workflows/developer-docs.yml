@@ -21,6 +21,9 @@ jobs:
           persist-credentials: false
       - name: Install Python, Doxygen and Graphviz
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        env:
+          # Git hooks are for local checkouts.
+          MISE_NO_HOOKS: "1"
         with:
           version: 2026.12.14
       - name: Install the documentation toolchain
