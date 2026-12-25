@@ -2,24 +2,24 @@
 
 Trace thruster commands, sensor measurements and depth conversions on the BlueROV2 Standard. You can inspect the registered Python modules and C++ headers without starting the simulator.
 
-| Task | Start here |
-| --- | --- |
-| Install and reproduce the Standard station and application checks | [Standard release notes](validation/blue-standard-release.md) |
-| Run without ROS 2, connect optional components or check clocks, batteries and commands | [Communication and validation](communication.md) |
-| Generate a vehicle from geometry and ROS 2 recordings, fit it and compare errors | [Vehicle calibration](vehicle-lab.md) |
-| Check thrust by voltage and PWM or deceleration on reversal | [T200 and sensor API](api/python.md) |
-| Check axis conventions and depth units | [Architecture and coordinate frames](architecture.md) |
-| Migrate functions, settings or retired features | [Migration guide](migration.md) |
-| Check the latest depth errors, station timing and implementation status | [UT27 follow-up](validation/ut27-follow-up.md) |
-| Review CPU and CUDA timing, recorded data, batch scaling and scope | [UT27 results](validation/ut27-gpu.md) |
-| Reproduce earlier experiments and plots | [Reproducing earlier versions](legacy.md) |
+| Task                                                                                   | Start here                                                    |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Install and reproduce the Standard station and application checks                      | [Standard release notes](validation/blue-standard-release.md) |
+| Run without ROS 2, connect optional components or check clocks, batteries and commands | [Communication and validation](communication.md)              |
+| Generate a vehicle from geometry and ROS 2 recordings, fit it and compare errors       | [Vehicle calibration](vehicle-lab.md)                         |
+| Check thrust by voltage and PWM or deceleration on reversal                            | [T200 and sensor API](api/python.md)                          |
+| Check axis conventions and depth units                                                 | [Architecture and coordinate frames](architecture.md)         |
+| Migrate functions, settings or retired features                                        | [Migration guide](migration.md)                               |
+| Check the latest depth errors, station timing and implementation status                | [UT27 follow-up](validation/ut27-follow-up.md)                |
+| Review CPU and CUDA timing, recorded data, batch scaling and scope                     | [UT27 results](validation/ut27-gpu.md)                        |
+| Reproduce earlier experiments and plots                                                | [Reproducing earlier versions](legacy.md)                     |
 
 ## Build locally
 
-From the repository root on Ubuntu 24.04 with Python 3.12, run the commands below. The documentation builds without ROS 2, MuJoCo or a GPU.
+From the repository root on Ubuntu 24.04 with Python 3.12 and [uv](https://docs.astral.sh/uv/) 0.13.7 or later, run the commands below. The documentation builds without ROS 2, MuJoCo or a GPU.
 
 ```bash
-sudo apt-get install python3.12-venv doxygen graphviz
+sudo apt-get install python3.12 doxygen graphviz
 make docs-setup
 make docs-check
 make docs-serve

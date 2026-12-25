@@ -1,0 +1,73 @@
+[project]
+name = "uuv-sim"
+version = "0.0.0"
+description = "BlueROV2 simulation system with ArduSub SITL and offline calibration"
+requires-python = "==3.12.*"
+# Tested with Python 3.12. ROS 2 Jazzy cv_bridge uses NumPy 1.x.
+dependencies = [
+    "mujoco==4.1.0",
+    "newton[sim]==1.9.0",
+    "mujoco-warp==4.1.0",
+    "warp-lang==1.20.1",
+    "trimesh==5.2.5",
+    "numpy==1.26.4",
+    "scipy==1.15.3",
+    "opencv-python-headless==4.11.0.86",
+    "Pillow>=10,<14",
+    "pymavlink>=2.4.41,<3",
+    "PyYAML>=6,<7",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<10",
+    "pytest-xdist>=3.9,<4",
+]
+mavsdk = [
+    "mavsdk==4.5.0",
+]
+research = [
+    "eclipse-zenoh==1.10.2",
+    "rosbags==0.11.11",
+]
+station = [
+    "websockets>=15,<17",
+]
+viser = [
+    { include-group = "station" },
+    "viser==1.1.1",
+]
+viewer = [
+    "python-xlib==0.33",
+]
+# Vendor CAD download and conversion. Not needed to run the simulator.
+cad = [
+    "pooch==1.9.0",
+    "gmsh==5.0.0",
+]
+# The documentation toolchain is installed alone, without the simulator. Only
+# the tools are pinned here, because pins also apply to the simulator packages.
+docs = [
+    "mike==2.2.0",
+    "mkdocs==1.6.1",
+    "mkdocs-material==9.8.2",
+    "mkdocs-redirects==1.2.3",
+    "mkdocstrings==1.0.8",
+    "mkdocstrings-python==2.0.11",
+    "mkdoxy==1.2.8",
+]
+
+[tool.uv]
+required-version = ">=0.13.7"
+package = false
+environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+# Trust the system store, which holds the CA of a TLS-inspecting proxy.
+system-certs = true
+# Use the Python from mise or the OS. rclpy needs the system interpreter in containers.
+python-preference = "only-system"
+python-downloads = "never"
+# Containers and make set PYTHONDONTWRITEBYTECODE, so compile at install time.
+compile-bytecode = true

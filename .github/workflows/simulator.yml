@@ -31,7 +31,7 @@ jobs:
           MISE_NO_HOOKS: "1"
         with:
           version: 2026.12.14
-          install_args: python
+          install_args: python uv
           # The runner keeps its tools, and saving them takes longer than installing.
           cache: false
       - name: Install the simulator
@@ -45,7 +45,7 @@ jobs:
       - name: Install native sensor dependencies
         run: make research-setup
       - name: Install the CAD tools
-        run: .venv/bin/python -m pip install -r requirements-cad.txt
+        run: make cad-setup
       # The CAD tests are skipped when the vendor site is unavailable.
       - name: Download manufacturer CAD
         id: fetch-cad

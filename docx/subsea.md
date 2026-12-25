@@ -18,12 +18,12 @@ While ready and disarmed, select **Configure**. Choose the vehicle, manipulator,
 
 ![Configuring a full mission in the shared station](validation/live-setup.png)
 
-| Full mission | Required setup | What the controller does |
-| --- | --- | --- |
-| Survey | Any map and vehicle | Track the structure or cross the transect. With Ping360 or no sonar, score transit only. ECHO adds acoustic gates. |
-| Pipeline inspection | Pipeline, Standard or Heavy, 4-axis arm + Newton, ECHO | Survey the pipe, report defects, approach the handle and perform the valve task. |
-| Pipeline valve | Pipeline, Standard or Heavy, 4-axis arm + Newton | Close both jaws, turn the handle, release and retreat. |
-| Pool lift | Pool, Standard or Heavy, Newton gripper or 4-axis arm + Newton | Grip the free sample, lift, hold, lower and release. |
+| Full mission        | Required setup                                                 | What the controller does                                                                                           |
+| ------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Survey              | Any map and vehicle                                            | Track the structure or cross the transect. With Ping360 or no sonar, score transit only. ECHO adds acoustic gates. |
+| Pipeline inspection | Pipeline, Standard or Heavy, 4-axis arm + Newton, ECHO         | Survey the pipe, report defects, approach the handle and perform the valve task.                                   |
+| Pipeline valve      | Pipeline, Standard or Heavy, 4-axis arm + Newton               | Close both jaws, turn the handle, release and retreat.                                                             |
+| Pool lift           | Pool, Standard or Heavy, Newton gripper or 4-axis arm + Newton | Grip the free sample, lift, hold, lower and release.                                                               |
 
 A supported combination can still fail the physical gates. In particular, the Standard with a straight arm can miss the lift. **Precise jaws** requires the manufacturer contact assets. A missing DVL leaves bottom tracking unavailable. Expand **Water current · m/s** to set East, North and Up independently from −3 to 3 m/s. **Zero** clears all three pending values. With **ECHO imaging sonar** selected, set **Range · m**, **Rate · Hz** and a 5° or 20° downward tilt. The range must exceed 0.2 m and can reach 200 m. The maximum rate is the lower of 25 Hz and 750 divided by the range in metres, allowing a full two-way return. For example, 150 m permits up to 5 Hz. **Apply setup** commits these choices to the next disarmed run. Equivalent command-line options are `--current E N U`, `--range`, `--hz` and `--echo-tilt`.
 
@@ -50,19 +50,19 @@ export LP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 
 The [Blue Robotics technical reference](https://bluerobotics.com/learn/technical-reference/) supplies hardware models. Keep the following ZIPs in a local archive directory. Use the exact file names. `hardware.py` checks SHA-256 before conversion and fails on a changed revision. Review a newer archive's axes, revision and component identities before accepting a new digest.
 
-| Hardware | Original file |
-| --- | --- |
-| Newton R3 | [NEWTON-GRIPPER-ASM-R3-PUBLIC.zip](https://cad.bluerobotics.com/NEWTON-GRIPPER-ASM-R3-PUBLIC.zip) |
-| Newton mount | [NEWTON-MOUNT-ASM-R1-PUBLIC.zip](https://cad.bluerobotics.com/NEWTON-MOUNT-ASM-R1-PUBLIC.zip) |
-| Heavy frames and floats | [BROV2-HEAVY-FILES.zip](https://cad.bluerobotics.com/BROV2-HEAVY-FILES.zip) |
-| Vertical thrusters | [T200_THRUSTER_BR-100545_BR-100228.zip](https://cad.bluerobotics.com/T200_THRUSTER_BR-100545_BR-100228.zip) |
-| ECHO | [SONOPTIX-ECHO-PUBLIC.zip](https://cad.bluerobotics.com/SONOPTIX-ECHO-PUBLIC.zip) |
-| Lumen R3 | [LUMEN-LIGHT-R3-PUBLIC.zip](https://cad.bluerobotics.com/LUMEN-LIGHT-R3-PUBLIC.zip) |
+| Hardware                | Original file                                                                                               |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Newton R3               | [NEWTON-GRIPPER-ASM-R3-PUBLIC.zip](https://cad.bluerobotics.com/NEWTON-GRIPPER-ASM-R3-PUBLIC.zip)           |
+| Newton mount            | [NEWTON-MOUNT-ASM-R1-PUBLIC.zip](https://cad.bluerobotics.com/NEWTON-MOUNT-ASM-R1-PUBLIC.zip)               |
+| Heavy frames and floats | [BROV2-HEAVY-FILES.zip](https://cad.bluerobotics.com/BROV2-HEAVY-FILES.zip)                                 |
+| Vertical thrusters      | [T200_THRUSTER_BR-100545_BR-100228.zip](https://cad.bluerobotics.com/T200_THRUSTER_BR-100545_BR-100228.zip) |
+| ECHO                    | [SONOPTIX-ECHO-PUBLIC.zip](https://cad.bluerobotics.com/SONOPTIX-ECHO-PUBLIC.zip)                           |
+| Lumen R3                | [LUMEN-LIGHT-R3-PUBLIC.zip](https://cad.bluerobotics.com/LUMEN-LIGHT-R3-PUBLIC.zip)                         |
 
-`requirements-cad.txt` adds Pooch for the download and Gmsh 5.0.0 for the ECHO STEP file. `fetch-cad` downloads the six archives, checks their digests and reuses valid files. `prepare-cad` works offline. The remaining instruments and kits use the published STLs. Detailed meshes are optional local data. Do not put the archives, converted assets or field bags in Git.
+`make cad-setup` adds Pooch for the download and Gmsh 5.0.0 for the ECHO STEP file. `fetch-cad` downloads the six archives, checks their digests and reuses valid files. `prepare-cad` works offline. The remaining instruments and kits use the published STLs. Detailed meshes are optional local data. Do not put the archives, converted assets or field bags in Git.
 
 ```bash
-.venv/bin/python -m pip install -r requirements-cad.txt
+make cad-setup
 .venv/bin/python -m uuv_mujoco.subsea fetch-cad ../archives
 .venv/bin/python -m uuv_mujoco.subsea prepare-cad ../archives --out .subsea-assets
 .venv/bin/python -m uuv_mujoco.subsea serve --jaw-contact cad
@@ -99,24 +99,24 @@ To open a saved trace from a new station, use `make sim ARGS="--trace PATH"`. Th
 
 The recorder saves `manifest.json`, `trace.npz` and `result.json`. The manifest identifies source files, scene geometry, hardware settings, sample times and acoustic returns. Playback validates the recording, resolves its scene and checks the compiled input digest. Restore the same CAD revision to open a recording made with manufacturer hardware. Time interpolation is for display. Contact forces and available sensor packets come from recorded samples. Live traces retain raw ECHO returns. For finite runs, `--save-echo` keeps lossless float32 arrays. Without that option the station recomputes each return at its recorded capture pose and checks the intensity digest.
 
-| Profile | Capability and constraints |
-| --- | --- |
-| `standard` | Six thrusters. Surge, sway, heave, roll and yaw. Pitch depends on trim, speed and payload. |
-| `heavy` | Eight thrusters. Full wrench allocation and a reference four-axis arm. |
-| `scout` | Three-thruster survey AUV with a [SPARUS II](https://iquarobotics.com/sparus-ii/) size and mass reference. Assumed inertia, drag, drive and geometry. No lateral thruster or arm mount. |
+| Profile    | Capability and constraints                                                                                                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `standard` | Six thrusters. Surge, sway, heave, roll and yaw. Pitch depends on trim, speed and payload.                                                                                              |
+| `heavy`    | Eight thrusters. Full wrench allocation and a reference four-axis arm.                                                                                                                  |
+| `scout`    | Three-thruster survey AUV with a [SPARUS II](https://iquarobotics.com/sparus-ii/) size and mass reference. Assumed inertia, drag, drive and geometry. No lateral thruster or arm mount. |
 
 All three controllers use the known uniform current to compensate for drag. The Scout also steers upstream and anticipates passive sideways drift during braking. It finishes the transition back to the terminal course one lookahead distance before braking. A physical vehicle would need a current estimate.
 
-| Environment | Testable scene content | Reference mission |
-| --- | --- | --- |
-| `pool` | Tank, pole targets and a loose bar | Survey or lift, retain and release |
-| `pipeline` | Main and branch lines, flanges, saddles, partial burial, defects and handle | Survey, inspection or valve |
-| `farm` | Curved net, frames and moorings | Structure tracking |
-| `harbor` | Berth and piles | Acoustic transect |
-| `wind` | Offshore foundation and protection works | Acoustic transect |
-| `wreck` | Broken hull sections and debris | Acoustic transect |
-| `reef` | Rock and branching reef features | Acoustic transect |
-| `cave` | Submerged rock passage | Acoustic transect |
+| Environment | Testable scene content                                                      | Reference mission                  |
+| ----------- | --------------------------------------------------------------------------- | ---------------------------------- |
+| `pool`      | Tank, pole targets and a loose bar                                          | Survey or lift, retain and release |
+| `pipeline`  | Main and branch lines, flanges, saddles, partial burial, defects and handle | Survey, inspection or valve        |
+| `farm`      | Curved net, frames and moorings                                             | Structure tracking                 |
+| `harbor`    | Berth and piles                                                             | Acoustic transect                  |
+| `wind`      | Offshore foundation and protection works                                    | Acoustic transect                  |
+| `wreck`     | Broken hull sections and debris                                             | Acoustic transect                  |
+| `reef`      | Rock and branching reef features                                            | Acoustic transect                  |
+| `cave`      | Submerged rock passage                                                      | Acoustic transect                  |
 
 ## Imaging sonar and field evidence
 
@@ -129,7 +129,7 @@ The simulation timestamps capture and delivery separately. The two-way time is t
 To compare bags locally, use the paired video and data files from [SOLAQUA](https://data.sintef.no/feature/fe-a8f86232-5107-495e-a3dd-a86460eebef6). See the [dataset paper](https://arxiv.org/abs/2504.01790) for the field setup. The reader needs no live ROS installation.
 
 ```bash
-.venv/bin/python -m pip install -r requirements-research.txt
+make research-setup
 .venv/bin/python -m uuv_mujoco.subsea field \
   ../field/2024-08-22_14-06-43_video.bag \
   ../field/2024-08-22_14-06-43_data.bag --out ../field-review
@@ -207,14 +207,14 @@ The image exporter saves the first source image, axial depth in metres, processe
 
 `matrix` writes the complete run list and gates to `protocol.json` before execution. `suite.json` includes failures. A correct refusal or a failed negative control is an expected outcome. The default matrix uses lightweight hull visuals. If installed, the CAD jaw contacts remain active. Check optional test skips for CAD, OpenUSD and software EGL.
 
-| Cases | Same criterion across the eligible vehicles |
-| --- | --- |
-| 30 structure surveys | Standard, Heavy and Scout on the pipeline and farm with five seeds. At least 90% structure coverage, median true standoff error below 0.25 m and final error below 0.25 m. |
+| Cases                 | Same criterion across the eligible vehicles                                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 30 structure surveys  | Standard, Heavy and Scout on the pipeline and farm with five seeds. At least 90% structure coverage, median true standoff error below 0.25 m and final error below 0.25 m.                  |
 | 30 acoustic transects | All three vehicles on the other five survey maps with two seeds. At least 90% return-supported route coverage and eight projected cells observed again on another ping. Same end tolerance. |
-| 6 lifts | Heavy with each tool, at three initial offsets. Lift at least 0.10 m, hold for 3 s and return the sample within 0.02 m of its original height. |
-| 3 valve runs | Heavy at three offsets. Contact with both jaws, 90° within 5°, hold for at least 2 s after release and retreat at least 0.50 m. |
-| 3 integrated runs | Heavy tracks the pipe and meets the valve gates. Every visible simulated defect must be found without a false positive. |
-| 4 negative controls | Lock the valve, remove jaw contact, raise resistance to 50 N m or leave the gripper open. Each must fail its task. |
+| 6 lifts               | Heavy with each tool, at three initial offsets. Lift at least 0.10 m, hold for 3 s and return the sample within 0.02 m of its original height.                                              |
+| 3 valve runs          | Heavy at three offsets. Contact with both jaws, 90° within 5°, hold for at least 2 s after release and retreat at least 0.50 m.                                                             |
+| 3 integrated runs     | Heavy tracks the pipe and meets the valve gates. Every visible simulated defect must be found without a false positive.                                                                     |
+| 4 negative controls   | Lock the valve, remove jaw contact, raise resistance to 50 N m or leave the gripper open. Each must fail its task.                                                                          |
 
 The separate `--cross-current` protocol repeats each configuration at zero flow and ±0.10 m/s in the world Y direction for seeds 31 and 73. It uses full visual profiles and the locally available hardware. This gives 126 surveys across seven maps and three vehicles, plus 12 integrated inspections across both ROVs. The three flow conditions within each group share the map, vehicle, sensor seed, start and acceptance gates. These are selected stress cases, including development seeds.
 
