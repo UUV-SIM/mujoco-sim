@@ -78,6 +78,16 @@ def test_ardupilot_defaults_to_the_submodule(tmp_path, monkeypatch):
         pytest.fail("Simulation started without a firmware build")
 
 
+def test_missing_firmware_is_a_usage_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sitl.sys, "argv", ["sitl", "--check", "--ardupilot-root", str(tmp_path)])
+    with pytest.raises(SystemExit) as stopped:
+        sitl.main()
+    assert stopped.value.code == 2
+    error = capsys.readouterr().err
+    assert str(tmp_path / "build/sitl/bin/ardusub") in error
+    assert "submodule" in error
+
+
 def test_start_failure_releases_both_processes(tmp_path, monkeypatch):
     for name in ("build/sitl/bin/ardusub", "Tools/autotest/default_params/sub.parm"):
         path = tmp_path / name

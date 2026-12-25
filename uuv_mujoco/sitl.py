@@ -78,6 +78,19 @@ def _session_options(sim_args, ros2):
     return options, forwarded
 
 
+def _firmware(ardupilot_root=None):
+    """Return the ArduSub binary and its default parameters."""
+    root = Path(ardupilot_root or os.environ.get("ARDUPILOT_ROOT") or ARDUPILOT).expanduser().resolve()
+    binary = root / "build/sitl/bin/ardusub"
+    defaults = root / "Tools/autotest/default_params/sub.parm"
+    if not binary.is_file() or not defaults.is_file():
+        raise FileNotFoundError(
+            f"Expected {binary} and {defaults}. Fetch the thirdparty/ardupilot submodule and build ArduSub "
+            "as described in docx/validation/blue-standard-release.md, or set ARDUPILOT_ROOT to a built checkout"
+        )
+    return binary, defaults
+
+
 @contextmanager
 def simulation(ardupilot_root=None, *, sdk_port=14540, sim_port=9002, ros2=False,
                qgc=False, sim_args=(), record_path=None):
@@ -91,11 +104,7 @@ def simulation(ardupilot_root=None, *, sdk_port=14540, sim_port=9002, ros2=False
     options, sim_args = _session_options(sim_args, ros2)
     if find_spec("mavsdk") is None:
         raise RuntimeError("Install the native MAVSDK bindings with make sitl-setup")
-    root = Path(ardupilot_root or os.environ.get("ARDUPILOT_ROOT") or ARDUPILOT).expanduser().resolve()
-    binary = root / "build/sitl/bin/ardusub"
-    defaults = root / "Tools/autotest/default_params/sub.parm"
-    if not binary.is_file() or not defaults.is_file():
-        raise FileNotFoundError(f"Expected {binary} and {defaults}. Build ArduSub there or set ARDUPILOT_ROOT")
+    binary, defaults = _firmware(ardupilot_root)
     for arg in sim_args:
         if arg != "--sitl-mixer" and arg.startswith(("--sitl", "--unpaced", "--ros2-mavros-compat", "--ros2-real-pkg-compat")):
             raise ValueError(f"{arg} conflicts with the managed MAVSDK session")
@@ -202,6 +211,10 @@ def main():
         parser.error("--check does not accept manual input")
     if args.check and "--headless" not in extra:
         extra.append("--headless")
+    try:
+        _firmware(args.ardupilot_root)
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
     with simulation(args.ardupilot_root, sdk_port=args.sdk_port, sim_port=args.sim_port,
                     ros2=args.ros2, qgc=args.qgc, sim_args=extra) as (sub, sim):
         status = sub.read("HEARTBEAT")
