@@ -6,8 +6,10 @@ DEVICE ?= cpu
 DEVICE_FLAGS = --device $(DEVICE) $(if $(filter 0,$(GRAPH)),--no-cuda-graph,$(if $(filter 1,$(GRAPH)),--cuda-graph))
 RUNNER := uuv_mujoco/run_uuv_mujoco.py
 DOC_ENV ?= .venv-docs
-# --inexact keeps the groups added by other setup targets and the user's own tools.
-UV_SIM_SYNC = UV_PROJECT_ENVIRONMENT=$(SIM_ENV) uv sync --locked --inexact
+# Sync the environment $(1) with the groups $(2). uv deletes an environment that
+# it would build with another Python, so make it use the one in there. --inexact
+# keeps the groups added by other setup targets and the user's own tools.
+UV_SYNC = $(if $(wildcard $(1)/pyvenv.cfg),UV_PYTHON=$(1)/bin/python UV_PYTHON_PREFERENCE=system )UV_PROJECT_ENVIRONMENT=$(1) uv sync --locked --inexact $(2)
 DOC_TARGETS := docs-setup docs docs-serve docs-api docs-check docs-snapshot
 $(DOC_TARGETS): export PATH := $(abspath $(DOC_ENV))/bin:$(abspath $(DOC_ENV))/os/usr/bin:$(PATH)
 $(DOC_TARGETS): export LD_LIBRARY_PATH := $(abspath $(DOC_ENV))/os/usr/lib/x86_64-linux-gnu$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
@@ -42,7 +44,7 @@ fluid-cpu:
 
 .PHONY: setup run headless test
 setup:
-	$(UV_SIM_SYNC)
+	$(call UV_SYNC,$(SIM_ENV))
 
 run:
 	$(PYTHON) $(RUNNER) $(DEVICE_FLAGS) $(ARGS)
@@ -59,7 +61,7 @@ test-jazzy:
 
 .PHONY: research-setup research
 research-setup: sitl-setup
-	$(UV_SIM_SYNC) --group research
+	$(call UV_SYNC,$(SIM_ENV),--group research)
 
 research:
 ifdef WORLDS
@@ -78,10 +80,10 @@ ros2-adapter:
 
 .PHONY: blue-setup viser-setup sim viser subsea blue motion-check
 blue-setup: research-setup
-	$(UV_SIM_SYNC) --group station
+	$(call UV_SYNC,$(SIM_ENV),--group station)
 
 viser-setup: research-setup
-	$(UV_SIM_SYNC) --group viser
+	$(call UV_SYNC,$(SIM_ENV),--group viser)
 
 # Opt in by placing trusted, generated local review files in the asset cache.
 SUBSEA_FLAGS = $(if $(and $(wildcard .subsea-assets/field-review/comparison.html),$(wildcard .subsea-assets/field-review/timeline.html)),--field-review .subsea-assets/field-review)
@@ -107,21 +109,21 @@ motion-check:
 
 .PHONY: web-setup web
 web-setup: research-setup
-	$(UV_SIM_SYNC) --group viewer
+	$(call UV_SYNC,$(SIM_ENV),--group viewer)
 
 web:
 	$(PYTHON) tools/zenoh_view.py $(ARGS)
 
 .PHONY: sitl-setup sitl
 sitl-setup:
-	$(UV_SIM_SYNC) --group mavsdk
+	$(call UV_SYNC,$(SIM_ENV),--group mavsdk)
 
 sitl:
 	SIM_ENV=$(SIM_ENV) $(PYTHON) -m uuv_mujoco.sitl $(ARGS)
 
 .PHONY: cad-setup
 cad-setup:
-	$(UV_SIM_SYNC) --group cad
+	$(call UV_SYNC,$(SIM_ENV),--group cad)
 
 .PHONY: ros2-build ros2
 ros2-build:
@@ -131,7 +133,8 @@ ros2:
 	SIM_ENV=$(SIM_ENV) bash ros2/run.bash $(ARGS)
 
 docs-setup:
-	UV_PROJECT_ENVIRONMENT=$(DOC_ENV) uv sync --locked --inexact --only-group docs
+	@[ ! -d $(DOC_ENV)/os ] || [ -e $(DOC_ENV)/pyvenv.cfg ] || uv venv -q --allow-existing $(DOC_ENV)
+	$(call UV_SYNC,$(DOC_ENV),--only-group docs)
 	@doxygen --version && dot -V
 
 docs:
