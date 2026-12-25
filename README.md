@@ -8,7 +8,7 @@ Pilot an underwater robot in your browser, hand control to a mission and replay 
 
 ## Run the shared simulator
 
-Use Ubuntu 24.04 with Python 3.12, [uv](https://docs.astral.sh/uv/getting-started/installation/), Make, OpenGL and GLFW. For live control, follow only the [ArduSub software-in-the-loop (SITL) build steps](docx/validation/blue-standard-release.md#reproduce-the-installation) in a separate ArduPilot checkout. Stop before `make blue`. Check for `build/sitl/bin/ardusub` and `Tools/autotest/default_params/sub.parm` there.
+Use Ubuntu 24.04 with Python 3.12, [uv](https://docs.astral.sh/uv/getting-started/installation/), Make, OpenGL and GLFW. The locked packages support Linux on x86-64 and macOS on Apple silicon, but not Linux on arm64. For live control, follow only the [ArduSub software-in-the-loop (SITL) build steps](docx/validation/blue-standard-release.md#reproduce-the-installation) in a separate ArduPilot checkout. Stop before `make blue`. Check for `build/sitl/bin/ardusub` and `Tools/autotest/default_params/sub.parm` there.
 
 From the UUV-SIM root, run the setup commands once and replace the example path.
 
