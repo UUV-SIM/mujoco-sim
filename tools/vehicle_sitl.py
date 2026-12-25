@@ -5,7 +5,6 @@ import argparse
 import asyncio
 from html import escape
 import json
-import os
 from pathlib import Path
 import re
 import signal
@@ -133,10 +132,8 @@ def main():
     parser.add_argument("--zenoh-port", type=int, default=7553)
     parser.add_argument("--thruster-voltage", type=float, required=True,
                         help="Constant simulated ESC voltage in V, within the measured thrust table")
-    parser.add_argument("--ardupilot-root", default=os.environ.get("ARDUPILOT_ROOT"))
+    parser.add_argument("--ardupilot-root", help="ArduPilot checkout with a SITL build (ARDUPILOT_ROOT or thirdparty/ardupilot)")
     args = parser.parse_args()
-    if not args.ardupilot_root:
-        parser.error("Set ARDUPILOT_ROOT to the local ArduPilot checkout")
     try:
         info = configuration(args.output)
         if not 10 <= args.thruster_voltage <= 20:

@@ -9,7 +9,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
 import json
-import os
 from pathlib import Path
 import queue
 import time
@@ -145,7 +144,7 @@ def _session(options, setup=None):
     cfg.insert_json5("mode", '"client"')
     cfg.insert_json5("connect/endpoints", json.dumps([f"tcp/127.0.0.1:{options.zenoh_port}"]))
     cfg.insert_json5("scouting/multicast/enabled", "false")
-    with simulation(os.environ["ARDUPILOT_ROOT"], sdk_port=options.sdk_port,
+    with simulation(sdk_port=options.sdk_port,
                     sim_port=options.sim_port, sim_args=args, record_path=options.record_path) as (sub, process), zenoh.open(cfg) as link:
         pilot = Pilot(sub, process, link, options)
         pilot.expected_setup = setup

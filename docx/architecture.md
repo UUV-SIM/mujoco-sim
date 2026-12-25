@@ -27,13 +27,13 @@ flowchart LR
 
 ## BlueROV2 model boundaries
 
-| Component | Behavior | Record for comparisons |
-| --- | --- | --- |
-| Real-time T200 model | Interpolates between measured voltage curves. | Battery voltage (V), PWM (µs), thrust (N) |
-| Offline thrust lookup | Selects the closest voltage curve. | Requested and selected voltage |
-| Thruster transients | On reversal, the drive passes through zero before accelerating in the opposite direction. | Normalized drive, step size and time constant (s) |
-| IMU, Bar30 and A50 | Sensor computation and message delivery run in separate stages. | Timestamp, frame, units, seed and measurement validity |
-| C++ depth conversion | Applies scale and offset to z, then clamps finite negative depths to zero. | z-axis direction, scale and offset (m) |
+| Component             | Behavior                                                                                  | Record for comparisons                                 |
+| --------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Real-time T200 model  | Interpolates between measured voltage curves.                                             | Battery voltage (V), PWM (µs), thrust (N)              |
+| Offline thrust lookup | Selects the closest voltage curve.                                                        | Requested and selected voltage                         |
+| Thruster transients   | On reversal, the drive passes through zero before accelerating in the opposite direction. | Normalized drive, step size and time constant (s)      |
+| IMU, Bar30 and A50    | Sensor computation and message delivery run in separate stages.                           | Timestamp, frame, units, seed and measurement validity |
+| C++ depth conversion  | Applies scale and offset to z, then clamps finite negative depths to zero.                | z-axis direction, scale and offset (m)                 |
 
 In a positive-up frame, z = −2 m with a scale of −1 and offset of 0 m gives a depth of 2 m. Convert Bar30 absolute pressure (Pa) to a position before using this function.
 
@@ -45,12 +45,12 @@ The built site shows a graph of top-level imports in [registered modules](api/py
 
 ## Design decisions
 
-| Decision | Rationale | When to revisit |
-| --- | --- | --- |
-| Generate documentation with static analysis | Avoid initializing devices or ROS nodes during builds. | When adding runtime bindings |
-| Preserve experiment paths | Earlier analysis tools read fixed paths. | Once reproduction tests and replacement paths have been verified |
-| Compare public API signatures in Git | Track changes required at call sites even when source files move. | When adding supported languages or external packages |
-| Use ROS 2 Jazzy with Zenoh by default | External nodes share the same RMW and domain. | When sensor rates, message sizes, QoS or network topology change |
+| Decision                                    | Rationale                                                         | When to revisit                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Generate documentation with static analysis | Avoid initializing devices or ROS nodes during builds.            | When adding runtime bindings                                     |
+| Preserve experiment paths                   | Earlier analysis tools read fixed paths.                          | Once reproduction tests and replacement paths have been verified |
+| Compare public API signatures in Git        | Track changes required at call sites even when source files move. | When adding supported languages or external packages             |
+| Use ROS 2 Jazzy with Zenoh by default       | External nodes share the same RMW and domain.                     | When sensor rates, message sizes, QoS or network topology change |
 
 ## ROS 2 transport validation
 
@@ -98,20 +98,20 @@ In the default research configuration, sensors and the simulation clock operate 
 
 Start at the repository root with Python 3.12 and uv. Each command uses the script's isolated dependencies and loads the original BlueROV2 Standard pool. No SITL, physical vehicle, ROS domain or Zenoh peer is needed.
 
-~~~bash
+```bash
 uv run --no-project tools/check_newton_hydro.py --device cpu
 uv run --no-project tools/check_newton_hydro.py --device cuda:0
-~~~
+```
 
 The target is [MuJoCo 4.1.0](https://github.com/google-deepmind/mujoco/releases/tag/4.1.0), Newton 1.9.0, MuJoCo Warp 4.1.0, Warp 1.20.1 and NumPy 1.26.4. Use fresh environments for the [MuJoCo 4 package split](https://mujoco.readthedocs.io/en/latest/changelog.html). Keep the original `.venv` usable for rollback.
 
 The probe runs Newton's [SolverMuJoCo](https://newton-physics.github.io/newton/1.9.0/solvers/mujoco.html) with direct site control. A Warp kernel computes fully submerged buoyancy, restoring torque and six-axis diagonal damping from the existing experimental profile. Native fluid density and viscosity are zero on both paths. A separate native MuJoCo simulation evaluates the same equations using NumPy. Compare velocities at the [same world-frame center of mass](https://newton-physics.github.io/newton/1.9.0/concepts/conventions.html). The reference never drives the candidate.
 
-| Check on Ubuntu, baseline source `49b20b9` | Newton with MuJoCo CPU | Newton with MJWarp on RTX 5080 |
-| --- | ---: | ---: |
-| Maximum linear velocity component difference after one step (m/s) | 3.34e-10 | 9.16e-10 |
-| Maximum angular velocity component difference after one step (rad/s) | 1.41e-10 | 2.08e-10 |
-| Position difference after one second (m) | 3.36e-5 | 3.32e-5 |
+| Check on Ubuntu, baseline source `49b20b9`                           | Newton with MuJoCo CPU | Newton with MJWarp on RTX 5080 |
+| -------------------------------------------------------------------- | ---------------------: | -----------------------------: |
+| Maximum linear velocity component difference after one step (m/s)    |               3.34e-10 |                       9.16e-10 |
+| Maximum angular velocity component difference after one step (rad/s) |               1.41e-10 |                       2.08e-10 |
+| Position difference after one second (m)                             |                3.36e-5 |                        3.32e-5 |
 
 The 13 single steps cover rest, currents of ±0.5 m/s on each translation axis and a unit command on each of six actuators. The separate 2,000-step run combines current and thrust at 0.5 ms per step. These checks compare numerical implementations. They do not validate the CFD coefficients, T200 transients, contacts, sensors, timing or a coupled tether.
 
@@ -132,7 +132,7 @@ The native runtime uses the same sensor models for `mujoco`, `newton` and the de
 
 ### Run the CPU solver
 
-Use a fresh environment with Python 3.12. Run `make setup`, then `make blue-setup` for the [native viewer and web instruments](communication.md#viser). Use `make viser-setup` to include the optional web 3D client. Set `ARDUPILOT_ROOT` to your local checkout with a built ArduSub SITL binary. Run `make motion-check` and `make transport-check ARGS="--with-ros2 --seconds 12"`. For a native-only transport check, omit `--with-ros2`. See [the original trial](communication.md#independent-sensor-trial) for a comparison.
+Use a fresh environment with Python 3.12. Run `make setup`, then `make blue-setup` for the [native viewer and web instruments](communication.md#viser). Use `make viser-setup` to include the optional web 3D client. Build [ArduSub](validation/blue-standard-release.md#reproduce-the-installation) in `thirdparty/ardupilot` or point `ARDUPILOT_ROOT` at another built source tree. Run `make motion-check` and `make transport-check ARGS="--with-ros2 --seconds 12"`. For a native-only transport check, omit `--with-ros2`. See [the original trial](communication.md#independent-sensor-trial) for a comparison.
 
 ### Integration sequence and acceptance criteria
 
@@ -146,15 +146,15 @@ Use a fresh environment with Python 3.12. Run `make setup`, then `make blue-setu
 
 ## Newton and sensor experiments
 
-Run `make setup` and `make research-setup`, then point `ARDUPILOT_ROOT` at the ArduPilot source tree. `make research` selects BlueROV2 Standard and the experimental `bluerov2_cfd` coefficients. `make research ARGS="--check"` verifies the SITL link, attitude and servo reception and command acceptance, then exits.
+Run `make setup` and `make research-setup`, then build ArduSub in `thirdparty/ardupilot` or point `ARDUPILOT_ROOT` at another built source tree. `make research` selects BlueROV2 Standard and the experimental `bluerov2_cfd` coefficients. `make research ARGS="--check"` verifies the SITL link, attitude and servo reception and command acceptance, then exits.
 The baseline profile remains available as the default because the experimental coefficients increased overall relative depth error in replay.
 
-| Function | Implementation and scope |
-| --- | --- |
-| Rigid-body integration | Newton 1.9.0 SolverMuJoCo advances the hull once per tick. The semi-implicit CPU adapter is opt-in. |
-| Existing physics | T200 dynamics and six-degree-of-freedom fluid forces remain in use. MuJoCo handles contact constraints, thruster forces, acoustic geometry and rendering. Newton performs time integration on this path. |
-| Sensor transport | The local Zenoh peer publishes `uuv/bluerov2/{imu,bar30,dvl,ping360}` on TCP 7448. The embedded ROS 2 bridge and native transport are mutually exclusive in one process. A separate adapter can run concurrently. |
-| Control | ArduSub uses MAVLink with MAVSDK and JSON UDP with the simulator. The flight controller's internal dynamics input is separate from public sensor packets. |
+| Function               | Implementation and scope                                                                                                                                                                                          |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rigid-body integration | Newton 1.9.0 SolverMuJoCo advances the hull once per tick. The semi-implicit CPU adapter is opt-in.                                                                                                               |
+| Existing physics       | T200 dynamics and six-degree-of-freedom fluid forces remain in use. MuJoCo handles contact constraints, thruster forces, acoustic geometry and rendering. Newton performs time integration on this path.          |
+| Sensor transport       | The local Zenoh peer publishes `uuv/bluerov2/{imu,bar30,dvl,ping360}` on TCP 7448. The embedded ROS 2 bridge and native transport are mutually exclusive in one process. A separate adapter can run concurrently. |
+| Control                | ArduSub uses MAVLink with MAVSDK and JSON UDP with the simulator. The flight controller's internal dynamics input is separate from public sensor packets.                                                         |
 
 The native path checks sensor delivery at 100 Hz to align acquisition times for the 50 Hz IMU and 10 Hz pressure and DVL sensors. SITL input runs separately at 400 Hz. Check reception in a second terminal with `.venv/bin/python tools/check_zenoh.py --seconds 20`.
 
@@ -186,10 +186,10 @@ Ping360 shows echo intensity by direction over the last 9 s. The FPS indicator m
 The Ubuntu development PC ran three alternating trials per engine using the same CFD profile, default 0.5 ms step and Zenoh sensor publication.
 Headless timing excluded SITL, the viewer, the receiver and initial compilation. A separate simulator viewer was open during the trials.
 
-| Engine | RTF over 20,000 steps in three trials | Median |
-| --- | --- | --- |
-| Newton CPU | 1.9639, 1.9849, 2.0119 | 1.9849 |
-| MuJoCo | 3.1540, 3.2271, 3.2525 | 3.2271 |
+| Engine     | RTF over 20,000 steps in three trials | Median |
+| ---------- | ------------------------------------- | ------ |
+| Newton CPU | 1.9639, 1.9849, 2.0119                | 1.9849 |
+| MuJoCo     | 3.1540, 3.2271, 3.2525                | 3.2271 |
 
 Run `make headless ARGS="--engine newton --profile bluerov2_cfd --zenoh --steps 20000 --unpaced"` and change only the engine. A separate GUI run with SITL and MAVSDK reached 30 FPS and RTF 1.00. These results do not establish higher single-vehicle throughput for Newton or guarantee hard real-time deadlines. GPU and MJWarp were outside the test scope.
 
@@ -201,11 +201,11 @@ We applied flow along each positive axis and modeled drag at relative velocity v
 
 The model assumes symmetry in reverse flow. Rotational damping retains its previous values and added mass remains zero. The model excludes the tether and rotating thruster flow.
 
-| Axis | a (N s/m) | b (N s²/m²) | CFD force at 0.5 m/s (N) | Model − CFD (N) | Grid difference¹ |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Surge | 0.02419 | 39.59069 | 9.9111 | −0.00137 | 19.27% |
-| Sway | 0.00375 | 69.37317 | 17.3453 | −0.00011 | 2.41% |
-| Heave | 0.01943 | 74.69691 | 18.6848 | −0.00090 | 2.75% |
+| Axis  | a (N s/m) | b (N s²/m²) | CFD force at 0.5 m/s (N) | Model − CFD (N) | Grid difference¹ |
+| ----- | --------: | ----------: | -----------------------: | --------------: | ---------------: |
+| Surge |   0.02419 |    39.59069 |                   9.9111 |        −0.00137 |           19.27% |
+| Sway  |   0.00375 |    69.37317 |                  17.3453 |        −0.00011 |            2.41% |
+| Heave |   0.01943 |    74.69691 |                  18.6848 |        −0.00090 |            2.75% |
 
 ¹ The grid difference is the force difference between 20 mm and 14 mm grids divided by the 14 mm result. The gaps closed by voxelization also vary with the grid. Surge shows particularly strong grid dependence. Interpolation error within a steady simulation alone cannot establish accuracy on a physical vehicle.
 
@@ -237,20 +237,20 @@ We excluded the random, circle, 5m, 10m and 15m runs used for earlier calibratio
 
 We replayed 10 s windows at the start, one third and two thirds of each shared timeline. Measurements were linearly interpolated at sensor capture times. Each residual equals simulation minus measurement. For relative depth, we subtracted the first pressure residual of each window and divided by 9,806.65 Pa/m.
 
-| Recording | Baseline relative depth RMSE (m) | CFD relative depth RMSE (m) |
-| --- | ---: | ---: |
-| 7m | 0.716 | 0.742 |
-| 12m | 0.663 | 0.585 |
-| 14m | 0.462 | 0.764 |
-| serpentine | 0.287 | 0.783 |
-| All 120 s | 0.559 | 0.723 |
+| Recording  | Baseline relative depth RMSE (m) | CFD relative depth RMSE (m) |
+| ---------- | -------------------------------: | --------------------------: |
+| 7m         |                            0.716 |                       0.742 |
+| 12m        |                            0.663 |                       0.585 |
+| 14m        |                            0.462 |                       0.764 |
+| serpentine |                            0.287 |                       0.783 |
+| All 120 s  |                            0.559 |                       0.723 |
 
 The table below gives cumulative relative depth RMSE in meters from the start of each window.
 
-| Coefficients | 1 s | 3 s | 5 s | 10 s |
-| --- | ---: | ---: | ---: | ---: |
-| Baseline | 0.0438 | 0.1142 | 0.2164 | 0.5586 |
-| CFD | 0.0642 | 0.1703 | 0.2985 | 0.7229 |
+| Coefficients |    1 s |    3 s |    5 s |   10 s |
+| ------------ | -----: | -----: | -----: | -----: |
+| Baseline     | 0.0438 | 0.1142 | 0.2164 | 0.5586 |
+| CFD          | 0.0642 | 0.1703 | 0.2985 | 0.7229 |
 
 ![Relative depth residuals across 12 evaluation windows](validation/depth.png)
 

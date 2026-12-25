@@ -56,6 +56,10 @@ After `75d2227`, the native runtime requires a free `base_link` with rigidly att
 
 Dependencies moved from the requirements files to `pyproject.toml` and `uv.lock`. Install [uv](https://docs.astral.sh/uv/) 0.13.7 or later and keep using the `make` setup targets, which accept an existing `.venv` with Python 3.12 and keep packages you added yourself. They stop without changes if the environment has another Python version. Move that environment aside first. To set up another environment, use `SIM_ENV`. The setup targets ignore `PYTHON`, which selects the interpreter only for the targets that run something. The CAD tools now use `make cad-setup`. Environments that uv creates have no `pip`, so use `uv pip check --python .venv/bin/python` and `uv pip install --python .venv/bin/python`.
 
+## ArduSub checkout
+
+The SITL commands and `uuv_mujoco.sitl.simulation` now default to the ArduSub build in the `thirdparty/ardupilot` submodule. `ARDUPILOT_ROOT` and an explicit path take precedence, so existing setups keep working.
+
 ## Default CPU engine after d0935b1
 
 Create a fresh Python 3.12 environment with `make setup` and `make viser-setup`. Keep the old environment and source together for rollback. The engine used for a run is logged at startup.

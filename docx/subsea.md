@@ -6,7 +6,7 @@ Follow a pipe, detect coating defects in forward-looking sonar returns, grip a p
 
 ## First run
 
-Install the [station dependencies and local ArduSub firmware](communication.md#viser). From the repository root, set `ARDUPILOT_ROOT` to the built ArduPilot checkout and run `make sim`. Open [the loopback station](http://127.0.0.1:8765/) in a WebGL-capable browser. The initial scene is Standard in the Pool. The shortcuts `make blue`, `make viser` and `make subsea` select a native viewer, browser 3D or the Heavy inspection preset. Use `ARGS="--port 8790"` to choose another browser port. Separate live sessions also need separate SITL and Zenoh ports.
+Install the [station dependencies and local ArduSub firmware](communication.md#viser). From the repository root, run `make sim`. It uses the ArduSub build in `thirdparty/ardupilot`, or the checkout in `ARDUPILOT_ROOT`. Open [the loopback station](http://127.0.0.1:8765/) in a WebGL-capable browser. The initial scene is Standard in the Pool. The shortcuts `make blue`, `make viser` and `make subsea` select a native viewer, browser 3D or the Heavy inspection preset. Use `ARGS="--port 8790"` to choose another browser port. Separate live sessions also need separate SITL and Zenoh ports.
 
 With no profile override, the bare Standard CAD vehicle uses [R147 live dynamics](validation/r147-replay.md#live-standard-and-dfki-replay) in still water on all maps with Newton SolverMuJoCo. Use `make sim DEVICE=cuda GRAPH=1` to run the same model on CUDA. The station checks the clock before allowing control. A working C++17 compiler accelerates the CPU calculation. If compilation fails, the slower NumPy calculation can miss real-time deadlines.
 
