@@ -818,13 +818,13 @@ wheels = [
 
 [[package]]
 name = "pyyaml"
-version = "6.0.4"
+version = "6.0.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/76/b8/c0b780928e2fb1c87e9e375818c6f121da2398b071012d1747be300b83f4/pyyaml-6.0.4.tar.gz", hash = "sha256:e24bf71af8a432d7808fabff134d38dfe16d3cbb41f2873bb4b1e42422de0a1a", size = 136336, upload-time = "2026-11-20T23:37:05.977Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/84/61687654a726c5a28b92f74c70745ee9bf769167e0222135399fe183abbe/pyyaml-6.0.5.tar.gz", hash = "sha256:0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4", size = 139350, upload-time = "2026-12-15T00:32:42.355Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c7/30/efaabf2d135d11f32cbd4752f3b7df0d592894ee3ca252bbba013a7d5891/pyyaml-6.0.4-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:4d30c2f186612bd2f9f07c08a4c96721af59cfc8da3ec7cb27dfa2834e8bb019", size = 179510, upload-time = "2026-11-20T23:35:01.826Z" },
-    { url = "https://files.pythonhosted.org/packages/94/80/1d27f7084b983b7cfd1fb35e65a38276d9eddfdcdabc0922bb26cf9521bc/pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:93bfb2459195406a518e2f487a9bbf01df240175f31e06f5a252ac6734c7bbf0", size = 849249, upload-time = "2026-11-20T23:35:05.457Z" },
-    { url = "https://files.pythonhosted.org/packages/05/bb/f7df529541b98113bea84129a78f93c3889acb08385ca25f9786823dce67/pyyaml-6.0.4-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:f5c410f9e2ffc9286279a46f2e8c107edaf3b1123510af59c828a9c15b23c9db", size = 825424, upload-time = "2026-11-20T23:35:07.783Z" },
+    { url = "https://files.pythonhosted.org/packages/b1/7a/7f92e1d4288a0b20e2657a2438b3d1df8a07bc3c65dc16eed469a0e7bf7e/pyyaml-6.0.5-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:33484b3c959ab405a3b120f664b0d8eb6aeae302b4e3fe3eab0e558d9eac7b5c", size = 180072, upload-time = "2026-12-15T00:31:39.311Z" },
+    { url = "https://files.pythonhosted.org/packages/04/ab/fceba584a2f90d2a598200c932c94f1c2ce6f01290a0b0a4971097e46004/pyyaml-6.0.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426", size = 848765, upload-time = "2026-12-15T00:31:43.445Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/77/af62dd7cb4fa01706763704087b6ac4814933cc45a18b6e70f56546eef0e/pyyaml-6.0.5-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:a8f976664832f3ed08c675098dbc9cba566b1d3b3b87693fa9c35f5d9ae9c315", size = 824353, upload-time = "2026-12-15T00:31:46.371Z" },
 ]
 
 [[package]]
@@ -992,46 +992,13 @@ dev = [
     { name = "pytest-xdist" },
 ]
 docs = [
-    { name = "babel" },
-    { name = "backrefs" },
-    { name = "certifi" },
-    { name = "charset-normalizer" },
-    { name = "click" },
-    { name = "colorama" },
-    { name = "ghp-import" },
-    { name = "griffelib" },
-    { name = "idna" },
-    { name = "inversion" },
-    { name = "jinja2" },
-    { name = "markdown" },
-    { name = "markupsafe" },
-    { name = "mergedeep" },
     { name = "mike" },
     { name = "mkdocs" },
-    { name = "mkdocs-autorefs" },
-    { name = "mkdocs-get-deps" },
     { name = "mkdocs-material" },
-    { name = "mkdocs-material-extensions" },
     { name = "mkdocs-redirects" },
     { name = "mkdocstrings" },
     { name = "mkdocstrings-python" },
     { name = "mkdoxy" },
-    { name = "packaging" },
-    { name = "paginate" },
-    { name = "pathspec" },
-    { name = "platformdirs" },
-    { name = "properdocs" },
-    { name = "pygments" },
-    { name = "pymdown-extensions" },
-    { name = "pyparsing" },
-    { name = "python-dateutil" },
-    { name = "pyyaml" },
-    { name = "pyyaml-env-tag" },
-    { name = "requests" },
-    { name = "tzdata" },
-    { name = "urllib3" },
-    { name = "verspec" },
-    { name = "watchdog" },
 ]
 mavsdk = [
     { name = "mavsdk" },
@@ -1076,46 +1043,13 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3.9,<4" },
 ]
 docs = [
-    { name = "babel", specifier = "==2.19.0" },
-    { name = "backrefs", specifier = "==8.3.1" },
-    { name = "certifi", specifier = "==2026.11.20" },
-    { name = "charset-normalizer", specifier = "==3.5.3" },
-    { name = "click", specifier = "==8.5.1" },
-    { name = "colorama", specifier = "==0.4.6" },
-    { name = "ghp-import", specifier = "==2.1.0" },
-    { name = "griffelib", specifier = "==2.4.1" },
-    { name = "idna", specifier = "==3.22" },
-    { name = "inversion", specifier = "==1.0.1" },
-    { name = "jinja2", specifier = "==3.1.6" },
-    { name = "markdown", specifier = "==3.11.4" },
-    { name = "markupsafe", specifier = "==3.0.4" },
-    { name = "mergedeep", specifier = "==1.3.4" },
     { name = "mike", specifier = "==2.2.0" },
     { name = "mkdocs", specifier = "==1.6.1" },
-    { name = "mkdocs-autorefs", specifier = "==1.4.5" },
-    { name = "mkdocs-get-deps", specifier = "==0.2.2" },
     { name = "mkdocs-material", specifier = "==9.8.2" },
-    { name = "mkdocs-material-extensions", specifier = "==1.3.1" },
     { name = "mkdocs-redirects", specifier = "==1.2.3" },
     { name = "mkdocstrings", specifier = "==1.0.8" },
     { name = "mkdocstrings-python", specifier = "==2.0.11" },
     { name = "mkdoxy", specifier = "==1.2.8" },
-    { name = "packaging", specifier = "==26.4" },
-    { name = "paginate", specifier = "==0.5.7" },
-    { name = "pathspec", specifier = "==1.1.1" },
-    { name = "platformdirs", specifier = "==4.14.10" },
-    { name = "properdocs", specifier = "==1.6.7" },
-    { name = "pygments", specifier = "==2.21.0" },
-    { name = "pymdown-extensions", specifier = "==13.1.2" },
-    { name = "pyparsing", specifier = "==3.3.3" },
-    { name = "python-dateutil", specifier = "==4.0.0" },
-    { name = "pyyaml", specifier = "==6.0.4" },
-    { name = "pyyaml-env-tag", specifier = "==1.1" },
-    { name = "requests", specifier = "==2.34.2" },
-    { name = "tzdata", specifier = "==2026.6" },
-    { name = "urllib3", specifier = "==2.8.0" },
-    { name = "verspec", specifier = "==0.2.1" },
-    { name = "watchdog", specifier = "==7.1.1" },
 ]
 mavsdk = [{ name = "mavsdk", specifier = "==4.5.0" }]
 research = [
