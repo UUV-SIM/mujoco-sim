@@ -4,10 +4,9 @@ The live station uses one simulator, physics clock and managed ArduSub SITL. Man
 
 ## Start a session
 
-Run the BlueROV2 Standard pool with local ArduSub SITL from the repository root.
+Run the BlueROV2 Standard pool with local ArduSub SITL from the repository root. The commands use the [ArduSub build](validation/blue-standard-release.md#reproduce-the-installation) in `thirdparty/ardupilot`. Set `ARDUPILOT_ROOT` to use another checkout.
 
 ```bash
-export ARDUPILOT_ROOT=/path/to/ardupilot
 make setup
 make research-setup
 make research ARGS="--headless"
@@ -23,13 +22,13 @@ The check assumes continuous operation with returns from the pool floor and wall
 
 ## Implementation and acceptance criteria
 
-| Stage | Behavior | Verification |
-| --- | --- | --- |
-| 1. Isolate the core | `SensorRuntime` manages sensors and SITL. The existing `Ros2Bridge` is optional. | Run `tests/test_sensor_runtime.py` with ROS imports blocked. |
-| 2. Share time and power estimates | Components share physics time and T200 current estimates. | Check backward jumps, integration and missing values in `tests/test_clock_config.py` and `tests/test_battery_estimate.py`. |
-| 3. Enable two-way communication | Support Ping360 configuration and acknowledgments, ArduSub state and optional manual commands. | Run `make transport-check` on a separate SITL instance. Check configuration changes, duplicate rejection and return to neutral. |
-| 4. Connect ROS 2 | Forward Zenoh data from the same session to ROS 2 nodes. | Check the topics below with a separate subscriber and repeat the native checks after stopping the adapter. |
-| 5. Validate on hardware | Align voltage, current and device timestamps for each vehicle. | Report energy error in Wh, time offset and drift on independent recordings. Hardware validation is pending. |
+| Stage                             | Behavior                                                                                       | Verification                                                                                                                    |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Isolate the core               | `SensorRuntime` manages sensors and SITL. The existing `Ros2Bridge` is optional.               | Run `tests/test_sensor_runtime.py` with ROS imports blocked.                                                                    |
+| 2. Share time and power estimates | Components share physics time and T200 current estimates.                                      | Check backward jumps, integration and missing values in `tests/test_clock_config.py` and `tests/test_battery_estimate.py`.      |
+| 3. Enable two-way communication   | Support Ping360 configuration and acknowledgments, ArduSub state and optional manual commands. | Run `make transport-check` on a separate SITL instance. Check configuration changes, duplicate rejection and return to neutral. |
+| 4. Connect ROS 2                  | Forward Zenoh data from the same session to ROS 2 nodes.                                       | Check the topics below with a separate subscriber and repeat the native checks after stopping the adapter.                      |
+| 5. Validate on hardware           | Align voltage, current and device timestamps for each vehicle.                                 | Report energy error in Wh, time offset and drift on independent recordings. Hardware validation is pending.                     |
 
 ## Data sources and time
 
@@ -37,18 +36,18 @@ The physics loop updates sensors through direct function calls. Public sensor pa
 
 The default endpoint is `tcp/127.0.0.1:7448`. Prefix each key with `uuv/bluerov2/`. The rates below are targets for the default pool. Each publisher assigns an independent `seq` to each stream.
 
-| Key | Clock and target rate | Payload |
-| --- | --- | --- |
-| `clock` | Simulation, 100 Hz | Integer physics time in nanoseconds (`sim_ns`) and backward time jump count (`epoch`) |
-| `imu` | Simulation, 50 Hz | Angular velocity (rad/s) and linear acceleration (m/s²) in the forward-left-up (FLU) frame |
-| `bar30` | Simulation, 10 Hz | Absolute pressure (Pa) |
-| `dvl` | Simulation, 10 Hz | A50 velocity in the forward-right-down (FRD) frame (m/s), altitude (m) and `valid`. Velocity and altitude are null without bottom lock. |
-| `ping360` | Device cycle, about 100 Hz by default | Angle from 0 to 399 grad and echo intensity by range bin |
-| `echo` | Simulation, 5 Hz by default when mounted | Fan image, validity, capture and wave-return times, delivery time and loss count |
-| `tool` | Simulation, 20 Hz when mounted | Joint positions and targets, jaw command, contact and enable state |
-| `runtime` | Live station, up to 10 Hz | Solver, device, setup and run identity, full mission stage, target, score and recorder state |
-| `battery` | Simulation, 1 Hz | Voltage (V), discharge current (A), power (W), accumulated Ah and Wh, charge fraction, validity and voltage source |
-| `vehicle` | Host, about 5 Hz | MAVSDK HEARTBEAT from managed SITL, including connection, system ID, arming state, mode and manual input status |
+| Key       | Clock and target rate                    | Payload                                                                                                                                 |
+| --------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `clock`   | Simulation, 100 Hz                       | Integer physics time in nanoseconds (`sim_ns`) and backward time jump count (`epoch`)                                                   |
+| `imu`     | Simulation, 50 Hz                        | Angular velocity (rad/s) and linear acceleration (m/s²) in the forward-left-up (FLU) frame                                              |
+| `bar30`   | Simulation, 10 Hz                        | Absolute pressure (Pa)                                                                                                                  |
+| `dvl`     | Simulation, 10 Hz                        | A50 velocity in the forward-right-down (FRD) frame (m/s), altitude (m) and `valid`. Velocity and altitude are null without bottom lock. |
+| `ping360` | Device cycle, about 100 Hz by default    | Angle from 0 to 399 grad and echo intensity by range bin                                                                                |
+| `echo`    | Simulation, 5 Hz by default when mounted | Fan image, validity, capture and wave-return times, delivery time and loss count                                                        |
+| `tool`    | Simulation, 20 Hz when mounted           | Joint positions and targets, jaw command, contact and enable state                                                                      |
+| `runtime` | Live station, up to 10 Hz                | Solver, device, setup and run identity, full mission stage, target, score and recorder state                                            |
+| `battery` | Simulation, 1 Hz                         | Voltage (V), discharge current (A), power (W), accumulated Ah and Wh, charge fraction, validity and voltage source                      |
+| `vehicle` | Host, about 5 Hz                         | MAVSDK HEARTBEAT from managed SITL, including connection, system ID, arming state, mode and manual input status                         |
 
 `capture_s` is the sensor measurement time. IMU, Bar30 and DVL also report `arrival_s`, the time when the model delivered the packet. Both fields use simulation seconds. The live Ping360 publisher also reports arrival on the simulation clock. Simulation time stops when physics pauses. A reset that moves time backward starts a new `epoch`. Subscribers should clear interpolation buffers from the previous epoch. Restarting the process resets sequence numbers and the epoch.
 
@@ -89,23 +88,23 @@ Inputs expire **250 ms after publication**. The subscriber checks about every 50
 
 The [measurements and test settings](validation/stage1.json) cover the six-thruster pool with the fixed CFD profile, ArduSub SITL, MAVSDK, Zenoh and Viser. The CPU solver completed 1,200,000 ticks in a 600 s wall interval after 5 s warmup. Average throughput was 2,000 Hz, RTF 1.000. The 120 five-second windows ranged from 1,980.8 to 2,019.8 Hz. Nine fell below target.
 
-| Measurement | Result |
-| --- | ---: |
-| Time in the full step function, p50 / p95 / p99 | 0.350 / 0.918 / 1.204 ms |
-| Steps taking more than 0.5 ms | 293,410 (24.45%) |
-| Steps finishing past the scheduled deadline | 693,770 (57.81%) |
-| Largest completion delay | 191.66 ms |
-| Zenoh clock sequence gaps over 610.02 s | 0 of 61,003 packets |
-| Manual directions with all six PWM values neutral after release | 8/8 |
-| Scripted motions with sensor confirmation | 10/10 |
+| Measurement                                                     |                   Result |
+| --------------------------------------------------------------- | -----------------------: |
+| Time in the full step function, p50 / p95 / p99                 | 0.350 / 0.918 / 1.204 ms |
+| Steps taking more than 0.5 ms                                   |         293,410 (24.45%) |
+| Steps finishing past the scheduled deadline                     |         693,770 (57.81%) |
+| Largest completion delay                                        |                191.66 ms |
+| Zenoh clock sequence gaps over 610.02 s                         |      0 of 61,003 packets |
+| Manual directions with all six PWM values neutral after release |                      8/8 |
+| Scripted motions with sensor confirmation                       |                    10/10 |
 
 The simulator caught up after delays. The proposed p99 goal of 0.5 ms was missed. This is one mixed-load run with manual input, scripted motion and disarmed time. The browser rendered the 3D view during part of the run. Other verification work ran on the same host. The manual test used the station WebSocket, without a USB joystick. A separate run received eight ROS topics and continued native delivery after stopping the adapter.
 
-| Unpaced engine | Median steps/s, three trials of 20,000 steps |
-| --- | ---: |
-| Native MuJoCo 3.12.0 on the earlier revision | 9,313.4 |
-| Native MuJoCo 4.1.0 on the new revision | 9,625.4 |
-| Newton 1.9.0 SolverMuJoCo with MuJoCo 4.1.0 | 3,096.5 |
+| Unpaced engine                               | Median steps/s, three trials of 20,000 steps |
+| -------------------------------------------- | -------------------------------------------: |
+| Native MuJoCo 3.12.0 on the earlier revision |                                      9,313.4 |
+| Native MuJoCo 4.1.0 on the new revision      |                                      9,625.4 |
+| Newton 1.9.0 SolverMuJoCo with MuJoCo 4.1.0  |                                      3,096.5 |
 
 Use `make headless ARGS="--zenoh --profile bluerov2_cfd --steps 20000 --unpaced"` and select `--engine mujoco` for the native reference. The timings exclude model loading and use no SITL or viewer. The initial revision and the upgraded revision differ in code as well as packages. The measurements do not isolate the cost of the MuJoCo version change.
 
@@ -113,21 +112,21 @@ Use `make headless ARGS="--zenoh --profile bluerov2_cfd --steps 20000 --unpaced"
 
 Use the standard pool and a local SITL instance. Use the native adapter for this check. Direct ROS is a separate compatibility mode. Run these commands in the repository root after installing the [CPU stack](architecture.md#run-the-cpu-solver).
 
-~~~bash
+```bash
 export OPENBLAS_NUM_THREADS=1
 make test-jazzy
 make docs-check
 make motion-check
 make transport-check ARGS="--with-ros2 --seconds 12"
 UUV_STEP_TRACE=logs/qualify.bin make viser
-~~~
+```
 
 Use a fresh trace path. Wait until the station is ready, then run the following in another terminal. The test operates the simulator's manual controls and completes the ten motion tests. Keep the operator controls idle during this test.
 
-~~~bash
+```bash
 .venv/bin/python -m tools.check_station --motion --seconds 610 --report logs/station.json
 .venv/bin/python tools/step_report.py logs/qualify.bin --warmup 5 --seconds 600
-~~~
+```
 
 Check the output, then stop the station with Ctrl+C. The trace records scheduled, start and finish times on the same monotonic clock, followed by the timestep. It writes complete 1,024-step blocks of native float64 values. The report counts completed steps in a fixed wall interval. A computation over budget takes longer than the timestep. A late finish occurs after the scheduled deadline and includes accumulated lag. The station client checks the 100 Hz Zenoh clock separately. Repeat three times per configuration for a publication comparison.
 
@@ -135,23 +134,23 @@ In a virtual desktop with no hardware WebGL, the instrument panel can still run.
 
 ## Viser
 
-Run `make setup` and `make blue-setup` once. Set `ARDUPILOT_ROOT` to the root of the built ArduPilot checkout. Use `make blue` for the local station or `make motion-check` for the terminal tests. Both commands select SolverMuJoCo by default. Add `ARGS="--engine newton"` to reproduce the original semi-implicit path. The terminal test `make motion-check` keeps the `bluerov2_cfd` profile and runs in a separate process on its own ports.
+Run `make setup` and `make blue-setup` once. Build ArduSub in `thirdparty/ardupilot`, or set `ARDUPILOT_ROOT` to another built checkout. Use `make blue` for the local station or `make motion-check` for the terminal tests. Both commands select SolverMuJoCo by default. Add `ARGS="--engine newton"` to reproduce the original semi-implicit path. The terminal test `make motion-check` keeps the `bluerov2_cfd` profile and runs in a separate process on its own ports.
 
 The station commands in the table below start with an unladen Standard CAD vehicle in still water. Newton SolverMuJoCo selects `bluerov2_r147_live` on CPU and CUDA in all eight maps. Changing the viewer preserves the profile. See [profile selection](migration.md#standard-vehicle-profile-selection) for other configurations and explicit overrides.
 
-| Command | Ubuntu window | Initial browser view | Profile |
-| --- | --- | --- | --- |
-| `make blue` | MuJoCo Viewer | Instruments | R147 Live |
-| `make blue ARGS="--viewer none"` | None | Instruments | R147 Live |
-| `make blue ARGS="--viewer viser"` | None | Viser 3D | R147 Live |
-| `make sim` or `make viser` | None | Viser 3D | R147 Live |
+| Command                           | Ubuntu window | Initial browser view | Profile   |
+| --------------------------------- | ------------- | -------------------- | --------- |
+| `make blue`                       | MuJoCo Viewer | Instruments          | R147 Live |
+| `make blue ARGS="--viewer none"`  | None          | Instruments          | R147 Live |
+| `make blue ARGS="--viewer viser"` | None          | Viser 3D             | R147 Live |
+| `make sim` or `make viser`        | None          | Viser 3D             | R147 Live |
 
 The [MuJoCo window](validation/station-mujoco.png) follows the vehicle even when the browser is closed. It receives private render frames from the same simulation as the [web station](validation/station-instruments.png). Its camera and local UI cannot command the simulated vehicle. A slow display may skip frames. Closing the viewer leaves the simulator and web station running. Use **Stop & disarm** in the browser before terminating the station with Ctrl+C. If a display is unavailable, the station continues with web instruments.
 
-| Session | SITL instance | SDK UDP | JSON UDP | Zenoh TCP | Browser TCP |
-| --- | --- | --- | --- | --- | --- |
-| Web station | 75 | 14642 | 9106, 9107 | 7550 | 8765 |
-| Motion check | 74 | 14641 | 9104, 9105 | 7549 | None |
+| Session      | SITL instance | SDK UDP | JSON UDP   | Zenoh TCP | Browser TCP |
+| ------------ | ------------- | ------- | ---------- | --------- | ----------- |
+| Web station  | 75            | 14642   | 9106, 9107 | 7550      | 8765        |
+| Motion check | 74            | 14641   | 9104, 9105 | 7549      | None        |
 
 Open `http://127.0.0.1:8765/` and wait for the station to become ready. Use SSH local forwarding on a Mac. Selecting **Start control** gives that browser window control. Other windows can monitor the session and request a stop. Motion tests and manual control are mutually exclusive.
 
@@ -165,13 +164,13 @@ In **Viser 3D** or **Instruments**, wait for **Ready** and **Disarmed**. Open **
 
 ![Full mission, solver, vehicle, instruments and map selection](validation/live-setup.png)
 
-| Field | Choices |
-| --- | --- |
-| Vehicle | BlueROV2 Standard, BlueROV2 Heavy or Scout survey AUV |
-| Manipulator | None, Newton gripper or four-axis arm with Newton. Scout has no tool mount or lateral thruster. |
-| Sonar | None, Ping360 scan telemetry or ECHO imaging sonar. The live ECHO tab shows the forward fan. |
-| DVL | Installed or None. Removing it also removes bottom-track readings, speed and altitude. |
-| Map | Pool, Pipeline, Aquaculture, Harbor, Offshore wind, Wreck, Reef or Cave |
+| Field       | Choices                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| Vehicle     | BlueROV2 Standard, BlueROV2 Heavy or Scout survey AUV                                                   |
+| Manipulator | None, Newton gripper or four-axis arm with Newton. Scout has no tool mount or lateral thruster.         |
+| Sonar       | None, Ping360 scan telemetry or ECHO imaging sonar. The live ECHO tab shows the forward fan.            |
+| DVL         | Installed or None. Removing it also removes bottom-track readings, speed and altitude.                  |
+| Map         | Pool, Pipeline, Aquaculture, Harbor, Offshore wind, Wreck, Reef or Cave                                 |
 | Run options | Select **Solver**, **Full mission** and **Seed**. A full inspection requires Pipeline, an arm and ECHO. |
 
 **Apply setup** starts a fresh local ArduSub session, resets the pose and clears the plots. Wait for **Ready** before taking control. The current simulation stays available if the replacement fails to initialize. A **Reset** action restarts the same loadout. Both actions stage a fresh disarmed run and clear old camera frames. All connected windows follow the same vehicle. The simulator alternates between the web station ports above and SITL instance 76, SDK UDP 14643, JSON UDP 9108 and 9109, and Zenoh TCP 7551. The browser address stays the same.
@@ -190,10 +189,10 @@ For finite survey runs, valve trials and recorded replay, use [Subsea missions](
 
 Select **Start control** and wait for an armed manual session. Open **Mission**, choose a task and select **Start mission**. The controlling browser must keep receiving and acknowledging fresh frames. Keep that tab visible. Only one browser can steer. Other windows can request a stop.
 
-| Task | Flight mode | Source of actuator commands |
-| --- | --- | --- |
-| **Survey line · 6 seconds** or **Right yaw scan · 6 seconds** | MANUAL or STABILIZE | The pilot sends bounded pressure-corrected guidance through ArduSub. |
-| **Full · Survey**, **Full · Pipeline inspection**, **Full · Pipeline valve** or **Full · Pool lift** | MANUAL | The station sends neutral manual inputs to ArduSub and renews a private lease. While authorized, the reference controller supplies thruster and tool targets on the existing plant. |
+| Task                                                                                                 | Flight mode         | Source of actuator commands                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Survey line · 6 seconds** or **Right yaw scan · 6 seconds**                                        | MANUAL or STABILIZE | The pilot sends bounded pressure-corrected guidance through ArduSub.                                                                                                                |
+| **Full · Survey**, **Full · Pipeline inspection**, **Full · Pipeline valve** or **Full · Pool lift** | MANUAL              | The station sends neutral manual inputs to ArduSub and renews a private lease. While authorized, the reference controller supplies thruster and tool targets on the existing plant. |
 
 **Return to manual** releases mission targets without changing the run identifier, vehicle pose or sensor clock. Use **Stop & disarm** or Escape to stop. Completion, failure, loss of feedback, an expired operator lease, a mode change or disconnect requests disarming. Check the confirmed state. A blocked browser or slow rendering can trigger this protection even when the physics process is still running.
 
@@ -221,21 +220,21 @@ In **Instruments** or **Viser 3D**, open **ArduSub mode** next to the pilot tabs
 
 You can switch while **Ready** and disarmed. During manual piloting, only the controlling window can switch. Release both sticks first. The station keeps the sticks centered during a change. A mode request never arms or disarms the vehicle. Motion tests, setup changes and active scripted missions block mode changes. All connected windows can still stop the pilot.
 
-| Choice | ArduSub behavior |
-| --- | --- |
-| Manual, Stabilize, Acro | Direct input, attitude stabilization or body rate control |
-| Depth hold (`ALT_HOLD`) | Hold depth using the pressure sensor |
-| Position hold (`POSHOLD`), Guided, Circle | Hold position, follow external targets or orbit a point. These modes need a position estimate. |
-| Auto | Run a mission already on the flight controller. The scripted mission runner does not upload one. |
-| Surface | Command an ascent. The autopilot can return to Depth hold when it detects the surface. |
+| Choice                                    | ArduSub behavior                                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Manual, Stabilize, Acro                   | Direct input, attitude stabilization or body rate control                                        |
+| Depth hold (`ALT_HOLD`)                   | Hold depth using the pressure sensor                                                             |
+| Position hold (`POSHOLD`), Guided, Circle | Hold position, follow external targets or orbit a point. These modes need a position estimate.   |
+| Auto                                      | Run a mission already on the flight controller. The scripted mission runner does not upload one. |
+| Surface                                   | Command an ascent. The autopilot can return to Depth hold when it detects the surface.           |
 
 The button shows the latest [ArduSub heartbeat](https://ardupilot.org/dev/docs/mavlink-get-set-flightmode.html). The station sends `MAV_CMD_DO_SET_MODE` through the managed local MAVSDK link. A successful change requires both an accepted acknowledgment and a matching heartbeat received after the request. The panel reports refusals and unconfirmed requests. A missing heartbeat clears the displayed mode. See the [flight mode requirements](https://ardupilot.org/sub/docs/modes.html) if a request fails. For the standard motion checks, select **MANUAL** before starting a test.
 
 ### Manual control
 
-| Stick | Up and down | Left and right |
-| --- | --- | --- |
-| Left | Ascend and descend | Yaw left and right |
+| Stick | Up and down               | Left and right               |
+| ----- | ------------------------- | ---------------------------- |
+| Left  | Ascend and descend        | Yaw left and right           |
 | Right | Move forward and backward | Move sideways left and right |
 
 Use a mouse or touch pointer. **Gain** ranges from 10% to 100% and defaults to 60%. At 100%, surge and sway each span ±0.46, heave spans 0.5 ± 0.17 and yaw spans ±0.37. Manual sticks do not command roll.
@@ -270,11 +269,11 @@ The BlueROV2 Standard VECTORED mixer supports bidirectional tests for surge, swa
 
 The tests used ArduPilot `6271e15bd4`, MuJoCo 3.12.0, Newton 1.9.0, Viser 1.1.1 and the `bluerov2_cfd` profile. Values were measured within each commanded interval. Agreement with hardware and computational performance require separate evaluations.
 
-| Run | Passed | Forward (m) | Right (m) | Up (m) | Right yaw (°) | Right roll (°) | Peak absolute pitch (°) |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [MuJoCo](validation/motion-mujoco.json) | 10/10 | 0.594 | 0.480 | 0.202 | 39.821 | 18.608 | 4.904 |
-| [Newton CPU](validation/motion-newton.json) | 10/10 | 0.610 | 0.480 | 0.200 | 39.472 | 18.493 | 4.903 |
-| [SSH · Viser · MuJoCo](validation/viser-mujoco.json) | 10/10 | 0.599 | 0.488 | 0.204 | 39.821 | 18.259 | 4.903 |
+| Run                                                  | Passed | Forward (m) | Right (m) | Up (m) | Right yaw (°) | Right roll (°) | Peak absolute pitch (°) |
+| ---------------------------------------------------- | ------ | ----------: | --------: | -----: | ------------: | -------------: | ----------------------: |
+| [MuJoCo](validation/motion-mujoco.json)              | 10/10  |       0.594 |     0.480 |  0.202 |        39.821 |         18.608 |                   4.904 |
+| [Newton CPU](validation/motion-newton.json)          | 10/10  |       0.610 |     0.480 |  0.200 |        39.472 |         18.493 |                   4.903 |
+| [SSH · Viser · MuJoCo](validation/viser-mujoco.json) | 10/10  |       0.599 |     0.488 |  0.204 |        39.821 |         18.259 |                   4.903 |
 
 See the [original motion test screen](validation/viser.jpg) and the linked JSON results. New runs write `logs/motion-<engine>.json` and `logs/viser-<engine>.json`. Interrupted tests preserve the previous complete record. Wall-clock command scheduling can cause small variations in displacement across runs.
 
@@ -284,13 +283,13 @@ On 2026-12-14, the experimental CPU **Newton SolverMuJoCo** engine ran BlueROV2 
 
 [Watch the 14 s replay](validation/BlueROV2-motion.mp4) or inspect the [per-command results and timing windows](validation/motion-newton-mujoco.json). The replay renders the 350 recorded pose frames at 25 fps with the latest received sensor readings. It omits neutral intervals. The contact count is sampled at the display cadence.
 
-| Command pair | Travel or angle | Median DVL or gyro response |
-| --- | --- | --- |
-| Forward / reverse | +0.599 / −0.534 m | +0.523 / −0.507 m/s |
-| Right / left | +0.488 / −0.435 m | +0.397 / −0.396 m/s |
-| Up / down | +0.188 / −0.189 m | +0.194 / −0.218 m/s |
-| Right / left yaw | +37.69 / −38.74° | +0.617 / −0.611 rad/s |
-| Right / left roll | +17.90 / −18.17° | +0.311 / −0.304 rad/s |
+| Command pair      | Travel or angle   | Median DVL or gyro response |
+| ----------------- | ----------------- | --------------------------- |
+| Forward / reverse | +0.599 / −0.534 m | +0.523 / −0.507 m/s         |
+| Right / left      | +0.488 / −0.435 m | +0.397 / −0.396 m/s         |
+| Up / down         | +0.188 / −0.189 m | +0.194 / −0.218 m/s         |
+| Right / left yaw  | +37.69 / −38.74°  | +0.617 / −0.611 rad/s       |
+| Right / left roll | +17.90 / −18.17°  | +0.311 / −0.304 rad/s       |
 
 All ten commands passed the criteria above. Bar30 pressure fell 1,600 Pa during ascent and rose 1,740 Pa during descent. The vehicle disarmed at the end. Pitch was passive.
 
@@ -302,11 +301,11 @@ In a separate disarmed run, the Jazzy adapter received eight topics. Over the ne
 
 The estimator uses PWM corresponding to the T200 rotational response and the current curve at the selected voltage. It sums current across thrusters and optionally includes auxiliary power. It integrates current and power over simulation time using the trapezoidal rule. The CFD profile sets voltage to 14.8 V. The model omits voltage sag, temperature, aging and load-dependent effective capacity.
 
-| Environment variable | Meaning | If unset |
-| --- | --- | --- |
-| `UUV_BATTERY_CAPACITY_AH` | Effective pack capacity (Ah) | Charge fraction unknown |
-| `UUV_BATTERY_INITIAL_SOC` | Initial state of charge from 0 to 1 | Charge fraction unknown |
-| `UUV_BATTERY_AUX_W` | Computer, sensor and other auxiliary loads (W) | Assume 0 W |
+| Environment variable      | Meaning                                        | If unset                |
+| ------------------------- | ---------------------------------------------- | ----------------------- |
+| `UUV_BATTERY_CAPACITY_AH` | Effective pack capacity (Ah)                   | Charge fraction unknown |
+| `UUV_BATTERY_INITIAL_SOC` | Initial state of charge from 0 to 1            | Charge fraction unknown |
+| `UUV_BATTERY_AUX_W`       | Computer, sensor and other auxiliary loads (W) | Assume 0 W              |
 
 Without an available current curve the estimator reports `valid=false`. Missing capacity or initial charge yields `soc_fraction=null`. Disregard cumulative values and remaining charge after gaps in the data. Discharge current is positive in native packets and negative in ROS `BatteryState`. ROS uses NaN for unknown charge.
 
@@ -320,17 +319,17 @@ ROS_DOMAIN_ID=187 make ros2-adapter
 
 If another node already publishes a clock in that domain, the adapter exits. Check that the time bases agree before using `ARGS="--no-clock"` or use another domain. Set `use_sim_time=true` on nodes that need simulation time. If you changed the Zenoh port, pass the corresponding value, for example `ARGS="--zenoh-port 7548"`.
 
-| Topic | Message | Interpretation |
-| --- | --- | --- |
-| `/clock` | Clock | Latest value only, best effort |
-| `/imu/data` | Imu | Measurement timestamp, orientation unavailable |
-| `/bar30/pressure_pa` | Float32 | Absolute pressure, header omitted for compatibility |
-| `/bar30/fluid_pressure` | FluidPressure | Optional absolute Pa at capture time in `bar30_link` |
-| `/dvl/velocity` | TwistStamped | Measured velocity converted to FLU, angular velocity unavailable |
-| `/dvl/altitude` | Range | Valid altitude above the bottom only |
-| `/battery` | BatteryState | Model estimate, unsupported fields set to NaN |
-| `/uuv/vehicle` | String | ArduSub link state as JSON |
-| `/uuv/ping360/echo` | String | Echo intensity as JSON, separate from the previous SonarEcho format |
+| Topic                   | Message       | Interpretation                                                      |
+| ----------------------- | ------------- | ------------------------------------------------------------------- |
+| `/clock`                | Clock         | Latest value only, best effort                                      |
+| `/imu/data`             | Imu           | Measurement timestamp, orientation unavailable                      |
+| `/bar30/pressure_pa`    | Float32       | Absolute pressure, header omitted for compatibility                 |
+| `/bar30/fluid_pressure` | FluidPressure | Optional absolute Pa at capture time in `bar30_link`                |
+| `/dvl/velocity`         | TwistStamped  | Measured velocity converted to FLU, angular velocity unavailable    |
+| `/dvl/altitude`         | Range         | Valid altitude above the bottom only                                |
+| `/battery`              | BatteryState  | Model estimate, unsupported fields set to NaN                       |
+| `/uuv/vehicle`          | String        | ArduSub link state as JSON                                          |
+| `/uuv/ping360/echo`     | String        | Echo intensity as JSON, separate from the previous SonarEcho format |
 
 By default the A50 aligns with the body. For a rotated installation, set `ROS2_UUV_DVL_FRAME_ROLL_DEG`, `ROS2_UUV_DVL_FRAME_PITCH_DEG` and `ROS2_UUV_DVL_FRAME_YAW_DEG` identically in both processes. DVL topics stop updating when bottom lock is lost. Consumers must check freshness. The adapter is read only. See [compatibility options](migration.md) for existing MAVROS services and topics.
 
@@ -356,9 +355,9 @@ The Humble test launcher accepts `UUV_HUMBLE_CLOCK=boot` to use the tick clock a
 
 On a ROS 2 host, repeat the test below. It receives eight topics in dedicated ROS domain 187, stops the adapter, then uses an independent Zenoh subscriber to recheck all seven streams.
 
-~~~bash
+```bash
 make transport-check ARGS="--with-ros2 --seconds 10"
-~~~
+```
 
 On 2026-12-13, we tested Newton CPU, BlueROV2 Standard and the experimental CFD profile on Ubuntu. In the 10 s after the configuration test, we received 500 IMU, 100 Bar30, 100 DVL, 997 Ping360, 1,000 clock, 10 battery and 50 vehicle state messages. No stream showed a sequence gap. Ping360 covered 400 directions and the DVL had bottom lock in all 100 samples.
 
@@ -368,7 +367,7 @@ A separate Jazzy integration test received all eight ROS topics. All seven nativ
 
 For an isolated sustained trial, run
 `STATION_DYNAMIC=1 bash tools/qualify_station.sh NEW_DIRECTORY mujoco 60 bluerov2_cfd`
-from a committed checkout with `ARDUPILOT_ROOT` configured. Use
+from a committed checkout with a built ArduSub. Use
 `newton-mujoco` for the second CPU path. This mode refreshes changing
 four-axis inputs, measures the commanded interval, confirms neutral PWM
 and disarms the local simulated vehicle. Keep its results separate from

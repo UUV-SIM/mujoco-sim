@@ -8,14 +8,13 @@ Pilot an underwater robot in your browser, hand control to a mission and replay 
 
 ## Run the shared simulator
 
-Use Ubuntu 24.04 with Python 3.12, [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.7 or later, Make, OpenGL and GLFW. The locked packages support Linux on x86-64 and macOS on Apple silicon, but not Linux on arm64. For live control, follow only the [ArduSub software-in-the-loop (SITL) build steps](docx/validation/blue-standard-release.md#reproduce-the-installation) in a separate ArduPilot checkout. Stop before `make blue`. Check for `build/sitl/bin/ardusub` and `Tools/autotest/default_params/sub.parm` there.
+Use Ubuntu 24.04 with Python 3.12, [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.7 or later, Make, OpenGL and GLFW. The locked packages support Linux on x86-64 and macOS on Apple silicon, but not Linux on arm64. For live control, follow only the [ArduSub software-in-the-loop (SITL) build steps](docx/validation/blue-standard-release.md#reproduce-the-installation) in the `thirdparty/ardupilot` submodule. Stop before `make blue`. Check for `build/sitl/bin/ardusub` and `Tools/autotest/default_params/sub.parm` there. To use another ArduPilot checkout, set `ARDUPILOT_ROOT` to its path.
 
-From the UUV-SIM root, run the setup commands once and replace the example path.
+From the UUV-SIM root, run the setup commands once.
 
 ```bash
 make setup
 make viser-setup
-export ARDUPILOT_ROOT=/path/to/ardupilot
 make sim
 ```
 
@@ -218,7 +217,6 @@ Check the reported device and [clock](docx/vehicle-lab.md#live-gpu-timing) befor
 With the ArduSub build above and `make setup` complete, run the following without ROS 2. Skip `make sitl-setup` if you installed the browser station.
 
 ```bash
-export ARDUPILOT_ROOT=/path/to/ardupilot
 make sitl-setup
 make sitl ARGS="--check"
 make sitl
@@ -228,10 +226,9 @@ make sitl
 To control the vehicle from Python, stop the previous session and use the native MAVSDK 4.5.0 bindings.
 
 ```python
-import os
 from uuv_mujoco.sitl import simulation
 
-with simulation(os.environ["ARDUPILOT_ROOT"], sim_args=["--headless"]) as (sub, process):
+with simulation(sim_args=["--headless"]) as (sub, process):
     print(sub.read("ATTITUDE"))
     print(sub.check_link())
 ```
@@ -255,7 +252,7 @@ For external ArduSub SITL, use the VECTORED frame and JSON interface. `make head
 
 ### Newton and Zenoh experiments
 
-Set `ARDUPILOT_ROOT` and run `make setup`, `make research-setup` and `make research` in order.
+With the ArduSub build above, run `make setup`, `make research-setup` and `make research` in order.
 In another terminal, run `.venv/bin/python tools/check_zenoh.py --seconds 10 --vehicle` to check the clock, sensor streams, battery estimates and vehicle state.
 Run `make ros2-adapter` to subscribe from ROS 2. See [communication and validation](docx/communication.md) for configuration changes and command expiry tests.
 

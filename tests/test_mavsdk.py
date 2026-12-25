@@ -65,6 +65,19 @@ def test_conflicting_ports_rejected_before_startup(ports):
         sitl._ports(*ports)
 
 
+def test_ardupilot_defaults_to_the_submodule(tmp_path, monkeypatch):
+    monkeypatch.setattr(sitl, "find_spec", lambda name: True)
+    monkeypatch.setattr(sitl, "ARDUPILOT", tmp_path / "submodule")
+    monkeypatch.delenv("ARDUPILOT_ROOT", raising=False)
+    with pytest.raises(FileNotFoundError, match="submodule/build"), sitl.simulation():
+        pytest.fail("Simulation started without a firmware build")
+    monkeypatch.setenv("ARDUPILOT_ROOT", str(tmp_path / "other"))
+    with pytest.raises(FileNotFoundError, match="other/build"), sitl.simulation():
+        pytest.fail("Simulation started without a firmware build")
+    with pytest.raises(FileNotFoundError, match="argument/build"), sitl.simulation(tmp_path / "argument"):
+        pytest.fail("Simulation started without a firmware build")
+
+
 def test_start_failure_releases_both_processes(tmp_path, monkeypatch):
     for name in ("build/sitl/bin/ardusub", "Tools/autotest/default_params/sub.parm"):
         path = tmp_path / name

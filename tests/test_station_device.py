@@ -42,7 +42,6 @@ def test_bench_forwards_resolved_device_to_real_runner(monkeypatch, device, requ
         captured.update(kwargs)
         raise ReachedSimulation
 
-    monkeypatch.setenv("ARDUPILOT_ROOT", "/unused/local/sitl")
     monkeypatch.setattr(pilot, "simulation", simulation)
     with pytest.raises(ReachedSimulation):
         with pilot.bench(Options(device=device, cuda_graph=requested)):

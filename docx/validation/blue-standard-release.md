@@ -44,18 +44,22 @@ make viser-setup
 uv pip check --python .venv/bin/python
 ```
 
-For a local ArduSub build, use a dedicated ArduPilot checkout at
-`6271e15bd4a2ef81a0f4ead439cb18188763c271` with the pinned submodules.
-Set `ARDUPILOT_ROOT` to that checkout. Use the SITL build dependencies
-(GCC, Python, Waf, pymavlink dependencies and future). The tested build
+For a local ArduSub build, use the `thirdparty/ardupilot` submodule. It is
+pinned to `6271e15bd4a2ef81a0f4ead439cb18188763c271`. To use another checkout
+of that commit, set `ARDUPILOT_ROOT` to its path. The commands below install
+the Python packages for the build into a separate environment. The tested build
 used GCC 11.4, Python 3.10, future 1.0.0 and the recorded Humble image
 with networking off and the source mounted writable. It produced a separate
 binary from the one in the archived Humble fixture.
 
 ```bash
+git submodule update --init --recursive thirdparty/ardupilot
+uv venv --no-project --python 3.12 .venv-ardupilot
+uv pip install --python .venv-ardupilot/bin/python \
+    future==1.0.0 empy==3.3.4 pexpect pymavlink setuptools packaging
 (
-    cd "$ARDUPILOT_ROOT" || exit 1
-    git submodule update --init --recursive
+    export PATH="$PWD/.venv-ardupilot/bin:$PATH"
+    cd thirdparty/ardupilot || exit 1
     ./waf configure --board sitl --no-submodule-update && ./waf sub -j8
     sha256sum build/sitl/bin/ardusub
 )
