@@ -58,6 +58,7 @@ docs = [
 ]
 
 [tool.uv]
+required-version = ">=0.13.7"
 package = false
 environments = [
     "sys_platform == 'darwin' and platform_machine == 'arm64'",

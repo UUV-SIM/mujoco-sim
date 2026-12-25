@@ -16,7 +16,7 @@ Trace thruster commands, sensor measurements and depth conversions on the BlueRO
 
 ## Build locally
 
-From the repository root on Ubuntu 24.04 with Python 3.12 and [uv](https://docs.astral.sh/uv/), run the commands below. The documentation builds without ROS 2, MuJoCo or a GPU.
+From the repository root on Ubuntu 24.04 with Python 3.12 and [uv](https://docs.astral.sh/uv/) 0.13.7 or later, run the commands below. The documentation builds without ROS 2, MuJoCo or a GPU.
 
 ```bash
 sudo apt-get install python3.12 doxygen graphviz

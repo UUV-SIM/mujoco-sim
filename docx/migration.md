@@ -54,7 +54,7 @@ After `75d2227`, the native runtime requires a free `base_link` with rigidly att
 
 ## Python environments with uv
 
-Dependencies moved from the requirements files to `pyproject.toml` and `uv.lock`. Install [uv](https://docs.astral.sh/uv/) 0.13.7 and keep using the `make` setup targets, which accept an existing `.venv` with Python 3.12 and keep packages you added yourself. They stop without changes if the environment has another Python version. Move that environment aside first. The CAD tools now use `make cad-setup`. Environments that uv creates have no `pip`, so use `uv pip check --python .venv/bin/python` and `uv pip install --python .venv/bin/python`.
+Dependencies moved from the requirements files to `pyproject.toml` and `uv.lock`. Install [uv](https://docs.astral.sh/uv/) 0.13.7 or later and keep using the `make` setup targets, which accept an existing `.venv` with Python 3.12 and keep packages you added yourself. They stop without changes if the environment has another Python version. Move that environment aside first. The CAD tools now use `make cad-setup`. Environments that uv creates have no `pip`, so use `uv pip check --python .venv/bin/python` and `uv pip install --python .venv/bin/python`.
 
 ## Default CPU engine after d0935b1
 
