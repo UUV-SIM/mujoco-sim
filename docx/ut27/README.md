@@ -1,6 +1,6 @@
 # UT27 supplementary material
 
-This public subset includes three supplements and two aggregate tables. The raw recordings, per-run traces, masks, checkpoints and other supporting files mentioned in the supplements are outside this subset. The tables alone cannot reproduce the trials.
+This public subset includes three PDFs, five aggregate tables and the protocol and results for Figure 13. The raw recordings, per-run traces, masks, checkpoints and other supporting files mentioned in the supplements are outside this subset. The tables alone cannot reproduce the trials.
 
 - [Methods](methods.pdf) describes the immersed vehicle model, propulsion and calibration.
 - [Long replay](long-replay.pdf) compares four configurations on one previously studied drive.
@@ -28,3 +28,13 @@ Each episode allowed 75 decisions of up to 100 ticks at 2 ms per tick. Strict su
 A flagged collision or load above 500 N counted as unsafe. Timeouts counted as failures. The stricter `gap_free` count excludes even a single missed contact tick during the turn.
 
 Both controllers succeeded on 128 of 128 starts in every batch. The training trigger required both controllers to lose at least 13 successes at ±60 mm relative to ±18 mm, so no retraining followed. These paired samples include easy starts and reuse earlier evaluation seeds. They cannot establish endpoint robustness, controller equivalence or field safety.
+
+## Figure 13. Lateral force pulses
+
+The original screen varied the starting offset. The [pulse protocol](valve-pulse/protocol.md) kept the original ±18 mm lateral range and scheduled a 500 ms force pulse once the valve reached 30° with a confirmed grip.
+
+The [fresh results](valve-pulse/results.md) compare three controllers on 128 paired starts at each of 12 force levels. The retrained policy timed out before the trigger on every start. Its zero unsafe count cannot establish disturbance tolerance.
+
+- [Outcomes by force and controller](valve-pulse/metrics.csv) separate the pulse screen used to decide whether to train (`screen`) from the fresh comparison (`test`).
+- [Paired differences](valve-pulse/paired.csv) include pointwise intervals in percentage points.
+- [Training and validation counts](valve-pulse/training.csv) distinguish threshold crossings from windows that actually began.
