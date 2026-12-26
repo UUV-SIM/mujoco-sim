@@ -24,7 +24,7 @@ The [BlueROV2 station](../communication.md#viser) starts a passive native viewer
 
 ## Sensor layouts
 
-Pass the [JSON list](../communication.md#sensor-mounts) or a tuple of frozen `SensorMount` objects to `Setup(sensor_mounts=...)` or `SceneConfig(sensor_mounts=...)`. Each entry has `id`, `kind`, `position_m`, `quaternion_wxyz` and optional `role`. The parser returns an immutable tuple. A setup change replaces the complete list. Omitting `sensor_mounts` in a reconfiguration keeps the existing entries. Send `[]` to remove them.
+Pass the [JSON list](../communication.md#sensor-mounts) or a tuple of frozen `SensorMount` objects to `Setup(sensor_mounts=...)` or `SceneConfig(sensor_mounts=...)`. Each entry has `id`, `kind`, `position_m`, `quaternion_wxyz` and optional `role`. Camera entries also accept [`camera_mode` and `camera_water`](../communication.md#mounted-optical-rgb). The wire format omits both fields for the default light mode. The parser returns an immutable tuple. A setup change replaces the complete list. Omitting `sensor_mounts` in a reconfiguration keeps the existing entries. Send `[]` to remove them.
 
 ```python
 import json

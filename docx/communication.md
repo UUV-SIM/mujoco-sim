@@ -213,6 +213,52 @@ Use a UTF-8 JSON list up to 64 KiB. The normalized list must fit in 48 KiB of co
 
 Position axes are forward, left and up in the hull frame. Supply a unit quaternion in W, X, Y, Z order. Identity aligns the device and hull axes. An `imu` reports along its device axes. A `bar30` reads pressure at the device origin. A `dvl` looks along local +Z, so use `[0,1,0,0]` to point down. A `ping360` scans the local XY plane. An `echo` looks along +X. A `camera` looks along −Z with +Y up. See the [Python and wire interfaces](api/python.md#sensor-layouts).
 
+#### Mounted optical RGB
+
+Save this layout as `bow.json` to use the Standard vehicle's forward camera pose and a 960 × 540 optical image.
+
+```json
+[
+  {
+    "id": "bow",
+    "kind": "camera",
+    "role": "primary",
+    "position_m": [0.255, 0, 0.064],
+    "quaternion_wxyz": [0.541675220494727, 0.45451947758263217, -0.45451947758263217, -0.5416752204947269],
+    "camera_mode": "optical-hd",
+    "camera_water": "coastal"
+  }
+]
+```
+
+Run the finite simulator with a working offscreen GL backend and the [manufacturer models](subsea.md#manufacturer-models).
+
+```bash
+make sim ARGS="--headless --vehicle standard --world pipeline --tool none --sonar ping360 --sensor-layout bow.json --out ../runs/bow"
+```
+
+For the local station, use a built ArduSub SITL and the same layout. On a Linux host with EGL, launch the instrument panel without opening a separate viewer.
+
+```bash
+MUJOCO_GL=egl make sim ARGS="--vehicle standard --world pipeline --tool none --sonar ping360 --viewer none --sensor-layout bow.json"
+```
+
+Open the printed loopback URL, wait for **Ready**, then open **Details** and find **bow** under **Mounted sensors**. The vehicle can stay disarmed. Live optical cameras show the last delivered photo separately from the current measurement. The preview's water and lamp controls apply only to the preview.
+
+While **Details** is visible, the station subscribes to the read-only `/photos` WebSocket. It sends the existing JPEG once per eligible exposure per connection, without waiting for the next instrument panel update. It accepts no commands and holds no control lease. Up to eight observers can subscribe. A slow connection can miss frames or close. Lightweight cameras, imaging sonar and replay retain their existing image paths.
+
+The caption identifies the mount, sequence, capture time, epoch and sensor generation. Hover for the run, setup generation and compiled frame. The photo is always labeled historical and display-only, even during the brief interval when the measurement is still available. The browser removes it at 550 ms of estimated capture age, using the later of simulation and advancing elapsed time, even if simulation time stalls. Closing or hiding the panel, losing the connection, or changing the source clears it. A visible photo never supplies a missing measurement. The current-frame endpoint `/mounted.jpg` still rejects expired or mismatched camera frames at request time.
+
+| `camera_mode`     | Pixels    | Image formation                                   |
+| ----------------- | --------- | ------------------------------------------------- |
+| `light` (default) | 320 × 180 | Existing fixed 1.5 m water prior and lens model   |
+| `optical`         | 320 × 180 | Shared optical renderer for a lighter live stream |
+| `optical-hd`      | 960 × 540 | Shared optical renderer for detailed capture      |
+
+Both optical modes use compiled pose and field of view, shadows, surface materials, available lamp sites, depth-dependent attenuation and scatter, suspended particles and one vignette. Choose `coastal` (default), `clear` or `dark` for `camera_water`. The renderer samples the water level at the camera and assumes a locally horizontal surface. Water depth affects illumination and attenuation while coating textures stay fixed in world coordinates. Seeded electronics follow the optical pass. These are simulated raster images with approximate optics and uncalibrated noise.
+
+All mounts share one worker and one pending capture at 5 Hz. The earliest delivery is 20 ms after capture in simulation time. The live observer skips busy slots. Both publication and station image requests expire a camera frame at exactly 200 ms after capture on the simulation clock, even if it was delivered earlier. Try one `optical` camera if HD misses deliveries. Finite missions wait at the modeled delivery tick, so HD can increase wall time without changing the simulation clock.
+
 ### Manual and mission handover
 
 Select **Start control** and wait for an armed manual session. Open **Mission**, choose a task and select **Start mission**. The controlling browser must keep receiving and acknowledging fresh frames. Keep that tab visible. Only one browser can steer. Other windows can request a stop.

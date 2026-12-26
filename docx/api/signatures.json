@@ -184,6 +184,7 @@
   "bridge.simulation_clock.SimulationClock.__init__": "(self)",
   "bridge.simulation_clock.SimulationClock.packet": "(self) -> dict",
   "bridge.simulation_clock.SimulationClock.update": "(self, seconds: float) -> None",
+  "bridge.simulation_clock.camera_frame_current": "(capture_s: float, now_ns: int) -> bool",
   "bridge.simulation_clock.clock_for": "(owner)",
   "bridge.simulation_clock.to_nanoseconds": "(seconds: float) -> int",
   "bridge.zenoh_sensors.SensorPublisher": "class()",

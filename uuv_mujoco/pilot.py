@@ -172,6 +172,8 @@ class Pilot:
         self.latest, self.arrivals = {}, {}
         self.mount_streams = {}
         self._mount_generation = -1
+        self._photo_listeners = ()
+        self._photo_receipts = {}
         self.mount_snapshot = {}
         self.guidance_sample = None
         self.lost = {}
@@ -224,7 +226,8 @@ class Pilot:
                 return
             if self._managed_run and (key == "runtime" or "run" in row) and row.get("run") != self.run_id:
                 return
-            epoch = self.latest.get("clock", {}).get("epoch")
+            clock = self.latest.get("clock", {})
+            epoch = clock.get("epoch")
             previous = self.latest.get(key, {}).get("seq")
             if previous is not None and seq <= previous:
                 return
@@ -238,6 +241,7 @@ class Pilot:
                     return
                 if row["generation"] != self._mount_generation:
                     self._mount_generation = row["generation"]
+                    self._photo_receipts.clear()
                     self.mount_snapshot.clear()
                     for stream in self.mount_streams:
                         self.arrivals.pop(stream, None)
@@ -249,8 +253,23 @@ class Pilot:
                 return
             if previous is not None:
                 self.lost[key] = self.lost.get(key, 0) + seq - previous - 1
+            reset = False
+            if key == "clock":
+                before, after = clock.get("sim_ns"), row.get("sim_ns")
+                rewind = type(before) is int and type(after) is int and after < before
+                reset = epoch != row.get("epoch") or rewind
+                if reset:
+                    self._photo_receipts.clear()
+            received = time.monotonic()
+            if mount and mount.camera_mode != "light":
+                # Only latest and the clock-aligned snapshot can be displayed.
+                # Keep their original packet references, never a topic-wide age.
+                snapshot = self.mount_snapshot.get(key)
+                prior = self._photo_receipts.get(key, ())
+                held = tuple(pair for pair in prior if pair[0] is snapshot)
+                self._photo_receipts[key] = ((row, received), *held)
             self.latest[key] = row
-            self.arrivals[key] = time.monotonic()
+            self.arrivals[key] = received
             if key == "clock":
                 # Publish one coherent sensor snapshot. Zenoh may dispatch the next
                 # IMU packet before the corresponding simulation clock arrives.
@@ -268,6 +287,9 @@ class Pilot:
                             self.mount_snapshot[stream] = packet
             if key == "imu":
                 self.imu_queue.append(row)
+            if self._photo_listeners and (key == "clock" or (mount and mount.kind == "camera")):
+                for wake in self._photo_listeners:
+                    wake(reset)
 
     def fresh(self, key):
         """Return whether a packet has arrived within the topic's time limit."""

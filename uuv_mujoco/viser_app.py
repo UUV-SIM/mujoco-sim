@@ -8,6 +8,7 @@ from pathlib import Path
 import time
 from urllib.parse import parse_qs, urlsplit
 
+from ._station_photos import _photos
 from .actuator_layout import frame_thrust
 from .calibration_jobs import VehicleJobs
 from .physics.thruster_mapping import BLUEROV2_SERVO_MAP
@@ -572,6 +573,8 @@ class Console:
                 report.update(asset_id="newton-r3", quality=setup.quality, asset_status="ready")
             if setup.sonar == "echo":
                 report["echo_tilt_deg"] = setup.echo_tilt_deg
+        if not self.replay and any(m.camera_mode != "light" for m in setup.sensor_mounts):
+            report["photo_clock"] = [p.latest.get("clock", {}).get("epoch"), p._mount_generation]
         row.update(visual_v1=report, arm_min_fold_rad=MIN_FOLD)
 
     def update(self):
@@ -757,6 +760,8 @@ class Console:
                 await self.vehicles.websocket(ws)
             elif path == "/scene":
                 await self._render(ws)
+            elif path == "/photos" and not self.offline:
+                await _photos(self, ws)
             elif path == "/control" and not self.offline:
                 await self._control(ws)
         except ConnectionClosed:
@@ -829,7 +834,7 @@ class Console:
             return ws.respond(404, "Viser is unavailable")
         if request.headers.get("Upgrade", "").lower() == "websocket":
             allowed = ("/calibrate",) if self.offline else (
-                "/calibrate", "/control", "/scene")
+                "/calibrate", "/control", "/photos", "/scene")
             if self.replay and path == "/calibrate":
                 return ws.respond(403, "Read-only replay")
             if path in allowed and request.headers.get("Origin") == f"http://{host}":

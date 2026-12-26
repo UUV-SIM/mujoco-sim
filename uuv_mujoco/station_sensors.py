@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 
+from .bridge.simulation_clock import camera_frame_current
 from .sensor_layout import SensorMount
 
 
@@ -50,6 +51,8 @@ def current_sample(pilot, mount: SensorMount) -> dict | None:
     if packet["delivered_s"] > limit:
         packet = getattr(pilot, "mount_snapshot", {}).get(key)
     if packet and packet["epoch"] == clock.get("epoch") and packet["delivered_s"] <= limit:
+        if mount.kind == "camera" and not camera_frame_current(packet["capture_s"], now):
+            return None
         return packet
     return None
 

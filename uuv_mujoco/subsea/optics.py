@@ -51,7 +51,7 @@ def _suspension(seed):
     return rng.uniform(-1., 1., (1500, 3)), rng.uniform(.0005, .0025, 1500)
 
 
-def _drift(image, depth, position, rotation, focal, t, seed, current):
+def _drift(image, depth, position, rotation, focal, t, seed, current, surface_z_m):
     """Advect a sparse periodic cloud in world coordinates and depth-test it."""
     h, w = depth.shape
     points, sizes = _suspension(seed)
@@ -59,7 +59,7 @@ def _drift(image, depth, position, rotation, focal, t, seed, current):
     local = (points*5. + t*flow - position + 5.) % 10. - 5.
     xyz = local @ rotation
     z = -xyz[:, 2]
-    valid = (z > .16) & (z < 4.6) & (local[:, 2] + position[2] < 0.)
+    valid = (z > .16) & (z < 4.6) & (local[:, 2] + position[2] < surface_z_m)
     u, v = (xyz[:, :2] * focal / np.maximum(z, .16)[:, None]).T
     x, y = u + (w-1)/2, (h-1)/2 - v
     valid &= (x > 0) & (x < w) & (y > 0) & (y < h)
@@ -79,7 +79,7 @@ def underwater(rgb: np.ndarray, axial_depth_m: np.ndarray, fovy_deg: float,
                seed: int = 0, lit_input: bool = False,
                particles: bool = False, vignette: float = 0.,
                position=None, rotation=None, current=(0., 0., 0.), lamp_poses=None,
-               far_m=None, pool=None) -> np.ndarray:
+               far_m=None, pool=None, surface_z_m: float = 0.) -> np.ndarray:
     """Apply an approximate water path and optional unshadowed lamp illumination.
 
     Depth must be finite, non-negative axial metres, aligned with RGB. The
@@ -116,7 +116,7 @@ def underwater(rgb: np.ndarray, axial_depth_m: np.ndarray, fovy_deg: float,
     projector = _projection(w, h, fovy_deg)
     path = projector.project(depth, camera_position_z_m=position[2] if position is not None else -1.,
                              camera_rotation=rotation if rotation is not None else np.eye(3),
-                             water_surface_z_m=0., max_path_length_m=1e6)
+                             water_surface_z_m=surface_z_m, max_path_length_m=1e6)
     encoded = rgb.astype(np.float32) / 255.
     linear = np.where(encoded <= 0.04045, encoded / 12.92,
                       ((encoded + 0.055) / 1.055) ** 2.4)
@@ -144,9 +144,9 @@ def underwater(rgb: np.ndarray, axial_depth_m: np.ndarray, fovy_deg: float,
     linear = linear * np.exp(-path * attenuation) + veil * (-np.expm1(-path * scatter))
     if posed and far_m is not None:
         from .water_interface import compose
-        compose(linear, depth, position, rotation, focal, far_m, pool, time_s)
+        compose(linear, depth, position, rotation, focal, far_m, pool, time_s, surface_z_m)
     if particles and posed:
-        _drift(linear, depth, position, rotation, focal, time_s, seed, current)
+        _drift(linear, depth, position, rotation, focal, time_s, seed, current, surface_z_m)
     elif particles:
         # Sparse camera-relative near-field particles, occluded by closer surfaces.
         rng = np.random.default_rng(seed)

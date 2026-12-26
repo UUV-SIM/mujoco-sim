@@ -83,6 +83,7 @@ function resetFrame(reason="No current frame"){
   $("cameraEmpty").hidden=false;show("cameraEmpty",reason);show("imageSource","Source unavailable");
 }
 function resetRun(){
+  photos.stop();
   clearInterval(jawTimer);jawTimer=null;jawActive=false;jawOwner=null;
   awaitedJoints=previousTool=null;armSettled=false;
   manual=pending=toolDraftDirty=false;modeRequest=null;noReplyUntil=0;
@@ -193,6 +194,118 @@ function runtimeDetails(s){
   }));
 }
 
+// Optical photos are display history. Never change state, received or control ownership here.
+const photos=(()=>{
+  const panel=$("runSheet"), slots=new Map(), limit=550;
+  let feed=null,identity=null,clock=-1,timer,retry=0;
+  const optical=m=>m.kind==="camera"&&["optical","optical-hd"].includes(m.camera_mode);
+  function retire(slot){
+    clearTimeout(slot.shown?.deadline);
+    slot.shown?.figure.remove();
+    slot.shown=null;
+  }
+  function clear(slot){
+    if(slot.pending)slot.pending.removeAttribute("src");
+    slot.pending=null;
+    retire(slot);
+  }
+  function stop(){
+    const old=feed;
+    feed=null;identity=null;clock=-1;clearInterval(timer);
+    slots.forEach(clear);slots.clear();
+    old?.close();
+  }
+  function live(){
+    return panel.matches(":popover-open")&&!document.hidden&&socket?.readyState===1&&
+      state?.online&&!state.configuring&&!state.playback&&performance.now()-received<500;
+  }
+  function age(photo){
+    return Math.max(photo.initial+performance.now()-photo.start,(clock-photo.capture)/1e6);
+  }
+  function paint(slot){
+    const p=slot.shown;
+    if(!p)return;
+    const ms=age(p);
+    if(ms>=limit){retire(slot);return}
+    setText(p.caption,"Last delivered photo · Historical · display only · "+Math.floor(ms)+" ms old\n"+p.title);
+  }
+  function tick(){
+    if(!live()||feed?.readyState>=2){stop();return}
+    slots.forEach(paint);
+  }
+  function accept(ws,e){
+    if(ws!==feed||ws.readyState!==1)return;
+    if(!live()){stop();return}
+    let p;
+    try{p=JSON.parse(e.data)}catch{stop();return}
+    const slot=slots.get(p?.id),v=activeReport(state);
+    if(!slot||p.run!==v?.run||p.setup!==state.generation||p.epoch!==v.photo_clock[0]||
+       p.generation!==v.photo_clock[1]||p.frame!==slot.frame||!whole(p.seq)||p.seq<=slot.seq)return;
+    slot.seq=p.seq;
+    const capture=Math.round(p.capture_s*1e9);
+    if(![p.capture_s,p.arrival_s,p.delivered_s,p.elapsed_ms].every(Number.isFinite)||
+       p.elapsed_ms<0||!whole(capture)||!whole(p.sim)||!whole(p.sent_ms)||!(p.capture_s<=p.arrival_s&&p.arrival_s<=p.delivered_s)||
+       Math.round(p.delivered_s*1e9)>p.sim||p.sim<capture||p.sim-capture>=200000000||
+       typeof p.jpeg!=="string"||!p.jpeg.length||p.jpeg.length>2000000){clear(slot);return}
+    if(capture<=slot.capture)return;
+    slot.capture=capture;
+    const start=performance.now(),initial=Math.max((p.sim-capture)/1e6,p.elapsed_ms)+Math.max(0,Date.now()-p.sent_ms);
+    const photo={start,initial,capture};
+    if(age(photo)>=limit){clear(slot);return}
+    const image=new Image();
+    slot.pending?.removeAttribute("src");slot.pending=image;
+    image.alt=p.id+" · last delivered photo";
+    image.dataset.seq=String(p.seq);
+    image.src="data:image/jpeg;base64,"+p.jpeg;
+    image.decode().then(()=>{
+      if(ws!==feed||ws.readyState!==1||slot.pending!==image)return;
+      slot.pending=null;
+      if(!live()){stop();return}
+      if(age(photo)>=limit)return;
+      const figure=document.createElement("figure"),caption=document.createElement("figcaption");
+      figure.id="frame-"+p.id;figure.append(image,caption);
+      const title=p.id+" #"+p.seq+" · captured "+num(p.capture_s,4)+" s · epoch "+p.epoch+" / gen "+p.generation;
+      figure.className="deliveredPhoto";
+      caption.title=p.run+" / setup "+p.setup+" / "+p.frame;
+      if(slot.shown)slot.shown.figure.replaceWith(figure);
+      else $("mountImages").append(figure);
+      // Charge decode time to this exposure. Do not wait for the next caption tick.
+      clearTimeout(slot.shown?.deadline);
+      const remaining=limit-initial-(performance.now()-start);
+      const deadline=setTimeout(()=>{if(slot.shown?.figure===figure)retire(slot)},remaining);
+      slot.shown={...photo,figure,caption,title,deadline};
+      paint(slot);
+    }).catch(()=>{if(ws===feed&&slot.pending===image)clear(slot)});
+  }
+  function update(s,mounts){
+    const cameras=mounts.filter(optical),v=activeReport(s),c=v?.photo_clock;
+    if(!cameras.length||!live()||!whole(s.sim)||!whole(s.generation)||
+       !Array.isArray(c)||c.length!==2||!c.every(whole)){stop();return}
+    const key=JSON.stringify([v.run,s.generation,c,cameras]);
+    if(key!==identity||s.sim<clock)stop();
+    clock=s.sim;
+    if(!feed&&performance.now()>=retry){
+      identity=key;
+      const ws=feed=new WebSocket((location.protocol==="https:"?"wss:":"ws:")+"//"+location.host+"/photos");
+      for(const m of cameras)slots.set(m.id,{seq:-1,capture:-1,frame:m.role==="primary"?"subsea_cam":"sensor_"+m.id});
+      ws.onmessage=e=>accept(ws,e);
+      ws.onclose=ws.onerror=()=>{if(feed===ws){stop();retry=performance.now()+1000}};
+      timer=setInterval(tick,25);
+    }
+    for(const [id,slot] of slots){
+      const sample=Object.hasOwn(s.sensor_samples||{},id)?s.sensor_samples[id]:null;
+      if(sample&&(!sample.valid||!sample.image||sample.epoch!==c[0]||sample.generation!==c[1])){
+        if(whole(sample.seq))slot.seq=Math.max(slot.seq,sample.seq);
+        clear(slot);
+      }
+    }
+    tick();
+  }
+  panel.addEventListener("beforetoggle",e=>{if(e.newState==="closed")stop()});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
+  return {update,stop,optical};
+})();
+
 function mountedReport(s){
   const mounts=s.setup?.sensor_mounts||[];
   $("mountReport").hidden=!mounts.length;
@@ -200,7 +313,13 @@ function mountedReport(s){
   const byId=id=>Object.hasOwn(samples,id)?samples[id]:null;
   const images=$("mountImages"),run=activeReport(s)?.run;
   const visible=new Set();
+  photos.update(s,mounts);
   for(const m of mounts){
+    if(photos.optical(m)&&!s.playback){
+      const key="frame-"+m.id;
+      if($(key)?.classList.contains("deliveredPhoto"))visible.add(key);
+      continue;
+    }
     const sample=byId(m.id);
     if(!run||!sample?.image)continue;
     const key="frame-"+m.id;
@@ -228,6 +347,11 @@ function mountedReport(s){
   }
   show("mountSamples",mounts.map(m=>{
     const sample=byId(m.id), title=m.id+" · "+m.kind+" · "+m.role;
+    if(photos.optical(m)&&!s.playback){
+      const status=sample?(sample.valid?"Valid":"Invalid")+" #"+sample.seq+" · "+num(sample.capture_s,4)+
+        " s · "+sample.values.width+" × "+sample.values.height+" px":"No current measurement";
+      return title+" · "+(m.role==="primary"?"subsea_cam":"sensor_"+m.id)+"\n"+status;
+    }
     if(!sample)return title+"\nWaiting for a current sample";
     const readings=Object.entries(sample.values).map(([k,x])=>reading(k,x,sample.units));
     return [title,(sample.valid?"Valid":"Invalid")+" · #"+sample.seq+" · "+num(sample.capture_s,4)+" s · "+sample.frame,...readings].join("\n");
@@ -294,7 +418,8 @@ const mounts=(()=>{
   $("mountFields").oninput=e=>{
     if(e.target===index)return;
     const i=index.selectedIndex;
-    rows[i]={id:id.value,kind:kind.value,role:role.value,
+    // Keep optical settings imported through the sensor layout on pose edits.
+    rows[i]={...(kind.value==="camera"?rows[i]:{}),id:id.value,kind:kind.value,role:role.value,
       position_m:xyz.map(x=>x.valueAsNumber),quaternion_wxyz:quat.map(x=>x.valueAsNumber)};
     index.options[i].textContent=label(rows[i],i);
     preview();

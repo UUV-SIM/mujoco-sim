@@ -35,6 +35,8 @@ class SensorMount:
     position_m: tuple[float, float, float]
     quaternion_wxyz: tuple[float, float, float, float]
     role: str = "auxiliary"
+    camera_mode: str = "light"
+    camera_water: str = "coastal"
 
     def __post_init__(self):
         if not isinstance(self.id, str) or not re.fullmatch("[A-Za-z0-9_-]+", self.id):
@@ -43,6 +45,14 @@ class SensorMount:
             raise ValueError(f"Unknown sensor kind {self.kind!r}")
         if self.role not in ("primary", "auxiliary"):
             raise ValueError("Expected primary or auxiliary role")
+        if self.camera_mode not in ("light", "optical", "optical-hd"):
+            raise ValueError("Expected light, optical or optical-hd camera mode")
+        if self.camera_water not in ("coastal", "clear", "dark"):
+            raise ValueError("Expected coastal, clear or dark camera water")
+        if self.camera_mode != "light" and self.kind != "camera":
+            raise ValueError("Optical capture requires a camera mount")
+        if self.camera_mode == "light" and self.camera_water != "coastal":
+            raise ValueError("Water selection requires optical capture")
         position = _vector(self.position_m, 3, "position_m")
         q = _vector(self.quaternion_wxyz, 4, "quaternion_wxyz")
         length = math.hypot(*q)
@@ -83,9 +93,14 @@ def parse_sensor_layout(value) -> tuple[SensorMount, ...]:
 
 
 def sensor_layout_wire(mounts) -> list[dict]:
-    return [dict(id=m.id, kind=m.kind, position_m=list(m.position_m),
-                 quaternion_wxyz=list(m.quaternion_wxyz), role=m.role)
-            for m in parse_sensor_layout(mounts)]
+    rows = []
+    for m in parse_sensor_layout(mounts):
+        row = dict(id=m.id, kind=m.kind, position_m=list(m.position_m),
+                   quaternion_wxyz=list(m.quaternion_wxyz), role=m.role)
+        if m.camera_mode != "light":
+            row.update(camera_mode=m.camera_mode, camera_water=m.camera_water)
+        rows.append(row)
+    return rows
 
 
 def apply_sensor_layout(base: ET.Element, mounts) -> None:

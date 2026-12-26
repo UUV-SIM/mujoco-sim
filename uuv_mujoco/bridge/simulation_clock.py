@@ -3,11 +3,19 @@
 import math
 
 
+MOUNTED_CAMERA_PERIOD_NS = 200_000_000
+
+
 def to_nanoseconds(seconds: float) -> int:
     """Round a finite, nonnegative simulator timestamp to the nearest nanosecond."""
     if not math.isfinite(seconds) or seconds < 0:
         raise ValueError(f"invalid simulation timestamp: {seconds!r}")
     return round(seconds * 1_000_000_000)
+
+
+def camera_frame_current(capture_s: float, now_ns: int) -> bool:
+    """Use the same half-open exposure window at publication and HTTP lookup."""
+    return 0 <= now_ns - to_nanoseconds(capture_s) < MOUNTED_CAMERA_PERIOD_NS
 
 
 def clock_for(owner):

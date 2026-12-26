@@ -1,5 +1,13 @@
 # Project status
 
+## Optical camera display
+
+27 December 2026. Opening Details subscribes to delivered optical photos independently of the measurement panel cadence. The [display history](../../docx/communication.md#mounted-optical-rgb) has an advancing age and a 550 ms display limit. Sensor and HTTP expiry remain 200 ms. Check delivery between panel updates and retirement of old images with the station sensor mount and UI tests.
+
+## Mounted optical camera candidate
+
+26 December 2026. The [camera layout](../../docx/communication.md#mounted-optical-rgb) can select shared optical rendering at 320 × 180 or 960 × 540. Existing layouts retain the light image model. The observer and station use the same nanosecond clock to expire frames at 200 ms. Submerged materials remain anchored in world coordinates as the surface moves. Verify named JPEG delivery, expiry, reset and coating alignment with `tests/test_mounted_cameras.py`. Finite observer checks do not establish live control deadlines or physical camera calibration.
+
 ## Newton integration and Standard valve replay
 
 26 December 2026. The integration candidate combines the Newton branch at `09ca358` with the toolchain, station and cache changes through `12899f3`. New runs still use Newton SolverMuJoCo. The model cache now separates sensorless builds from full sensor models and checks for scene changes during compilation. Run `make fluid-r147` before launching the live Standard profile directly from Python. The station Make targets already request this acceleration. A direct CPU launch without it lost heartbeat freshness on the validation host.

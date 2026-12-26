@@ -278,7 +278,7 @@ def test_images_stay_off_command_socket_and_require_exact_current_frame():
     desk = viser_app.Console(pilot, 0, viewer_mode="none")
     source = desk.simulation = Mock(setup=setup)
     jpeg = b"\xff\xd8\xff\xd9"
-    pilot.latest = {"clock": dict(epoch=0, sim_ns=1000000000),
+    pilot.latest = {"clock": dict(epoch=0, sim_ns=999999999),
                     "sensor_port": packet(kind="camera", values=dict(jpeg=b64encode(jpeg).decode()))}
     sample = current_samples(pilot, setup.sensor_mounts)["port"]
     assert sample["image"] and "jpeg" not in sample["values"]
@@ -288,6 +288,10 @@ def test_images_stay_off_command_socket_and_require_exact_current_frame():
     for wrong in (dict(run=["old"]), dict(epoch=["2"]), dict(seq=["1"]), dict(id=["../port"])):
         assert desk._mounted_image(ws, source, query | wrong) is ws.respond.return_value
         assert ws.respond.call_args.args[0] == 404
+    pilot.latest["clock"]["sim_ns"] = 1_000_000_000
+    assert not current_samples(pilot, setup.sensor_mounts)
+    assert desk._mounted_image(ws, source, query) is ws.respond.return_value
+    assert ws.respond.call_args.args[0] == 404
 
 
 def test_stage_requires_each_configured_stream_before_handoff(monkeypatch):
@@ -309,3 +313,138 @@ def test_stage_requires_each_configured_stream_before_handoff(monkeypatch):
     ready.add("sensor_port")
     session.pilot.last_frame = time.monotonic()
     session._wait_ready()
+
+
+def test_photo_delivery_between_reports_and_slow_observer(tmp_path):
+    """Two read-only observers see each newly eligible identity once, independently."""
+    from uuv_mujoco._station_photos import _photos
+
+    pilot = Pilot(None, None, None, Options(record_path=tmp_path / "trial"))
+    setup = Setup(sensor_mounts=[dict(AUX, kind="camera", camera_mode="optical-hd")])
+    pilot.mount_streams = streams(setup.sensor_mounts)
+    desk = viser_app.Console(pilot, 0, viewer_mode="none")
+    desk.simulation = SimpleNamespace(setup=setup, generation=7)
+    desk.clients.add("operator")
+    desk.owner = "operator"
+
+    def receive(key, **row):
+        payload = SimpleNamespace(to_bytes=lambda: json.dumps(row).encode())
+        pilot.receive(SimpleNamespace(key_expr=ROOT + key, payload=payload))
+
+    def image(**kwargs):
+        receive("sensor_port", **packet(kind="camera", values=dict(jpeg="/9j/2Q=="), **kwargs))
+
+    async def exercise():
+        receive("clock", epoch=0, seq=1, sim_ns=899999999)
+        image(run="old")
+        image(epoch=1)
+        image()
+        clients = [asyncio.Queue(), asyncio.Queue()]
+        slow = asyncio.Event()
+
+        async def stalled(raw):
+            await slow.wait()
+
+        tasks = [asyncio.create_task(_photos(desk, SimpleNamespace(send=send, close_code=None)))
+                 for send in (clients[0].put, clients[1].put, stalled)]
+        await asyncio.sleep(.01)
+        assert all(q.empty() for q in clients)
+        await asyncio.to_thread(receive, "clock", epoch=0, seq=2, sim_ns=999999999)
+        for q in clients:
+            event = json.loads(await asyncio.wait_for(q.get(), .2))
+            assert event.pop("elapsed_ms") >= 99.99
+            assert event == dict(run="trial", id="port", frame="sensor_port", setup=7, generation=0,
+                                 epoch=0, seq=2, capture_s=.8, arrival_s=.9, delivered_s=.9,
+                                 sent_ms=event["sent_ms"], sim=999999999, jpeg="/9j/2Q==")
+        assert not desk.screen and desk.clients == {"operator"} and desk.owner == "operator"
+        assert "jpeg" not in current_samples(pilot, setup.sensor_mounts)["port"]["values"]
+        receive("clock", epoch=0, seq=3, sim_ns=999999999)
+        await asyncio.sleep(.01)
+        receive("clock", epoch=0, seq=4, sim_ns=1000000000)
+        assert not current_samples(pilot, setup.sensor_mounts)
+        image(seq=3, capture_s=1., arrival_s=1.1, delivered_s=1.1)
+        receive("clock", epoch=0, seq=5, sim_ns=1200000000)
+        await asyncio.sleep(.01)
+        assert all(q.empty() for q in clients)
+        image(seq=4, capture_s=1.15, arrival_s=1.2, delivered_s=1.2, valid=False)
+        for q in clients:
+            assert json.loads(await asyncio.wait_for(q.get(), .2))["jpeg"] is None
+        await asyncio.wait_for(tasks[-1], .4)
+        assert len(pilot._photo_listeners) == 2
+        receive("clock", epoch=0, seq=6, sim_ns=1)
+        await asyncio.wait_for(asyncio.gather(*tasks), .2)
+        assert not pilot._photo_listeners and not pilot.seq
+        desk.replay = object()
+        await _photos(desk, None)
+        assert not pilot._photo_listeners
+
+    asyncio.run(exercise())
+
+
+def test_reopen_photo_uses_selected_snapshot_receipt(tmp_path, monkeypatch):
+    """A future camera packet must not reset the selected exposure's wall age."""
+    from uuv_mujoco import _station_photos, pilot as pilot_module
+
+    pilot = Pilot(None, None, None, Options(record_path=tmp_path / "trial"))
+    setup = Setup(sensor_mounts=[dict(AUX, kind="camera", camera_mode="optical-hd")])
+    pilot.mount_streams = streams(setup.sensor_mounts)
+    desk = viser_app.Console(pilot, 0, viewer_mode="none")
+    desk.simulation = SimpleNamespace(setup=setup, generation=3)
+    desk.clients.add(object())
+    wall = 100.
+    clock = SimpleNamespace(monotonic=lambda: wall, time_ns=time.time_ns)
+    monkeypatch.setattr(pilot_module, "time", clock)
+    monkeypatch.setattr(_station_photos, "time", clock)
+
+    def receive(key, **row):
+        payload = SimpleNamespace(to_bytes=lambda: json.dumps(row).encode())
+        pilot.receive(SimpleNamespace(key_expr=ROOT + key, payload=payload))
+
+    def frame(seq, capture, delivery, **changes):
+        receive("sensor_port", **packet(kind="camera", values=dict(jpeg="/9j/2Q=="), seq=seq,
+                                        capture_s=capture, arrival_s=delivery, delivered_s=delivery, **changes))
+
+    async def reopen():
+        queue = asyncio.Queue()
+        task = asyncio.create_task(_station_photos._photos(desk, SimpleNamespace(send=queue.put, close_code=None)))
+        try:
+            return json.loads(await asyncio.wait_for(queue.get(), .3))
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            assert not pilot._photo_listeners
+
+    async def exercise():
+        nonlocal wall
+        receive("clock", epoch=0, seq=1, sim_ns=970000000)
+        frame(1, .8, .97)
+        receive("clock", epoch=0, seq=2, sim_ns=980000000)
+        assert (await reopen())["jpeg"]
+        wall = 100.2
+        frame(2, 1., 1.17)
+        wall = 100.379999999
+        frame(2, 1., 1.17)
+        frame(1, .8, .97)
+        frame(3, 1.2, 1.37, run="retired")
+        frame(3, 1.2, 1.37, epoch=1)
+        before = await reopen()
+        assert before["seq"] == 1 and before["jpeg"] and before["elapsed_ms"] == 549.999999
+        wall = 100.38
+        expired = await reopen()
+        assert expired["jpeg"] is None and expired["elapsed_ms"] == 550
+        wall = 100.48
+        frame(3, 1.2, 1.37)
+        wall = 100.697
+        receive("clock", epoch=0, seq=3, sim_ns=980000000)
+        assert current_samples(pilot, setup.sensor_mounts)["port"]["seq"] == 1
+        for _ in range(2):
+            old = await reopen()
+            assert old["seq"] == 1 and old["jpeg"] is None and old["elapsed_ms"] == 867
+        receive("clock", epoch=0, seq=4, sim_ns=1370000000)
+        fresh = await reopen()
+        assert fresh["seq"] == 3 and fresh["jpeg"] and fresh["elapsed_ms"] == 387
+        # Equal data without the original packet identity is not proof of receipt.
+        pilot.latest["sensor_port"] = pilot.latest["sensor_port"].copy()
+        assert (await reopen())["jpeg"] is None
+
+    asyncio.run(exercise())
