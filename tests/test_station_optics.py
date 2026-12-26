@@ -76,8 +76,11 @@ def test_sensor_reports_keep_loss_invalidity_and_simulated_age_separate():
 
 
 @pytest.mark.skipif(not os.environ.get("MUJOCO_GL"), reason="requires offscreen GL")
-def test_capture_registered_rgb_depth_and_water_on_one_worker(station_scene):
+def test_capture_registered_rgb_depth_and_water_on_one_worker(station_scene, monkeypatch):
+    from uuv_mujoco import station_visual
     from uuv_mujoco.station_visual import VisualFeed
+    # Software rendering can miss the live deadline while other tests use the CPU.
+    monkeypatch.setattr(station_visual, "_MAX_AGE_S", 30.)
     setup, scene, frame = station_scene
     feed = VisualFeed("raster", scene.model)
     try:

@@ -8,14 +8,13 @@ Pilot an underwater robot in your browser, hand control to a mission and replay 
 
 ## Run the shared simulator
 
-Use Ubuntu 24.04 with Python 3.12, venv, Make, OpenGL and GLFW. For live control, follow only the [ArduSub software-in-the-loop (SITL) build steps](docx/validation/blue-standard-release.md#reproduce-the-installation) in a separate ArduPilot checkout. Stop before `make blue`. Check for `build/sitl/bin/ardusub` and `Tools/autotest/default_params/sub.parm` there.
+Use Ubuntu 24.04 with Python 3.12, [uv](https://docs.astral.sh/uv/getting-started/installation/) 0.13.7 or later, Make, OpenGL and GLFW. The locked packages support Linux on x86-64 and macOS on Apple silicon, but not Linux on arm64. For live control, follow only the [ArduSub software-in-the-loop (SITL) build steps](docx/validation/blue-standard-release.md#reproduce-the-installation) in the `thirdparty/ardupilot` submodule. Stop before `make blue`. Check for `build/sitl/bin/ardusub` and `Tools/autotest/default_params/sub.parm` there. To use another ArduPilot checkout, set `ARDUPILOT_ROOT` to its path.
 
-From the UUV-SIM root, run the setup commands once and replace the example path.
+From the UUV-SIM root, run the setup commands once.
 
 ```bash
 make setup
 make viser-setup
-export ARDUPILOT_ROOT=/path/to/ardupilot
 make sim
 ```
 
@@ -44,8 +43,8 @@ Run `make test` separately for regression tests. Tests that use manufacturer CAD
 
 ## Missions
 
-| Pipeline valve | Pool lift |
-| :---: | :---: |
+|                                Pipeline valve                                 |                                 Pool lift                                 |
+| :---------------------------------------------------------------------------: | :-----------------------------------------------------------------------: |
 | ![Simulated gripper turning the pipeline valve](docx/assets/readme/valve.gif) | ![Gripper lifting a free sample in the pool](docx/assets/readme/lift.gif) |
 
 The three six-second clips show simulated replays with adjusted lighting and fog. The inspection above runs at 2× speed, the valve at 1.33× and the lift at 1.71×.
@@ -57,12 +56,12 @@ Try [**Pipeline inspection**](docx/subsea.md) to follow the pipe, find defects w
 3. Open **Mission**, choose **Full · Pipeline inspection** or the matching **Full** entry, then **Start mission**. Keep the tab visible. **Survey line** and **Right yaw scan** each run only six seconds of guidance.
 4. Select **Return to manual** to take over at the current pose. **Stop & disarm** or **Esc** ends control. Completion and failure also request disarming. Confirm **Disarmed** before leaving.
 
-| Full mission | Vehicle and map | Equipment and objective |
-| --- | --- | --- |
-| Survey | Any vehicle and map | Follow a transect. ECHO adds acoustic scoring. Ping360 or no sonar scores transit only. |
+| Full mission        | Vehicle and map              | Equipment and objective                                                                                 |
+| ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Survey              | Any vehicle and map          | Follow a transect. ECHO adds acoustic scoring. Ping360 or no sonar scores transit only.                 |
 | Pipeline inspection | Heavy or Standard · Pipeline | **4-axis arm + Newton** and **ECHO imaging sonar**. Track coverage and detections, then turn the valve. |
-| Pipeline valve | Heavy or Standard · Pipeline | **4-axis arm + Newton**. Grasp, turn, release and retreat. |
-| Pool lift | Heavy or Standard · Pool | **Newton gripper** or **4-axis arm + Newton**. Lift, hold, lower and release the sample. |
+| Pipeline valve      | Heavy or Standard · Pipeline | **4-axis arm + Newton**. Grasp, turn, release and retreat.                                              |
+| Pool lift           | Heavy or Standard · Pool     | **Newton gripper** or **4-axis arm + Newton**. Lift, hold, lower and release the sample.                |
 
 The controller uses simulated navigation and known current. A valid setup can still miss a grasp. See [mission scoring](docx/subsea.md#evaluation) and [control handover](docx/communication.md#manual-and-mission-handover).
 
@@ -89,30 +88,30 @@ make sim ARGS="--trace ../runs/inspection"
 
 ## Vehicles and maps
 
-| BlueROV2 Standard | BlueROV2 Heavy | Scout survey AUV |
-| :---: | :---: | :---: |
+|                  BlueROV2 Standard                  |                BlueROV2 Heavy                 |               Scout survey AUV                |
+| :-------------------------------------------------: | :-------------------------------------------: | :-------------------------------------------: |
 | ![Standard model](docx/assets/readme/standard.webp) | ![Heavy model](docx/assets/readme/heavy.webp) | ![Scout model](docx/assets/readme/scout.webp) |
-| 6 thrusters · default | 8 thrusters · six-axis control | 3 thrusters · survey only |
+|                6 thrusters · default                |        8 thrusters · six-axis control         |           3 thrusters · survey only           |
 
 Scout has no lateral thruster or tool mount. Heavy and Scout use estimated parameters. The [hardware guide](docx/subsea.md#manufacturer-models) describes the optional local models required for **Precise jaws**.
 
-| Pool | Pipeline |
-| :---: | :---: |
-| ![Pool simulation scene](docx/assets/readme/maps/pool.webp) | ![Pipeline simulation scene](docx/assets/readme/maps/pipeline.webp) |
-| **Aquaculture** | **Harbor** |
-| ![Aquaculture simulation scene](docx/assets/readme/maps/farm.webp) | ![Harbor simulation scene](docx/assets/readme/maps/harbor.webp) |
-| **Offshore wind** | **Wreck** |
-| ![Offshore wind simulation scene](docx/assets/readme/maps/wind.webp) | ![Wreck simulation scene](docx/assets/readme/maps/wreck.webp) |
-| **Reef** | **Cave** |
-| ![Reef simulation scene](docx/assets/readme/maps/reef.webp) | ![Cave simulation scene](docx/assets/readme/maps/cave.webp) |
+|                                 Pool                                 |                              Pipeline                               |
+| :------------------------------------------------------------------: | :-----------------------------------------------------------------: |
+|     ![Pool simulation scene](docx/assets/readme/maps/pool.webp)      | ![Pipeline simulation scene](docx/assets/readme/maps/pipeline.webp) |
+|                           **Aquaculture**                            |                             **Harbor**                              |
+|  ![Aquaculture simulation scene](docx/assets/readme/maps/farm.webp)  |   ![Harbor simulation scene](docx/assets/readme/maps/harbor.webp)   |
+|                          **Offshore wind**                           |                              **Wreck**                              |
+| ![Offshore wind simulation scene](docx/assets/readme/maps/wind.webp) |    ![Wreck simulation scene](docx/assets/readme/maps/wreck.webp)    |
+|                               **Reef**                               |                              **Cave**                               |
+|     ![Reef simulation scene](docx/assets/readme/maps/reef.webp)      |     ![Cave simulation scene](docx/assets/readme/maps/cave.webp)     |
 
 ## Sensors
 
-| ECHO · forward-looking imaging sonar | Ping360 · rotating scan |
-| :---: | :---: |
+|                   ECHO · forward-looking imaging sonar                    |                                 Ping360 · rotating scan                                 |
+| :-----------------------------------------------------------------------: | :-------------------------------------------------------------------------------------: |
 | ![Simulated ECHO returns along the pipeline](docx/assets/readme/echo.gif) | ![Polar image assembled from simulated Ping360 returns](docx/assets/readme/ping360.png) |
-| **RGB camera** | **Rendered depth** |
-| ![Simulated underwater camera view](docx/assets/readme/camera.jpg) | ![Color-coded depth from the simulated camera](docx/assets/readme/depth.png) |
+|                              **RGB camera**                               |                                   **Rendered depth**                                    |
+|    ![Simulated underwater camera view](docx/assets/readme/camera.jpg)     |      ![Color-coded depth from the simulated camera](docx/assets/readme/depth.png)       |
 
 Choose one sonar in **Configure**. The [ECHO fan](docx/subsea.md#imaging-sonar-and-field-evidence) spans 120° and 10 m during the Heavy inspection. The clip shows every other frame of the 5 Hz stream at 5× speed. The [Ping360](docx/communication.md#ping360) image combines a separate 12 m scan in the Standard pool. The station reports its scan bearing.
 
@@ -177,12 +176,12 @@ The result depends on the time window. Stonefish had lower depth and yaw errors 
 
 Use `make blue` for a separate [MuJoCo viewer](docx/validation/station-mujoco.png) and [web instruments](docx/validation/station-instruments.png). Closing the viewer leaves the station running. For the native viewer alone, install dependencies with `make setup` and `make blue-setup`. The browser setup above already includes the station dependencies.
 
-| Command | View or profile |
-| --- | --- |
-| `make viser` | Browser 3D, also the default for `make sim` |
-| `make blue ARGS="--viewer none"` | Instruments only |
-| `make blue ARGS="--profile bluerov2_cad"` | [CAD configuration](docx/validation/bluerov2-cad.md) |
-| `make blue ARGS="--profile bluerov2_cad_fine"` | Finer buoyancy grid |
+| Command                                        | View or profile                                      |
+| ---------------------------------------------- | ---------------------------------------------------- |
+| `make viser`                                   | Browser 3D, also the default for `make sim`          |
+| `make blue ARGS="--viewer none"`               | Instruments only                                     |
+| `make blue ARGS="--profile bluerov2_cad"`      | [CAD configuration](docx/validation/bluerov2-cad.md) |
+| `make blue ARGS="--profile bluerov2_cad_fine"` | Finer buoyancy grid                                  |
 
 Check **Zenoh 4/4** for the default setup. The count changes with the installed sensors. Release the sticks to center them. Momentum and buoyancy can still move the vehicle. See [controls and motion tests](docx/communication.md#viser) and [installation and release notes](docx/validation/blue-standard-release.md).
 
@@ -202,15 +201,15 @@ For the [read-only viewer](docx/validation/zenoh-view.png), run `make web-setup`
 
 All new runs use Newton 1.9.0 SolverMuJoCo. Choose **CPU** or **CUDA** under **Configure → Device** while disarmed. Applying a device change starts a fresh run. CPU is the default. CUDA requires a visible compatible GPU. An unavailable device or an obsolete engine name stops startup. MuJoCo 4.1.0 remains a dependency for the solver, scene queries and rendering. See the [migration guide](docx/migration.md#default-cpu-engine-after-d0935b1) for ROS 2, custom vehicles and older commands.
 
-| Goal | Command or option |
-| --- | --- |
-| Standard pool on CPU | `make sim` |
-| Original Heavy inspection controller | `make subsea ARGS="--controller direct-force"` |
+| Goal                                     | Command or option                                                                              |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Standard pool on CPU                     | `make sim`                                                                                     |
+| Original Heavy inspection controller     | `make subsea ARGS="--controller direct-force"`                                                 |
 | Finite inspection with force lag on CUDA | `make subsea DEVICE=cuda ARGS="--headless --controller direct-force --out ../runs/inspection"` |
-| Experimental CUDA with graph capture | `make sim DEVICE=cuda GRAPH=1` or `make blue DEVICE=cuda GRAPH=1` |
-| CUDA without graph capture | `make viser DEVICE=cuda GRAPH=0` |
-| Check a CUDA research session | `make research DEVICE=cuda ARGS="--check"` |
-| Independent CUDA worlds | `make research DEVICE=cuda WORLDS=32 ARGS="--steps 2000"` |
+| Experimental CUDA with graph capture     | `make sim DEVICE=cuda GRAPH=1` or `make blue DEVICE=cuda GRAPH=1`                              |
+| CUDA without graph capture               | `make viser DEVICE=cuda GRAPH=0`                                                               |
+| Check a CUDA research session            | `make research DEVICE=cuda ARGS="--check"`                                                     |
+| Independent CUDA worlds                  | `make research DEVICE=cuda WORLDS=32 ARGS="--steps 2000"`                                      |
 
 Check the reported device and [clock](docx/vehicle-lab.md#live-gpu-timing) before arming. Direct CUDA lost the flight-controller connection in the [original trials](docx/validation/ut27-gpu.md) and a follow-up on that host. The original force allocation, trim, drag and motor lag are available on both devices. See [CPU qualification steps](docx/communication.md#cpu-qualification) and the optional [balanced schedule](docx/validation/blue-standard-phased.md#balanced-cpu-calendar).
 
@@ -219,7 +218,6 @@ Check the reported device and [clock](docx/vehicle-lab.md#live-gpu-timing) befor
 With the ArduSub build above and `make setup` complete, run the following without ROS 2. Skip `make sitl-setup` if you installed the browser station.
 
 ```bash
-export ARDUPILOT_ROOT=/path/to/ardupilot
 make sitl-setup
 make sitl ARGS="--check"
 make sitl
@@ -229,10 +227,9 @@ make sitl
 To control the vehicle from Python, stop the previous session and use the native MAVSDK 4.5.0 bindings.
 
 ```python
-import os
 from uuv_mujoco.sitl import simulation
 
-with simulation(os.environ["ARDUPILOT_ROOT"], sim_args=["--headless"]) as (sub, process):
+with simulation(sim_args=["--headless"]) as (sub, process):
     print(sub.read("ATTITUDE"))
     print(sub.check_link())
 ```
@@ -256,7 +253,7 @@ For external ArduSub SITL, use the VECTORED frame and JSON interface. `make head
 
 ### Newton and Zenoh experiments
 
-Set `ARDUPILOT_ROOT` and run `make setup`, `make research-setup` and `make research` in order.
+With the ArduSub build above, run `make setup`, `make research-setup` and `make research` in order.
 In another terminal, run `.venv/bin/python tools/check_zenoh.py --seconds 10 --vehicle` to check the clock, sensor streams, battery estimates and vehicle state.
 Run `make ros2-adapter` to subscribe from ROS 2. See [communication and validation](docx/communication.md) for configuration changes and command expiry tests.
 
@@ -286,7 +283,7 @@ Select **Calibration** or run `make viser ARGS="--calibration-only"` to work off
 
 [Main](https://github.com/UUV-SIM/mujoco-sim/tree/main) · [Simulator development](https://github.com/UUV-SIM/mujoco-sim/tree/feature/simulator-only) · [Legacy competition code](https://github.com/UUV-SIM/mujoco-sim/tree/legacy) · [Historical checkout](https://github.com/UUV-SIM/mujoco-sim/tree/89000c154978aa106a6b4eccedf40ad01f8aa735) · [Previous main](https://github.com/UUV-SIM/mujoco-sim/tree/24708fee09e3d81d7f99d5eb29ba68616d51879e)
 
-Follow the [contribution guidelines](AGENTS.md) and write project content in English. Use `make agent-status` to inspect [local automation](context/project/automation.md). Run `make test` for regressions. For the documentation, install Doxygen and Graphviz, then run `make docs-setup` and `make docs-check BASE=origin/main`. [Developer docs runs](https://github.com/UUV-SIM/mujoco-sim/actions?query=workflow%3A%22Developer+docs%22+branch%3Afeature%2Fsimulator-only) attach the generated site.
+Write project content in English. Use `make agent-status` to inspect [local automation](context/project/automation.md). Run `make test` for regressions. For the documentation, install Doxygen and Graphviz, then run `make docs-setup` and `make docs-check BASE=origin/main`. [Developer docs runs](https://github.com/UUV-SIM/mujoco-sim/actions?query=workflow%3A%22Developer+docs%22+branch%3Afeature%2Fsimulator-only) attach the generated site.
 
 ## Repository layout
 

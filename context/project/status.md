@@ -1,5 +1,13 @@
 # Project status
 
+## Newton integration and Standard valve replay
+
+26 December 2026. The integration candidate combines the Newton branch at `09ca358` with the toolchain, station and cache changes through `12899f3`. New runs still use Newton SolverMuJoCo. The model cache now separates sensorless builds from full sensor models and checks for scene changes during compilation. Run `make fluid-r147` before launching the live Standard profile directly from Python. The station Make targets already request this acceleration. A direct CPU launch without it lost heartbeat freshness on the validation host.
+
+Short loopback Standard Pool checks on CPU and CUDA Graph confirmed MANUAL and ALT_HOLD, servo response and disarm. The CPU Zenoh adapter also delivered seven ROS 2 Jazzy topics through Fast DDS. The tests used an existing ArduSub build selected through `ARDUPILOT_ROOT`. They did not validate a new submodule build or sustained control deadlines.
+
+The [Standard valve task](../../docx/standard-valve.md) now includes separate [CPU PPO](../../docx/standard-valve-ppo.md), [CUDA PPO](../../docx/standard-valve-gpu.md) and [calibrated CUDA hull](../../docx/standard-valve-r147.md) tools. Frozen direct-policy replays on the two calibrated precision modes reproduced the success flags for 128 previously evaluated starts each. Contact peaks varied across runs. Preserve original source manifests and checkpoints for historical replay. The [measured replay](../../docx/validation/r147-replay.md) uses a different load and remains separate from these manipulation checks.
+
 ## Manufacturer CAD on the Newton branch
 
 23 December 2026. Rebuild [local manufacturer assets](../../docx/subsea.md#manufacturer-models) before selecting an existing cache. The six source archives and 29 prepared files matched their registered hashes on Linux x86-64. A cache from the previous revision failed the catalogue check. Keep previous recordings with their matching revision and cache.
@@ -81,12 +89,12 @@ For both devices, a DVL toggle and a Scout wreck detour preserved the two Standa
 
 A single 60 s live trial per build and device used the same bounded stick policy, `bluerov2_cfd`, SolverMuJoCo, private ArduSub and no viewer. Realized feedback and packet times vary. Compute cost and finish-to-finish periods are reported separately. The 0.5 ms compute P99 and under-1% overrun gates failed for every row.
 
-| Device and build | Hz | RTF | Period P99 ms | Compute P99 ms | Compute > 0.5 ms | Late finishes | DVL transport P99 ms |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| CPU launch | 2000.000 | 1.000000 | 1.339 | 1.121 | 20765 | 47744 | 0.299 |
-| CPU candidate | 2000.017 | 1.000008 | 1.309 | 1.036 | 14615 | 27465 | 0.327 |
-| CUDA launch | 2000.100 | 1.000050 | 1.179 | 1.052 | 25010 | 58933 | 0.284 |
-| CUDA candidate | 2000.000 | 1.000000 | 1.175 | 1.012 | 21970 | 47931 | 0.688 |
+| Device and build |       Hz |      RTF | Period P99 ms | Compute P99 ms | Compute > 0.5 ms | Late finishes | DVL transport P99 ms |
+| ---------------- | -------: | -------: | ------------: | -------------: | ---------------: | ------------: | -------------------: |
+| CPU launch       | 2000.000 | 1.000000 |         1.339 |          1.121 |            20765 |         47744 |                0.299 |
+| CPU candidate    | 2000.017 | 1.000008 |         1.309 |          1.036 |            14615 |         27465 |                0.327 |
+| CUDA launch      | 2000.100 | 1.000050 |         1.179 |          1.052 |            25010 |         58933 |                0.284 |
+| CUDA candidate   | 2000.000 | 1.000000 |         1.175 |          1.012 |            21970 |         47931 |                0.688 |
 
 There were no observed clock, IMU, Bar30, DVL or Ping360 sequence gaps in these four trials. DVL latency and peak resident memory increased. The candidate had more finish-to-finish intervals over 0.5 ms on both devices. A mean rate of 2 kHz does not establish deadline compliance.
 

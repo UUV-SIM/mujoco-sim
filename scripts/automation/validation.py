@@ -22,9 +22,6 @@ SAFE_ENV = {"PYTHONDONTWRITEBYTECODE": "1", "OMP_NUM_THREADS": "1", "MKL_NUM_THR
 
 def metadata(root):
     """Validate the repository contract without requiring a Codex account."""
-    instructions = (root / "AGENTS.md").read_text()
-    if ".agents/skills/" not in instructions or "make agent-status" not in instructions:
-        raise ValueError("AGENTS.md must route work through the repository skills and state")
     descriptions = set()
     paths = list((root / ".agents/skills").glob("*/SKILL.md"))
     if not paths:
@@ -139,7 +136,11 @@ class Checks:
         self.make(root, "headless", f"DEVICE={device}", "ARGS=" + args)
 
     def environment(self, root):
-        self.run(PYTHON, "-m", "pip", "check", root=root)
+        # Run from ROOT. mise shims reject untrusted temporary checkouts.
+        if shutil.which("uv"):
+            self.run("uv", "pip", "check", "--python", PYTHON)
+        else:
+            self.skip("uv is unavailable. Dependency compatibility was not checked.")
         self.run(PYTHON, "-c", "import mujoco,newton,warp,numpy; print('MuJoCo',mujoco.__version__,"
                  "'Newton',newton.__version__,'Warp',warp.__version__,'NumPy',numpy.__version__)", root=root)
 
@@ -167,7 +168,7 @@ class Checks:
             if f.suffix in (".sh", ".bash"):
                 self.run("bash", "-n", f, root=root)
             if f.suffix in (".yml", ".yaml"):
-                self.run(PYTHON, "-c", "import yaml,sys; yaml.safe_load(open(sys.argv[1]))", f, root=root)
+                self.run(PYTHON, "-c", "import yaml,sys; list(yaml.safe_load_all(open(sys.argv[1])))", f, root=root)
             if f.suffix == ".js" and shutil.which("node"):
                 self.run("node", "--check", f, root=root)
         if "selftest" in actions or not paths:

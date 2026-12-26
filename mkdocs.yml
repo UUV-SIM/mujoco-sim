@@ -5,7 +5,6 @@ site_dir: .docs-build/site
 repo_url: https://github.com/UUV-SIM/mujoco-sim
 edit_uri: ""  # tools/docsite.py resolves the branch at build time.
 exclude_docs: |
-  requirements.txt
   api/signatures.json
 hooks:
   - tools/docsite.py
@@ -25,6 +24,12 @@ nav:
   - Getting started: index.md
   - BlueROV2 CAD profile: validation/bluerov2-cad.md
   - Subsea missions: subsea.md
+  - Standard Pipeline valve:
+      - Scripted task: standard-valve.md
+      - CPU PPO: standard-valve-ppo.md
+      - CUDA environment: standard-valve-gpu-env.md
+      - CUDA PPO: standard-valve-gpu.md
+      - Calibrated hull: standard-valve-r147.md
   - Standard qualification:
       - Installation and release notes: validation/blue-standard-release.md
       - Timing and application checks: validation/blue-standard-timing.md

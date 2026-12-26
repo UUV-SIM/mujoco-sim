@@ -1,14 +1,21 @@
 name: BlueROV2 simulator
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main, develop, "release/*"]
+  pull_request:
+  workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.sha || github.sha }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   standalone:
-    runs-on: ${{ github.event_name == 'push' && fromJSON('["self-hosted", "Linux", "X64", "docker"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    # Skips pull requests from forks, but a fork can edit this file or any other workflow.
+    # Before approving a fork's run, review all its changes, especially .github/workflows/.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Linux, X64, docker]
+    timeout-minutes: 25
     env:
       # Render without a display.
       MUJOCO_GL: egl
@@ -19,17 +26,14 @@ jobs:
           persist-credentials: false
       - name: Install Python
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        env:
+          # Git hooks are for local checkouts.
+          MISE_NO_HOOKS: "1"
         with:
           version: 2026.12.14
-          install_args: python
-          # The self-hosted runner keeps its tools, and saving them takes longer than installing.
-          cache: ${{ github.event_name != 'push' }}
-      # The self-hosted runner image already includes these libraries.
-      - name: Install EGL for rendering
-        if: github.event_name != 'push'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1-mesa-dri
+          install_args: python uv
+          # The runner keeps its tools, and saving them takes longer than installing.
+          cache: false
       - name: Install the simulator
         run: make setup
       - name: Check repository automation and compile Python
@@ -40,19 +44,37 @@ jobs:
         run: make headless ARGS="--steps 10"
       - name: Install native sensor dependencies
         run: make research-setup
+      - name: Install the CAD tools
+        run: make cad-setup
+      # The CAD tests are skipped when the vendor site is unavailable.
+      - name: Download manufacturer CAD
+        id: fetch-cad
+        continue-on-error: true
+        timeout-minutes: 5
+        # The runner keeps this folder. fetch-cad downloads only missing or changed files.
+        run: .venv/bin/python -m uuv_mujoco.subsea fetch-cad "$RUNNER_HOME/.cache/cad"
+      - name: Warn about skipped CAD tests
+        if: steps.fetch-cad.outcome != 'success'
+        run: echo "::warning::fetch-cad failed, so the CAD tests are skipped. See its step log for the cause."
+      - name: Prepare manufacturer CAD
+        if: steps.fetch-cad.outcome == 'success'
+        run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_HOME/.cache/cad" --out .subsea-assets
       - name: Check changed paths
         env:
           PREVIOUS: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           base="$PREVIOUS"
-          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+          # A force push drops the previous commit, so it may be missing here.
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             base=$(git merge-base origin/main HEAD)
           fi
           make agent-check BASE="$base"
       - name: Test physics, sensors, bridges and replay
-        run: make test PYTEST_ADDOPTS="--junitxml=.agent-local/results/pytest.xml"
+        # More workers gain little time. loadfile keeps the tests of a file in one worker.
+        run: make test PYTEST_ADDOPTS="-n 4 --dist loadfile --junitxml=.agent-local/results/pytest.xml"
       - name: Run Newton with native Zenoh
         run: |
+          set -o pipefail
           make headless ARGS="--zenoh --profile bluerov2_cfd --steps 2000 --unpaced" | tee /tmp/blue-sensors.log
           grep -F 'Newton SolverMuJoCo CPU' /tmp/blue-sensors.log
           grep -F "'imu': 50, 'bar30': 10, 'dvl': 10" /tmp/blue-sensors.log

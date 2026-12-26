@@ -66,7 +66,7 @@ def plan(paths: list[str], *, quick: bool) -> dict:
             modules.add('documentation')
             actions.add('docs')
             matched = True
-        if path.startswith('requirements') or path in ('Makefile', 'pytest.ini', 'ros2/env.bash'):
+        if path in ('pyproject.toml', 'uv.lock', 'Makefile', 'pytest.ini', 'ros2/env.bash'):
             modules.add('environment')
             actions.update(('environment', 'build', 'full'))
             matched = True

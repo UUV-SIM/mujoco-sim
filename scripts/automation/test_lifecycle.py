@@ -42,11 +42,11 @@ class Workflow(unittest.TestCase):
         for folder in ("scripts/automation", "hooks", ".agents/skills", "templates", "context",
                        ".github/ISSUE_TEMPLATE"):
             shutil.copytree(ROOT / folder, self.repo / folder, ignore=shutil.ignore_patterns("__pycache__"))
-        for name in ("AGENTS.md", ".github/PULL_REQUEST_TEMPLATE.md", ".gitignore"):
+        for name in (".github/PULL_REQUEST_TEMPLATE.md", ".gitignore"):
             shutil.copy2(ROOT / name, self.repo / name)
         # Keep this fixture independent of simulation and documentation installations.
         (self.repo / "Makefile").write_text("test:\n\tpython3 -m py_compile sample.py\n"
-                                           "docs-check:\n\ttest -s AGENTS.md\n")
+                                           "docs-check:\n\ttest -s context/project/status.md\n")
         for name in ("uuv_mujoco", "tools"):
             (self.repo / name).mkdir()
             (self.repo / name / "__init__.py").write_text("")

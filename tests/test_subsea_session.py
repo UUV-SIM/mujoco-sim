@@ -1,5 +1,6 @@
 """Station behavior without a network, rendering or external control stack."""
 import json
+import os
 import struct
 from types import SimpleNamespace
 
@@ -167,6 +168,24 @@ def test_preview_can_recover_after_initial_camera_creation_failure(monkeypatch):
     assert results[0][-1] == "transient graphics init"
     assert not results[1][-1] and results[1][-2][:2] == b"\xff\xd8"
     assert len(attempts) == 2
+
+
+@pytest.mark.parametrize("platform, expected", [("darwin", None), ("linux", "egl")])
+def test_preview_worker_defaults_to_egl_only_on_linux(monkeypatch, platform, expected):
+    pytest.importorskip("cv2")
+    from threading import Event
+
+    # Import what the worker loads lazily before it sees the patched platform.
+    from uuv_mujoco.subsea import camera, preview, render  # noqa: F401
+
+    # Setting first makes teardown remove the value that the worker adds.
+    monkeypatch.setenv("MUJOCO_GL", "")
+    monkeypatch.delenv("MUJOCO_GL")
+    monkeypatch.setattr(preview, "sys", SimpleNamespace(platform=platform))
+    done = Event()
+    done.set()
+    preview._worker(None, SimpleNamespace(), done)
+    assert os.environ.get("MUJOCO_GL") == expected
 
 
 def test_standalone_gripper_rejects_arm_camera_but_retains_jaw_views():

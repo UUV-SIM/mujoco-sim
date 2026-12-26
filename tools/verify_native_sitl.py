@@ -91,7 +91,7 @@ def main():
              "--device", args.device, "--cuda-graph" if graph else "--no-cuda-graph",
              "--profile", "bluerov2_cfd", "--zenoh", "--zenoh-port", "7548",
              "--sitl-instance", "73", "--zenoh-manual"]
-    with simulation(os.environ["ARDUPILOT_ROOT"], sdk_port=14640, sim_port=9102,
+    with simulation(sdk_port=14640, sim_port=9102,
                     sim_args=flags) as (sub, sim), client(7548) as session:
         sub.check_link()
         verify(session, sub)

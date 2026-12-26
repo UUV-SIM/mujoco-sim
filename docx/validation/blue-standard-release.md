@@ -28,7 +28,7 @@ uses local simulations and existing recordings only.
 
 ## Reproduce the installation
 
-Use separate clean checkouts on Ubuntu 24.04 x86-64 with Python 3.12, venv,
+Use separate clean checkouts on Ubuntu 24.04 x86-64 with Python 3.12, uv,
 Git, Make, OpenGL and GLFW. The tested GPU was an RTX 5080 with the host
 NVIDIA driver. Run from the checkout root. Use a new terminal and checkout
 for CUDA, without the CPU visibility restriction. Keep the CAD assets,
@@ -41,21 +41,30 @@ CUDA_VISIBLE_DEVICES="" make headless DEVICE=cpu GRAPH=0 ARGS="--profile bluerov
 make headless DEVICE=cuda GRAPH=1 ARGS="--profile bluerov2_cad --engine newton-mujoco --steps 2000"
 make blue-setup
 make viser-setup
-.venv/bin/python -m pip check
+uv pip check --python .venv/bin/python
 ```
 
-For a local ArduSub build, use a dedicated ArduPilot checkout at
-`6271e15bd4a2ef81a0f4ead439cb18188763c271` with the pinned submodules.
-Set `ARDUPILOT_ROOT` to that checkout. Use the SITL build dependencies
-(GCC, Python, Waf, pymavlink dependencies and future). The tested build
-used GCC 11.4, Python 3.10, future 1.0.0 and the recorded Humble image
-with networking off and the source mounted writable. It produced a separate
-binary from the one in the archived Humble fixture.
+For a local ArduSub build, use the `thirdparty/ardupilot` submodule. It is
+pinned to `6271e15bd4a2ef81a0f4ead439cb18188763c271`. To use another checkout
+of that commit, set `ARDUPILOT_ROOT` to its path.
+
+The build recorded in the manifest as `fresh_binary_sha256` used GCC 11.4,
+Python 3.10, future 1.0.0 and the recorded Humble image with networking off
+and the source mounted writable. It produced a separate binary from the one
+in the archived Humble fixture.
+
+The commands below build the same commit on the host with Python 3.12. They
+install the Python packages for the build into a separate environment. The
+binary differs from the recorded one, so its hash does not match the manifest.
 
 ```bash
+git submodule update --init --recursive thirdparty/ardupilot
+uv venv --no-project --python 3.12 .venv-ardupilot
+uv pip install --python .venv-ardupilot/bin/python \
+    future==1.0.0 empy==3.3.4 pexpect pymavlink setuptools packaging
 (
-    cd "$ARDUPILOT_ROOT" || exit 1
-    git submodule update --init --recursive
+    export PATH="$PWD/.venv-ardupilot/bin:$PATH"
+    cd thirdparty/ardupilot || exit 1
     ./waf configure --board sitl --no-submodule-update && ./waf sub -j8
     sha256sum build/sitl/bin/ardusub
 )

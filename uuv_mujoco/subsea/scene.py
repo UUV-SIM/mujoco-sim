@@ -47,10 +47,13 @@ class SceneConfig:
     echo_mount_deg: int | None = None
     pipeline_version: int = 2
     sensor_mounts: tuple[SensorMount, ...] = ()
+    valve_start: tuple[float, float, float] | None = None
 
     def wire(self) -> dict:
         """Keep factory configurations byte-compatible with pre-layout traces."""
         result = vars(self).copy()
+        if self.valve_start is None:
+            del result["valve_start"]
         if self.sensor_mounts:
             result["sensor_mounts"] = sensor_layout_wire(self.sensor_mounts)
         else:
@@ -65,6 +68,14 @@ class SceneConfig:
         return 20. if self.world in BIOMES and self.world != "farm" else 5.
 
     def __post_init__(self):
+        if self.valve_start is not None:
+            start = np.asarray(self.valve_start, dtype=float)
+            if ((self.world, self.vehicle, self.tool, self.fixture, self.pipeline_version)
+                    != ("pipeline", "standard", "gripper", "survey", 2) or self.start_offset
+                    or start.shape != (3,) or not np.all(start >= (14.18, .05, -3.32))
+                    or not np.all(start <= (14.28, .13, -3.20))):
+                raise ValueError("Invalid Standard Pipeline gripper start")
+            object.__setattr__(self, "valve_start", tuple(map(float, start)))
         mounts = parse_sensor_layout(self.sensor_mounts)
         if mounts:
             enabled = {"dvl": self.dvl, "echo": self.sonar, "ping360": self.ping360}
@@ -187,6 +198,8 @@ def build(config: SceneConfig, *, profile=None) -> Scene:
     scale = SCALE if shortened else 1.
     valve_x = VALVE[0] if shortened else LEGACY_VALVE[0]
     origin = (valve_x - tool_reach("arm") if config.fixture == "valve" else 0., config.start_offset, -3.2)
+    if config.valve_start is not None:
+        origin = config.valve_start
     live = config.live_instruments and config.assembly_version >= 2
     if live and config.world == "pool" and config.fixture != "lift":
         origin = (-3.25, config.start_offset if config.mount_layout else 0., -2.)

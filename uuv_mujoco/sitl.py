@@ -15,6 +15,7 @@ import time
 from .mavsdk_client import connect_ardusub
 
 ROOT = Path(__file__).resolve().parents[1]
+ARDUPILOT = ROOT / "thirdparty/ardupilot"
 
 
 def _stop(process, *, group=False):
@@ -80,11 +81,25 @@ def _session_options(sim_args, ros2):
     return options, forwarded
 
 
+def _firmware(ardupilot_root=None):
+    """Return the ArduSub binary and its default parameters."""
+    root = Path(ardupilot_root or os.environ.get("ARDUPILOT_ROOT") or ARDUPILOT).expanduser().resolve()
+    binary = root / "build/sitl/bin/ardusub"
+    defaults = root / "Tools/autotest/default_params/sub.parm"
+    if not binary.is_file() or not defaults.is_file():
+        raise FileNotFoundError(
+            f"Expected {binary} and {defaults}. Fetch the thirdparty/ardupilot submodule and build ArduSub "
+            "as described in docx/validation/blue-standard-release.md, or set ARDUPILOT_ROOT to a built checkout"
+        )
+    return binary, defaults
+
+
 @contextmanager
-def simulation(ardupilot_root, *, sdk_port=14540, sim_port=9002, ros2=False,
+def simulation(ardupilot_root=None, *, sdk_port=14540, sim_port=9002, ros2=False,
                qgc=False, sim_args=(), record_path=None):
     """Yield a MAVSDK client and Newton SolverMuJoCo process for one local SITL run.
 
+    Without ardupilot_root, use ARDUPILOT_ROOT or the submodule in thirdparty.
     In sim_args, --zenoh adds MAVSDK heartbeat telemetry to the sensor peer.
     Add --zenoh-manual only for same-host manual control. For parallel runs
     assign unique --sitl-instance, --zenoh-port, sdk_port and sim_port values.
@@ -92,11 +107,7 @@ def simulation(ardupilot_root, *, sdk_port=14540, sim_port=9002, ros2=False,
     options, sim_args = _session_options(sim_args, ros2)
     if find_spec("mavsdk") is None:
         raise RuntimeError("Install the native MAVSDK bindings with make sitl-setup")
-    root = Path(ardupilot_root).expanduser().resolve()
-    binary = root / "build/sitl/bin/ardusub"
-    defaults = root / "Tools/autotest/default_params/sub.parm"
-    if not binary.is_file() or not defaults.is_file():
-        raise FileNotFoundError(f"Expected {binary} and {defaults}")
+    binary, defaults = _firmware(ardupilot_root)
     for arg in sim_args:
         if arg != "--sitl-mixer" and arg.startswith(("--sitl", "--unpaced", "--ros2-mavros-compat", "--ros2-real-pkg-compat")):
             raise ValueError(f"{arg} conflicts with the managed MAVSDK session")
@@ -189,19 +200,21 @@ def main():
         epilog="Additional flags: --sitl-instance N (72), --zenoh [--zenoh-port N (7448)] "
                "[--zenoh-manual (local manual input, disabled by default)]",
     )
-    parser.add_argument("--ardupilot-root", default=os.environ.get("ARDUPILOT_ROOT"))
+    parser.add_argument("--ardupilot-root", help="ArduPilot checkout with a SITL build (ARDUPILOT_ROOT or thirdparty/ardupilot)")
     parser.add_argument("--sdk-port", type=int, default=14540)
     parser.add_argument("--sim-port", type=int, default=9002)
     parser.add_argument("--ros2", action="store_true", help="Add the optional ROS sensor bridge")
     parser.add_argument("--qgc", action="store_true", help="Also route telemetry to localhost UDP 14550")
     parser.add_argument("--check", action="store_true", help="Check telemetry and command ACK, then exit")
     args, extra = parser.parse_known_args()
-    if not args.ardupilot_root:
-        parser.error("Set ARDUPILOT_ROOT to the local ArduPilot directory containing build/sitl/bin/ardusub")
     if args.check and "--zenoh-manual" in extra:
         parser.error("--check does not accept manual input")
     if args.check and "--headless" not in extra:
         extra.append("--headless")
+    try:
+        _firmware(args.ardupilot_root)
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
     with simulation(args.ardupilot_root, sdk_port=args.sdk_port, sim_port=args.sim_port,
                     ros2=args.ros2, qgc=args.qgc, sim_args=extra) as (sub, sim):
         status = sub.read("HEARTBEAT")

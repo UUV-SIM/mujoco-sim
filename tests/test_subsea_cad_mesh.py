@@ -73,7 +73,7 @@ def test_fetch_uses_pinned_urls_and_hashes(monkeypatch, tmp_path):
     assert result["files"] == [str(tmp_path / name) for name in hardware.SOURCES]
 
 
-def test_fetch_names_the_requirements_without_pooch(monkeypatch, tmp_path):
+def test_fetch_names_the_setup_target_without_pooch(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "pooch", None)
-    with pytest.raises(ImportError, match="requirements-cad.txt"):
+    with pytest.raises(ImportError, match="make cad-setup"):
         hardware.fetch(tmp_path)

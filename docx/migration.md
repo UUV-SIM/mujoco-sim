@@ -68,19 +68,27 @@ Applying a change starts a new run and resets the pose. Unsupported combinations
 
 After `75d2227`, the native runtime requires a free `base_link` with rigidly attached `imu_site`, `bar30_site` and `dvl_site`. Enable the IMU, Bar30 and A50 models. When using Ping360, provide its configured mount. Preserve these sites when editing a scene. Direct ROS 2 and Zenoh use the mounted input for sensorless scenes. The mounted input ignores `ROS2_UUV_IMU_ACCEL_SOURCE` and uses motion at the IMU mount.
 
+## Python environments with uv
+
+Dependencies moved from the requirements files to `pyproject.toml` and `uv.lock`. Install [uv](https://docs.astral.sh/uv/) 0.13.7 or later and keep using the `make` setup targets, which accept an existing `.venv` with Python 3.12 and keep packages you added yourself. They stop without changes if the environment has another Python version. Move that environment aside first. To set up another environment, use `SIM_ENV`. The setup targets ignore `PYTHON`, which selects the interpreter only for the targets that run something. The CAD tools now use `make cad-setup`. Environments that uv creates have no `pip`, so use `uv pip check --python .venv/bin/python` and `uv pip install --python .venv/bin/python`.
+
+## ArduSub checkout
+
+The SITL commands and `uuv_mujoco.sitl.simulation` now default to the ArduSub build in the `thirdparty/ardupilot` submodule. `ARDUPILOT_ROOT` and an explicit path take precedence, so existing setups keep working.
+
 ## Default CPU engine after d0935b1
 
 Create a fresh Python 3.12 environment with `make setup` and `make viser-setup`. Keep the old environment and source together for rollback. The engine used for a run is logged at startup.
 
 Newton SolverMuJoCo is the only integrator for new simulations. Omit `--engine` or use `--engine newton-mujoco`. The retired values `mujoco`, `newton` and `legacy` fail at selection. Historical recordings retain the original solver name and physical timestamps. Opening a station trace does not start a solver.
 
-| Earlier use | Current entry point |
-| --- | --- |
-| Standard pool, manual control or missions | `make sim` on CPU or `make sim DEVICE=cuda` |
-| Heavy inspection with the original controller | `make subsea ARGS="--controller direct-force"` |
-| Benchmarks | `.venv/bin/python -m uuv_mujoco.subsea matrix --device cpu --out ../runs/matrix` |
+| Earlier use                                   | Current entry point                                                                                                 |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Standard pool, manual control or missions     | `make sim` on CPU or `make sim DEVICE=cuda`                                                                         |
+| Heavy inspection with the original controller | `make subsea ARGS="--controller direct-force"`                                                                      |
+| Benchmarks                                    | `.venv/bin/python -m uuv_mujoco.subsea matrix --device cpu --out ../runs/matrix`                                    |
 | Direct ROS 2, custom vehicles or recorded PWM | Use the corresponding runner with `--device cpu` or `--device cuda`. Each scene must pass the Newton import checks. |
-| Paired DFKI `evaluate_bag.py` | Select a device for the plane scene and its 1 ms step. |
+| Paired DFKI `evaluate_bag.py`                 | Select a device for the plane scene and its 1 ms step.                                                              |
 
 The old `physics.newton_step.NewtonStep` and `physics.legacy.semi_implicit` imports have been removed. Use the [shared runtime](api/python.md#newton-and-zenoh) for assembled scenes. The hydrodynamic model named `legacy` denotes external forces. The passive MuJoCo viewer and the native renderer remain available. Neither advances a second state.
 
@@ -127,13 +135,13 @@ In new code, start the simulator with `uuv_mujoco.sitl.simulation` or use `uuv_m
 
 ## Compatibility policy
 
-| Status | Expectations |
-| --- | --- |
-| Experimental | Behavior and failure conditions are under evaluation. |
-| Stable | Preserve the documented calling conventions and units. |
-| Deprecated | Announce the replacement and planned retirement version. Keep testing existing calls. |
-| Legacy | Preserve the baseline commit and settings needed to reproduce earlier experiments. |
-| Removed | Identify the last supported version and the replacement. |
+| Status       | Expectations                                                                          |
+| ------------ | ------------------------------------------------------------------------------------- |
+| Experimental | Behavior and failure conditions are under evaluation.                                 |
+| Stable       | Preserve the documented calling conventions and units.                                |
+| Deprecated   | Announce the replacement and planned retirement version. Keep testing existing calls. |
+| Legacy       | Preserve the baseline commit and settings needed to reproduce earlier experiments.    |
+| Removed      | Identify the last supported version and the replacement.                              |
 
 ## Changing a public interface
 
@@ -158,14 +166,14 @@ Changes to physics equations, coordinate frames and voltage interpolation can le
 
 The [original project](https://github.com/UUV-SIM/mujoco-sim/tree/89000c154978aa106a6b4eccedf40ad01f8aa735) preserves competition control, perception and training, the previous GUI and earlier experiments. Use that commit for historical reproduction.
 
-| Previous path or behavior | Current equivalent |
-| --- | --- |
-| `uuv_mujoco/current/run_uuv_mujoco.py` | `make run` or `uuv_mujoco/run_uuv_mujoco.py` |
-| Pool with competition missions | Default BlueROV2 pool and a separate DFKI replay scene |
-| `rospkg/src/` | Build only the three message packages in `ros2/src/` |
-| Eight thrusters and competition vehicle sensor locations | Six BlueROV2 thrusters and sensor locations from MJCF |
-| Standalone fallback when ROS 2 initialization fails | Exit with an error when `--ros2` was requested explicitly |
-| Earlier physics and bridge documentation | Run `make docs-check` to check public APIs and links |
+| Previous path or behavior                                | Current equivalent                                        |
+| -------------------------------------------------------- | --------------------------------------------------------- |
+| `uuv_mujoco/current/run_uuv_mujoco.py`                   | `make run` or `uuv_mujoco/run_uuv_mujoco.py`              |
+| Pool with competition missions                           | Default BlueROV2 pool and a separate DFKI replay scene    |
+| `rospkg/src/`                                            | Build only the three message packages in `ros2/src/`      |
+| Eight thrusters and competition vehicle sensor locations | Six BlueROV2 thrusters and sensor locations from MJCF     |
+| Standalone fallback when ROS 2 initialization fails      | Exit with an error when `--ros2` was requested explicitly |
+| Earlier physics and bridge documentation                 | Run `make docs-check` to check public APIs and links      |
 
 Verify startup with `make test` and `make headless ARGS="--steps 2000"`.
 
@@ -184,7 +192,7 @@ Run with `PYTHONPATH=uuv_mujoco .venv/bin/python`. Existing actuator and battery
 entry points are unchanged. To evaluate a single motor without a simulation,
 use the same measured voltage surface and pass signed RPM between steps.
 
-~~~python
+```python
 from physics.t200 import T200
 
 motor = T200()
@@ -193,7 +201,7 @@ for pwm in (1500, 1700, 1700, 1300):
     sample = motor.step(pwm, 14.8, 0.01, rpm, immersion=1.0)
     rpm = sample.rpm
     print(rpm, sample.thrust_n, sample.reaction_torque_nm, sample.current_a, sample.power_w)
-~~~
+```
 
 The standalone axis follows native PWM. Apply mounting direction once when
 converting to a vehicle frame. The adapter handles clipping, site geometry and

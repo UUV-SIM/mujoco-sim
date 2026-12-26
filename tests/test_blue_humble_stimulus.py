@@ -2,8 +2,11 @@
 import importlib
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
+
+linux_only = pytest.mark.skipif(sys.platform != "linux", reason="tools/blue_humble/run.sh runs only on Linux")
 
 
 def test_pulse_and_interruption_schedule(monkeypatch):
@@ -20,6 +23,7 @@ def test_pulse_and_interruption_schedule(monkeypatch):
     assert stimulus.command(133, 120)[0] == [0.] * 8
 
 
+@linux_only
 @pytest.mark.parametrize("args", [("cuda", "999", "48"), ("cpu", "5", "48"), ("cpu", "60", "other")])
 def test_bad_fixture_options_fail_before_any_launch(tmp_path, args):
     result = subprocess.run(["bash", "tools/blue_humble/run.sh", str(tmp_path/"unused"), *args])
@@ -27,6 +31,7 @@ def test_bad_fixture_options_fail_before_any_launch(tmp_path, args):
     assert not (tmp_path/"unused").exists()
 
 
+@linux_only
 def test_bad_clock_rejected_before_fixture_setup(tmp_path, monkeypatch):
     monkeypatch.setenv("UUV_HUMBLE_CLOCK", "unknown")
     monkeypatch.delenv("ARDUPILOT_ROOT", raising=False)

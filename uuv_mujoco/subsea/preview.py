@@ -4,6 +4,7 @@ from __future__ import annotations
 import multiprocessing as mp
 import os
 import signal
+import sys
 from queue import Empty, Full
 from time import monotonic
 
@@ -30,7 +31,8 @@ def _worker(inbox, outbox, done):
         # The parent handles terminal interrupts and closes the camera through done.
         signal.signal(signal.SIGINT, signal.SIG_IGN)
     # All GL objects live and die on this process's main thread.
-    os.environ.setdefault("MUJOCO_GL", "egl")
+    if sys.platform == "linux":
+        os.environ.setdefault("MUJOCO_GL", "egl")
     import cv2
     import mujoco as mj
 

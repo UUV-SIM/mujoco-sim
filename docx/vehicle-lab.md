@@ -57,27 +57,27 @@ When a role has multiple candidate topics, specify `--topic attitude=/mavros/imu
 
 Use the generated `input-demo/import.json` as the version 1 template in a new folder. Remove `synthetic` for real data. Paths are relative to that folder. Keep the model and all its assets below `model/`. A prepared version 1 `vehicle.json` package with measured CSV trials also works without conversion.
 
-| Field | Required meaning |
-| --- | --- |
-| `name`, `version`, `frame` | A simple vehicle identifier, version 1 and a forward, left, up body frame (FLU). |
-| `model` | A rigid MJCF scene, fixed-joint URDF or STL/OBJ mesh. For a mesh set `scale_m` to metres per model unit, for example 0.001 for mm. |
-| `body` | Meshes need measured `mass_kg`, `com_m` and three body-aligned principal moments `inertia_kg_m2`. A single rigid URDF link may supply these via its inertial element. Supply aggregate data for multiple fixed links. For MJCF the scene defines the physical body, gravity and density. |
-| `thrusters` | Array in RC output order. Each entry declares `name`, `kind`, `pwm_sign`, `forward_sign` and `spin_sign`. For generated scenes include `pos_m` and a unit `direction` in FLU. Existing MJCF uses its actuator sites. |
-| `sensors`, `water` | Specify the pressure mount and other available sensor poses in metres and quaternion order wxyz. Supply `surface_pressure_pa`, `density_kg_m3` and `gravity_m_s2`. |
-| `profile_file`, `base_profile`, `thruster_perf_file` | Supply a starting physical profile, its key and the thrust calibration table appropriate for the motors. |
-| `train`, `holdout` | Distinct nonempty lists of trial IDs. Each ID normally resolves to `bags/ID`. Override locations in `bags` with local bag folders or files. Repeated measurements fail validation. |
+| Field                                                | Required meaning                                                                                                                                                                                                                                                                         |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`, `version`, `frame`                           | A simple vehicle identifier, version 1 and a forward, left, up body frame (FLU).                                                                                                                                                                                                         |
+| `model`                                              | A rigid MJCF scene, fixed-joint URDF or STL/OBJ mesh. For a mesh set `scale_m` to metres per model unit, for example 0.001 for mm.                                                                                                                                                       |
+| `body`                                               | Meshes need measured `mass_kg`, `com_m` and three body-aligned principal moments `inertia_kg_m2`. A single rigid URDF link may supply these via its inertial element. Supply aggregate data for multiple fixed links. For MJCF the scene defines the physical body, gravity and density. |
+| `thrusters`                                          | Array in RC output order. Each entry declares `name`, `kind`, `pwm_sign`, `forward_sign` and `spin_sign`. For generated scenes include `pos_m` and a unit `direction` in FLU. Existing MJCF uses its actuator sites.                                                                     |
+| `sensors`, `water`                                   | Specify the pressure mount and other available sensor poses in metres and quaternion order wxyz. Supply `surface_pressure_pa`, `density_kg_m3` and `gravity_m_s2`.                                                                                                                       |
+| `profile_file`, `base_profile`, `thruster_perf_file` | Supply a starting physical profile, its key and the thrust calibration table appropriate for the motors.                                                                                                                                                                                 |
+| `train`, `holdout`                                   | Distinct nonempty lists of trial IDs. Each ID normally resolves to `bags/ID`. Override locations in `bags` with local bag folders or files. Repeated measurements fail validation.                                                                                                       |
 
 A closed visual mesh can include flooded spaces. Its reported volume is provisional. Generated collision geometry uses one axis-aligned box. Confirm displacement, buoyancy, motor parameters and mass properties before interpreting the fit. Moving joints and general off-diagonal inertia tensors are outside this importer.
 
 Map each role under `topics` when more than one matching message stream is present. Use exact ROS topic names, for example `{"velocity": "/body_velocity"}`. The importer uses recorder timestamps, checks header clock offsets and rejects gaps over 0.25 s.
 
-| Role | ROS 2 message and convention |
-| --- | --- |
-| `rc-out` | `mavros_msgs/msg/RCOut` with the first N channels in the declared order, 1100–1900 μs |
-| `pressure2` | `sensor_msgs/msg/FluidPressure` in Pa at the declared mount |
-| `attitude` | `sensor_msgs/msg/Imu` with ENU orientation and angular velocity in rad/s aligned to `base_link` |
-| `battery` | `sensor_msgs/msg/BatteryState` with positive voltage in V |
-| `velocity` | `geometry_msgs/msg/TwistStamped` or `TwistWithCovarianceStamped` at the body origin in m/s. Set `velocity_frame` to `body_flu` for `base_link` or `body_frd` for `base_link_frd`. |
+| Role        | ROS 2 message and convention                                                                                                                                                      |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rc-out`    | `mavros_msgs/msg/RCOut` with the first N channels in the declared order, 1100–1900 μs                                                                                             |
+| `pressure2` | `sensor_msgs/msg/FluidPressure` in Pa at the declared mount                                                                                                                       |
+| `attitude`  | `sensor_msgs/msg/Imu` with ENU orientation and angular velocity in rad/s aligned to `base_link`                                                                                   |
+| `battery`   | `sensor_msgs/msg/BatteryState` with positive voltage in V                                                                                                                         |
+| `velocity`  | `geometry_msgs/msg/TwistStamped` or `TwistWithCovarianceStamped` at the body origin in m/s. Set `velocity_frame` to `body_flu` for `base_link` or `body_frd` for `base_link_frd`. |
 
 Custom fitting requires measured body velocity. The DFKI preset below supports a narrower observation set. A single recording cannot provide a separate holdout score.
 
@@ -114,7 +114,7 @@ The custom screen runs a 50 Hz reduced model on training windows, varying dampin
 
 ### Local ArduSub and Viser
 
-Set `ARDUPILOT_ROOT` to the ArduPilot checkout containing `build/sitl/bin/ardusub`. Each command below starts a separate local simulation using Newton SolverMuJoCo. Stop the previous session before reusing these ports. The live device is independent of the earlier screening choice. Use `--device cuda` for CUDA rigid-body integration with host-computed loads. Graph capture is enabled by default on CUDA. Use `--no-cuda-graph` to disable it.
+The default checkout is `thirdparty/ardupilot`. Set `ARDUPILOT_ROOT` to another checkout containing `build/sitl/bin/ardusub`. Each command below starts a separate local simulation using Newton SolverMuJoCo. Stop the previous session before reusing these ports. The live device is independent of the earlier screening choice. Use `--device cuda` for CUDA rigid-body integration with host-computed loads. Graph capture is enabled by default on CUDA. Use `--no-cuda-graph` to disable it.
 
 ```bash
 $p -m tools.vehicle_sitl "$out" --thruster-voltage 15.9 --check
@@ -150,12 +150,12 @@ Check `comparison/depth.svg`, `comparison/motion.csv` and `comparison/depth-resi
 
 On 2026-12-15 the implementation at `c16a965` reproduced the registered DFKI result on a Ryzen 9 9950X3D and an RTX 5080. The comparison used MuJoCo 4.1.0, Newton 1.9.0, MJWarp 4.1.0 and Warp 1.20.1. Both searches selected `z0.25_b-0.005_v1.1`. The CPU and CUDA workflows exported byte-identical motion and depth tables and the same [depth RMSE and residual plot](validation/ut27-data/follow-up/depth.svg) after CPU verification.
 
-| Check | Observation |
-| --- | --- |
-| Screen throughput, one pass | 4,050,000 vehicle steps in 39.189 s, or 103,346 per second. Timing began after CUDA graph capture and synchronization. No initial replay samples were discarded. |
-| Largest absolute difference across 27 training candidates | 0.000468 in the normalized objective and 0.000572 m in pooled 10 s depth-change RMSE. These comparisons include different sensor models. |
-| Paired 10 s regression depth-change RMSE | Standard 0.55832 m, selected 0.30075 m. The selected profile uses an initial vertical velocity estimate from preceding pressure. |
-| Selected 10 s signed depth residual | Mean −0.04328 m, absolute 95th percentile 0.70423 m over 1,200 samples. |
+| Check                                                     | Observation                                                                                                                                                      |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Screen throughput, one pass                               | 4,050,000 vehicle steps in 39.189 s, or 103,346 per second. Timing began after CUDA graph capture and synchronization. No initial replay samples were discarded. |
+| Largest absolute difference across 27 training candidates | 0.000468 in the normalized objective and 0.000572 m in pooled 10 s depth-change RMSE. These comparisons include different sensor models.                         |
+| Paired 10 s regression depth-change RMSE                  | Standard 0.55832 m, selected 0.30075 m. The selected profile uses an initial vertical velocity estimate from preceding pressure.                                 |
+| Selected 10 s signed depth residual                       | Mean −0.04328 m, absolute 95th percentile 0.70423 m over 1,200 samples.                                                                                          |
 
 The [screening table (CSV)](validation/vehicle-lab/cuda-screen.csv) and [JSON records](validation/vehicle-lab/cuda-screen.json) pair each GPU training score with its CPU reference. Differences are GPU minus CPU. To reproduce them, run both onboard commands above with the same bags. Join `fit/report.json` → `gpu_screen` to `fit/freeze.json` → `scores` by profile ID, using `prior_seeded` for `z0.00_b+0.000_v1.0`. Compare the `objective` and `horizons["10"]["relative_depth_m"][0]` fields. The [motion table](validation/ut27-data/follow-up/motion.csv) also shows remaining angular errors. These checks reproduce a prior result on reused recordings. A new vehicle requires its own measurements.
 
