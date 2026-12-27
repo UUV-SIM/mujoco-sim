@@ -61,6 +61,8 @@ jobs:
         run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_HOME/.cache/cad" --out .subsea-assets
       - name: Check changed paths
         env:
+          # Large pull requests select more tests than the default 180 s allows.
+          AGENT_TIMEOUT: "600"
           PREVIOUS: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           base="$PREVIOUS"
