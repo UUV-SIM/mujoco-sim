@@ -448,3 +448,38 @@ def test_reopen_photo_uses_selected_snapshot_receipt(tmp_path, monkeypatch):
         assert (await reopen())["jpeg"] is None
 
     asyncio.run(exercise())
+
+
+def motion_readings(setup, move, kind, payload):
+    pilot = Pilot(Mock(), None, None, None)
+    pilot.sub.read.side_effect = TimeoutError
+    pilot.expected_setup = setup
+    pilot.frame = np.r_[1., 0, 0, 0, 0, 1, 0, 0, 0, np.zeros(6)]
+    pilot.current, pilot.frames, pilot.readings, pilot.motors = move, [], [], []
+    pilot.latest[kind], pilot.arrivals[kind] = dict(payload, seq=0), time.monotonic()
+    pilot._sample()
+    return pilot.readings
+
+
+GYRO = dict(gyro_rad_s=[2, 3, 1])
+VELOCITY = dict(valid=True, velocity_frd_m_s=[-2, -3, 1])
+
+
+@pytest.mark.parametrize("move,kind,payload,expected", [
+    ("Roll R", "imu", GYRO, 1), ("Yaw R", "imu", GYRO, -3),
+    ("Forward", "dvl", VELOCITY, 1), ("Right", "dvl", VELOCITY, 2), ("Up", "dvl", VELOCITY, -3),
+])
+def test_motion_readings_use_hull_axes(move, kind, payload, expected):
+    mount = dict(AUX, kind=kind, role="primary", quaternion_wxyz=[.5]*4)
+    assert motion_readings(Setup(sensor_mounts=[mount]), move, kind, payload) == pytest.approx([expected])
+
+
+@pytest.mark.parametrize("setup", [
+    None, SimpleNamespace(), Setup(),
+    Setup(sensor_mounts=[dict(AUX, id=kind, kind=kind, quaternion_wxyz=[.5]*4) for kind in ("imu", "dvl")]),
+], ids=["none", "no-mounts-field", "empty", "auxiliary"])
+def test_motion_readings_without_primary_override_are_unchanged(setup):
+    assert motion_readings(setup, "Roll R", "imu", GYRO) == [2]
+    assert motion_readings(setup, "Yaw R", "imu", GYRO) == [-1]
+    assert motion_readings(setup, "Forward", "dvl", VELOCITY) == [-2]
+    assert motion_readings(setup, "Up", "dvl", VELOCITY) == [-1]

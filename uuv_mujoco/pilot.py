@@ -347,6 +347,15 @@ class Pilot:
             self.frame = frame
             self.last_frame = time.monotonic()
 
+    def _hull_axes(self, kind, vector):
+        """Express a primary IMU (FLU) or DVL (FRD) reading in hull axes."""
+        for mount in getattr(self.expected_setup, "sensor_mounts", ()):
+            if mount.kind == kind and mount.role == "primary":
+                w, x, y, z = mount.quaternion_wxyz
+                turned = Rotation.from_quat((x, y, z, w)).apply(vector)
+                return turned * (1, -1, -1) if kind == "dvl" else turned
+        return vector
+
     def _sample(self):
         if self.frame is None or self.current is None or self.frame[0] == self._last_sample:
             return
@@ -359,9 +368,10 @@ class Pilot:
         if self.fresh(name) and packet.get("seq") != self._last_sensor:
             self._last_sensor = packet["seq"]
             if axis < 3 and packet.get("valid"):
-                self.readings.append(packet["velocity_frd_m_s"][axis] * (-1 if axis == 2 else 1))
+                velocity = self._hull_axes("dvl", packet["velocity_frd_m_s"])
+                self.readings.append(velocity[axis] * (-1 if axis == 2 else 1))
             elif axis >= 3:
-                gyro = packet["gyro_rad_s"]
+                gyro = self._hull_axes("imu", packet["gyro_rad_s"])
                 self.readings.append(-gyro[2] if axis == 3 else gyro[0])
         try:
             output = self.sub.read("SERVO_OUTPUT_RAW", timeout=0, max_age=.6)
