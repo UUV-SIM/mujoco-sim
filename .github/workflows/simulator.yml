@@ -36,6 +36,9 @@ jobs:
           cache: false
       - name: Install the simulator
         run: make setup
+      - name: Require CUDA
+        # GPU tests skip without CUDA, so a lost GPU would pass unnoticed.
+        run: .venv/bin/python -c 'import sys, warp as wp; sys.exit(None if wp.is_cuda_available() else "CUDA is unavailable")'
       - name: Check repository automation and compile Python
         run: |
           make agent-selftest
@@ -59,8 +62,16 @@ jobs:
       - name: Prepare manufacturer CAD
         if: steps.fetch-cad.outcome == 'success'
         run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_HOME/.cache/cad" --out .subsea-assets
+      - name: Check changed paths without tests
+        # The full suite below runs these tests with CUDA visible. Pushes also run them with CUDA hidden.
+        if: github.event_name == 'pull_request'
+        env: { BASE: "${{ github.event.pull_request.base.sha }}" }
+        run: make agent-review
       - name: Check changed paths
+        if: github.event_name != 'pull_request'
         env:
+          # Large pull requests select more tests than the default 180 s allows.
+          AGENT_TIMEOUT: "600"
           PREVIOUS: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           base="$PREVIOUS"
@@ -90,6 +101,7 @@ jobs:
           path: |
             .agent-local/results/selftest.json
             .agent-local/results/build.json
+            .agent-local/results/review.json
             .agent-local/results/check.json
             .agent-local/results/pytest.xml
           if-no-files-found: warn

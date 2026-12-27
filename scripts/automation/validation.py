@@ -149,6 +149,19 @@ class Checks:
         self.run(PYTHON, f"{AUTOMATION}/measure.py", *args, root=root, timeout=1800,
                  env={"UUV_EVIDENCE_DIR": str(LOCAL / "benchmarks")})
 
+    def syntax(self, paths, root):
+        """Parse changed shell, YAML and JavaScript files."""
+        for name in paths:
+            f = root / name
+            if not f.is_file() or f.is_symlink():
+                continue
+            if f.suffix in (".sh", ".bash"):
+                self.run("bash", "-n", f, root=root)
+            if f.suffix in (".yml", ".yaml"):
+                self.run(PYTHON, "-c", "import yaml,sys; list(yaml.safe_load_all(open(sys.argv[1])))", f, root=root)
+            if f.suffix == ".js" and shutil.which("node"):
+                self.run("node", "--check", f, root=root)
+
     def selected(self, paths, *, root=ROOT, quick=False, base="HEAD", publish=False, tests_only=False):
         scope = plan(paths, quick=quick)
         self.record.update(paths=paths, **scope)
@@ -161,16 +174,7 @@ class Checks:
         errors = inspect_files(root, paths)
         if errors:
             raise ValueError("\n".join(errors[:30]))
-        for name in paths:
-            f = root / name
-            if not f.is_file() or f.is_symlink():
-                continue
-            if f.suffix in (".sh", ".bash"):
-                self.run("bash", "-n", f, root=root)
-            if f.suffix in (".yml", ".yaml"):
-                self.run(PYTHON, "-c", "import yaml,sys; list(yaml.safe_load_all(open(sys.argv[1])))", f, root=root)
-            if f.suffix == ".js" and shutil.which("node"):
-                self.run("node", "--check", f, root=root)
+        self.syntax(paths, root)
         if "selftest" in actions or not paths:
             self.selftest(root, quick)
         if "environment" in actions:
