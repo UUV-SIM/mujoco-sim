@@ -1,5 +1,6 @@
 """Engine dispatch, converted geometry and wall-clock reporting contracts."""
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -55,6 +56,65 @@ def test_default_steps_once_and_no_mjcf_sensor_fallback(simulator):
     assert run.data.time == pytest.approx(.0005)
     assert plant.steps == 1
     assert plant.data.time.numpy()[0] == pytest.approx(run.data.time)
+
+
+# World twist: forward, lateral, heave [m/s], roll, pitch, yaw [rad/s].
+@pytest.mark.parametrize("name, yaw_rate, axis, extra", [
+    ("HEAVE_EXTRA_DAMPING_N_PER_MPS", 0., 2, -10. * .2),
+    ("HYDRO_PITCH_MOMENT_COEFF", 0., 4, 10. * .5**2),
+    ("HYDRO_VERTICAL_LIFT_COEFF", 0., 2, 10. * .5**2),
+    ("HYDRO_YAWRATE_HEAVE_POS_COEFF", .4, 2, -10. * .5 * .4),
+    ("HYDRO_YAWRATE_HEAVE_NEG_COEFF", -.4, 2, 10. * .5 * .4),
+])
+def test_host_only_hull_override_selects_host_loads(simulator, monkeypatch, name, yaw_rate, axis, extra):
+    def first_step():
+        run = simulator()
+        run.data.qpos[2] = -2.
+        run.data.qvel[:6] = .5, 0., .2, 0., 0., yaw_rate
+        mj.mj_forward(run.model, run.data)
+        run.steps.run_step(False, publish_ros=False)
+        assert run.data.time == pytest.approx(run.model.opt.timestep)
+        base = mj.mj_name2id(run.model, mj.mjtObj.mjOBJ_BODY, "base_link")
+        return run.steps.step_runtime.mujoco.resident_loads, run.data.xfrc_applied[base].copy()
+
+    resident, plain = first_step()
+    assert resident
+    monkeypatch.setenv("UUV_" + name, "10")
+    resident, loaded = first_step()
+    assert not resident
+    expected = np.zeros(6)
+    expected[axis] = extra
+    np.testing.assert_allclose(loaded - plain, expected, atol=1e-4)
+
+
+def test_direct_resident_hull_still_rejects_host_only_terms(simulator, monkeypatch):
+    from physics.warp_vehicle_hull import WarpVehicleHull
+    from sim.runtime import runner_step_setup
+
+    seen, choose = [], runner_step_setup._host_loads
+
+    def record(args, physics):
+        seen.append(physics.underwater_wrench_runtime)
+        return choose(args, physics)
+
+    monkeypatch.setattr(runner_step_setup, "_host_loads", record)
+    monkeypatch.setenv("UUV_HEAVE_EXTRA_DAMPING_N_PER_MPS", "10")
+    simulator()
+    with pytest.raises(ValueError, match="Unsupported Warp hull features: heave_extra_damping_n_per_mps$"):
+        WarpVehicleHull(seen[0], np.array([0]), "cpu")
+
+
+def test_thrust_curves_without_current_use_host_loads(simulator, tmp_path):
+    source = SCENES.parent / "config/thruster_performance.json"
+    payload = json.loads(source.read_text())
+    for curve in payload["curves"]:
+        curve.pop("current_a", None)
+    path = tmp_path / "thrust_only.json"
+    path.write_text(json.dumps(payload))
+    run = simulator("--thruster-perf-file", str(path))
+    assert not run.steps.step_runtime.mujoco.resident_loads
+    run.steps.run_step(False, publish_ros=False)
+    assert run.data.time == pytest.approx(run.model.opt.timestep)
 
 
 def test_dfki_plane_contact_and_guard_against_wrong_floor():

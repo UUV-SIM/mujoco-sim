@@ -197,6 +197,18 @@ def _reaction(ids: wp.array(dtype=int), pose: wp.array(dtype=wp.transform), forc
     output[world] = wp.quat_rotate(wp.transform_get_rotation(pose[ids[world]]), result)
 
 
+def unsupported_t200_features(actuator) -> list[str]:
+    """Name why this thruster runtime needs host loads, as the construction errors."""
+    unsupported = []
+    if actuator.surface_height_sampler is not None:
+        unsupported.append("dynamic surface sampler is not supported by WarpT200")
+    perf = actuator.perf_cfg
+    if not perf.get("active") or not perf.get("direct") or any(k not in perf for k in
+            ("rpm_surface", "force_surface", "current_surface", "voltage_grid", "pwm")):
+        unsupported.append("WarpT200 requires measured direct RPM, force and current surfaces")
+    return unsupported
+
+
 class WarpT200:
     """T200 array in actuator-index order, retaining device state across calls.
 
@@ -208,12 +220,10 @@ class WarpT200:
         ids = np.asarray(hull_ids)
         if ids.ndim != 1 or ids.dtype != np.int32 or not len(ids) or len(np.unique(ids)) != len(ids) or np.any(ids < 0):
             raise ValueError("expected unique nonnegative int32 hull IDs")
-        if actuator.surface_height_sampler is not None:
-            raise ValueError("dynamic surface sampler is not supported by WarpT200")
+        unsupported = unsupported_t200_features(actuator)
+        if unsupported:
+            raise ValueError(unsupported[0])
         perf = actuator.perf_cfg
-        if not perf.get("active") or not perf.get("direct") or any(k not in perf for k in
-                ("rpm_surface", "force_surface", "current_surface", "voltage_grid", "pwm")):
-            raise ValueError("WarpT200 requires measured direct RPM, force and current surfaces")
         stride = actuator.model.nu
         pairs = sorted(((name, actuator.actuator_ids.get(name, -1)) for name in actuator.all_thruster_names),
                        key=lambda item: item[1])

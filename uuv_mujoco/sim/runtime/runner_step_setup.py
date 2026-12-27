@@ -203,9 +203,12 @@ def _host_loads(args, physics):
     if (getattr(args, "external_scene", False) or getattr(wrench, "coupled_inertia", None) is not None
             or wrench.cpu_fluid is not None):
         return True
-    if (not wrench.use_custom_hydrodynamics or wrench.model.opt.density or wrench.model.opt.viscosity
-            or actuator.surface_height_sampler is not None or not actuator.perf_cfg.get("active")
-            or not actuator.perf_cfg.get("direct")):
+    if not wrench.use_custom_hydrodynamics or wrench.model.opt.density or wrench.model.opt.viscosity:
+        return True
+    # The resident kernels name what they cannot evaluate; host loads keep it.
+    from physics.warp_t200 import unsupported_t200_features
+    from physics.warp_vehicle_hull import unsupported_hull_features
+    if unsupported_t200_features(actuator) or unsupported_hull_features(wrench):
         return True
     if setup is not None:
         return args.profile.startswith("bluerov2_dfki_")

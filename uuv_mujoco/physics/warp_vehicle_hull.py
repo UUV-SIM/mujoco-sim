@@ -153,6 +153,28 @@ def resident_hull(runtime, ids, device, motors, errors):
     return WarpVehicleHull(runtime, ids, device)
 
 
+def unsupported_hull_features(runtime) -> list[str]:
+    """Name the active hull terms of this wrench runtime that only host loads evaluate."""
+    hyd, hs = runtime.hydrodynamics, runtime.hydrostatic
+    unsupported = []
+    for key in ("distributed_hydrodynamics", "full_matrix_hydrodynamics", "free_surface", "state_coefficient_scaler"):
+        if getattr(getattr(hyd, key, None), "active", False):
+            unsupported.append(key)
+    for key in ("cfd_dynamic_wrench_enabled", "residual_hydro_active", "fossen_residual_active",
+                "fossen_residual_added_mass_active"):
+        if getattr(hyd, key, False):
+            unsupported.append(key)
+    for key in ("hydro_pitch_moment_coeff", "hydro_vertical_lift_coeff", "hydro_yawrate_heave_pos_coeff",
+                "hydro_yawrate_heave_neg_coeff", "heave_extra_damping_n_per_mps"):
+        if abs(getattr(hyd, key, 0.0)) > 1e-9:
+            unsupported.append(key)
+    if hyd.current_field_runtime.field.config.active:
+        unsupported.append("current_field")
+    if hs.active_body_components or hs.active_buoyancy_points or hs.hydrostatic_restoring_active:
+        unsupported.append("weighted or restoring hydrostatics")
+    return unsupported
+
+
 class WarpVehicleHull:
     """Add supported CPU-model hull loads on one Warp device per Newton world.
 
@@ -176,26 +198,11 @@ class WarpVehicleHull:
             raise ValueError("Warp hull requires custom hydrodynamics")
         if runtime.model.opt.density or runtime.model.opt.viscosity:
             raise ValueError("Warp hull requires native fluid forces disabled")
-        unsupported = []
-        for key in ("distributed_hydrodynamics", "full_matrix_hydrodynamics", "free_surface", "state_coefficient_scaler"):
-            if getattr(getattr(hyd, key, None), "active", False):
-                unsupported.append(key)
-        for key in ("cfd_dynamic_wrench_enabled", "residual_hydro_active", "fossen_residual_active",
-                    "fossen_residual_added_mass_active"):
-            if getattr(hyd, key, False):
-                unsupported.append(key)
-        for key in ("hydro_pitch_moment_coeff", "hydro_vertical_lift_coeff", "hydro_yawrate_heave_pos_coeff",
-                    "hydro_yawrate_heave_neg_coeff", "heave_extra_damping_n_per_mps"):
-            if abs(getattr(hyd, key, 0.0)) > 1e-9:
-                unsupported.append(key)
         self.dynamics = model = getattr(hyd, "hull_dynamics", None) or HullDynamics.resolve(runtime)
         if self._coupled != (model.coupled is not None) or self._coupled != (runtime.cpu_fluid is not None):
             raise ValueError("Resident load law does not match the bound hull")
         added = model.added_mass_diag
-        if hyd.current_field_runtime.field.config.active:
-            unsupported.append("current_field")
-        if hs.active_body_components or hs.active_buoyancy_points or hs.hydrostatic_restoring_active:
-            unsupported.append("weighted or restoring hydrostatics")
+        unsupported = unsupported_hull_features(runtime)
         if unsupported:
             raise ValueError("Unsupported Warp hull features: " + ", ".join(unsupported))
         self.added_mass_active = bool(np.any(added))
