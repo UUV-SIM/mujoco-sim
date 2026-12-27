@@ -1,5 +1,11 @@
 # UT27 supplementary material
 
+- **Current article** — [Rev11 PDF](rev11/main.pdf) · [Source and five supplements](rev11/README.md)
+- [Rev10 PDF](rev10/main.pdf) · [Source and five supplements](rev10/README.md)
+- [Rev9 PDF](rev9/main.pdf) (historical manuscript only)
+
+## Earlier supplementary material
+
 This public subset includes three PDFs, five aggregate tables and the protocol and results for Figure 13. The raw recordings, per-run traces, masks, checkpoints and other supporting files mentioned in the supplements are outside this subset. The tables alone cannot reproduce the trials.
 
 - [Methods](methods.pdf) describes the immersed vehicle model, propulsion and calibration.

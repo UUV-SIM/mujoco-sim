@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="179.916667mm" height="64.911111mm" viewBox="0 0 510 184" stroke-linecap="round" stroke-linejoin="round">
+  <title>ArduSub station timing</title>
+  <rect width="100%" height="100%" fill="#fff" />
+  <circle cx="8" cy="7" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <text x="15" y="10" font-size="8.5" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">Native CPU</text>
+  <path d="M97.7 7 L101 3.7 L104.3 7 L101 10.3 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <text x="109" y="10" font-size="8.5" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">Warp CUDA (GPU)</text>
+  <path d="M226 7 L245 7" stroke="#444C55" stroke-width="0.68" fill="none" stroke-linecap="butt" />
+  <path d="M226 3.2 L226 10.8" stroke="#444C55" stroke-width="0.68" fill="none" stroke-linecap="butt" />
+  <path d="M245 3.2 L245 10.8" stroke="#444C55" stroke-width="0.68" fill="none" stroke-linecap="butt" />
+  <circle cx="235.5" cy="7" r="2.4" fill="#384351" stroke="#fff" stroke-width=".4" />
+  <text x="252" y="10" font-size="8.5" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">Median and range of three runs</text>
+  <path d="M426 7 L442 7" stroke="#59616A" stroke-width="0.8" fill="none" stroke-dasharray="4.3 2.5" stroke-linecap="butt" />
+  <text x="448" y="10" font-size="8.5" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">Compute limits</text>
+  <text x="3" y="28" font-size="8.25" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">Cumulative load</text>
+  <text x="85" y="28" font-size="8.25" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">Solver</text>
+  <text x="159" y="28" font-size="8.8" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">(a)  P99 time (ms)</text>
+  <path d="M118.692308 35 L118.692308 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="113.692308" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0.5</text>
+  <path d="M145.461538 35 L145.461538 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="140.461538" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0.7</text>
+  <path d="M172.230769 35 L172.230769 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="167.230769" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0.9</text>
+  <path d="M199 35 L199 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="194" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">1.1</text>
+  <path d="M118.692308 35 L118.692308 166" stroke="#59616A" stroke-width="0.8" fill="none" stroke-dasharray="4.3 2.5" stroke-linecap="butt" />
+  <text x="265.5" y="28" font-size="8.8" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">(b)  Over 0.5 ms (%)</text>
+  <path d="M222 35 L222 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="220" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0</text>
+  <path d="M239.4 35 L239.4 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="235.4" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">10</text>
+  <path d="M256.8 35 L256.8 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="252.8" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">20</text>
+  <path d="M274.2 35 L274.2 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="270.2" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">30</text>
+  <path d="M291.6 35 L291.6 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="287.6" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">40</text>
+  <path d="M309 35 L309 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="305" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">50</text>
+  <path d="M223.74 35 L223.74 166" stroke="#59616A" stroke-width="0.8" fill="none" stroke-dasharray="4.3 2.5" stroke-linecap="butt" />
+  <text x="375.5" y="28" font-size="8.8" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">(c)  Late on grid (%)</text>
+  <path d="M332 35 L332 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="330" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0</text>
+  <path d="M349.4 35 L349.4 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="345.4" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">20</text>
+  <path d="M366.8 35 L366.8 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="362.8" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">40</text>
+  <path d="M384.2 35 L384.2 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="380.2" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">60</text>
+  <path d="M401.6 35 L401.6 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="397.6" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">80</text>
+  <path d="M419 35 L419 166" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="413" y="178.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">100</text>
+  <text x="446" y="28" font-size="8.25" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">RTF</text>
+  <text x="486" y="23" font-size="8" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">RGB</text>
+  <text x="486" y="31" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">images/s</text>
+  <path d="M3 35 L507 35" stroke="#333A40" stroke-width="0.68" fill="none" stroke-linecap="butt" />
+  <text x="3" y="54" font-size="8" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">Base</text>
+  <text x="85" y="46.85" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">Native CPU</text>
+  <path d="M120.786491 44.25 L121.967657 44.25" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M120.786491 40.300000 L120.786491 48.200000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M121.967657 40.300000 L121.967657 48.200000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="120.916322" cy="44.25" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <path d="M226.4834 44.25 L228.4003 44.25" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M226.4834 40.300000 L226.4834 48.200000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M228.4003 40.300000 L228.4003 48.200000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="227.046" cy="44.25" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <path d="M337.1707 44.25 L337.39835 44.25" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M337.1707 40.300000 L337.1707 48.200000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M337.39835 40.300000 L337.39835 48.200000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="337.307" cy="44.25" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <text x="446" y="46.85" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">1.000</text>
+  <text x="486" y="46.85" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">—</text>
+  <text x="85" y="60.85" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">Warp CUDA</text>
+  <path d="M142.915022 58.25 L143.019115 58.25" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M142.915022 54.300000 L142.915022 62.200000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M143.019115 54.300000 L143.019115 62.200000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M139.832748 58.25 L142.982748 55.1 L146.132748 58.25 L142.982748 61.4 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <path d="M256.9421 58.25 L257.7048 58.25" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M256.9421 54.300000 L256.9421 62.200000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M257.7048 54.300000 L257.7048 62.200000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M253.911 58.25 L257.061 55.1 L260.211 58.25 L257.061 61.4 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <path d="M390.69745 58.25 L392.494 58.25" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M390.69745 54.300000 L390.69745 62.200000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M392.494 54.300000 L392.494 62.200000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M387.84035 58.25 L390.99035 55.1 L394.14035 58.25 L390.99035 61.4 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <text x="446" y="60.85" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">1.000</text>
+  <text x="486" y="60.85" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">—</text>
+  <path d="M3 67.75 L507 67.75" stroke="#AEB7BE" stroke-width="0.42" fill="none" stroke-linecap="butt" />
+  <text x="3" y="86.75" font-size="8" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">+ Ping360</text>
+  <text x="85" y="79.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">Native CPU</text>
+  <path d="M122.877156 77 L125.917873 77" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M122.877156 73.050000 L122.877156 80.950000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M125.917873 73.050000 L125.917873 80.950000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="125.909065" cy="77" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <path d="M230.9175 77 L231.6164 77" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M230.9175 73.050000 L230.9175 80.950000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M231.6164 73.050000 L231.6164 80.950000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="231.5729" cy="77" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <path d="M341.35395 77 L342.1906 77" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M341.35395 73.050000 L341.35395 80.950000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M342.1906 73.050000 L342.1906 80.950000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="341.42935" cy="77" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <text x="446" y="79.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">1.000</text>
+  <text x="486" y="79.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">—</text>
+  <text x="85" y="93.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">Warp CUDA</text>
+  <path d="M143.181215 91 L147.25149 91" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M143.181215 87.050000 L143.181215 94.950000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M147.25149 87.050000 L147.25149 94.950000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M140.440543 91 L143.590543 87.85 L146.740543 91 L143.590543 94.15 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <path d="M256.8899 91 L257.3075 91" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M256.8899 87.050000 L256.8899 94.950000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M257.3075 87.050000 L257.3075 94.950000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M253.882 91 L257.032 87.85 L260.182 91 L257.032 94.15 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <path d="M390.41615 91 L395.3447 91" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M390.41615 87.050000 L390.41615 94.950000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M395.3447 87.050000 L395.3447 94.950000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M389.80075 91 L392.95075 87.85 L396.10075 91 L392.95075 94.15 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <text x="446" y="93.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">1.000</text>
+  <text x="486" y="93.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">—</text>
+  <path d="M3 100.5 L507 100.5" stroke="#AEB7BE" stroke-width="0.42" fill="none" stroke-linecap="butt" />
+  <text x="3" y="119.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">+ RGB camera</text>
+  <text x="85" y="112.35" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">Native CPU</text>
+  <path d="M126.675843 109.75 L134.159236 109.75" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M126.675843 105.800000 L126.675843 113.700000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M134.159236 105.800000 L134.159236 113.700000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="131.569032" cy="109.75" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <path d="M232.266 109.75 L233.9741 109.75" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M232.266 105.800000 L232.266 113.700000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M233.9741 105.800000 L233.9741 113.700000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="232.9765" cy="109.75" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <path d="M342.38635 109.75 L344.69765 109.75" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M342.38635 105.800000 L342.38635 113.700000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M344.69765 105.800000 L344.69765 113.700000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="344.3801" cy="109.75" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <text x="446" y="112.35" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">1.000</text>
+  <text x="495" y="112.35" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="end">17.63</text>
+  <text x="85" y="126.35" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">Warp CUDA</text>
+  <path d="M145.258292 123.75 L147.281645 123.75" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M145.258292 119.800000 L145.258292 127.700000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M147.281645 119.800000 L147.281645 127.700000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M142.57377 123.75 L145.72377 120.6 L148.87377 123.75 L145.72377 126.9 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <path d="M259.6652 123.75 L259.9436 123.75" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M259.6652 119.800000 L259.6652 127.700000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M259.9436 119.800000 L259.9436 127.700000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M256.7559 123.75 L259.9059 120.6 L263.0559 123.75 L259.9059 126.9 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <path d="M396.0494 123.75 L398.25195 123.75" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M396.0494 119.800000 L396.0494 127.700000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M398.25195 119.800000 L398.25195 127.700000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M393.8854 123.75 L397.0354 120.6 L400.1854 123.75 L397.0354 126.9 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <text x="446" y="126.35" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">1.000</text>
+  <text x="495" y="126.35" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="end">17.70</text>
+  <path d="M3 133.25 L507 133.25" stroke="#AEB7BE" stroke-width="0.42" fill="none" stroke-linecap="butt" />
+  <text x="3" y="152.25" font-size="8" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">+ Viewer</text>
+  <text x="85" y="145.1" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">Native CPU</text>
+  <path d="M185.331872 142.5 L192.194179 142.5" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M185.331872 138.550000 L185.331872 146.450000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M192.194179 138.550000 L192.194179 146.450000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="186.233794" cy="142.5" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <path d="M275.9052 142.5 L277.1435 142.5" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M275.9052 138.550000 L275.9052 146.450000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M277.1435 138.550000 L277.1435 146.450000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="276.8825" cy="142.5" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <path d="M401.9828 142.5 L405.11335 142.5" stroke="#005590" stroke-width="0.82" fill="none" />
+  <path d="M401.9828 138.550000 L401.9828 146.450000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M405.11335 138.550000 L405.11335 146.450000" stroke="#005590" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <circle cx="403.52415" cy="142.5" r="2.4" fill="#005590" stroke="#fff" stroke-width="0.5" />
+  <text x="446" y="145.1" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">1.000</text>
+  <text x="495" y="145.1" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="end">9.23</text>
+  <text x="85" y="159.1" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">Warp CUDA</text>
+  <path d="M182.705423 156.5 L189.257152 156.5" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M182.705423 152.550000 L182.705423 160.450000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M189.257152 152.550000 L189.257152 160.450000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M184.693402 156.5 L187.843402 153.35 L190.993402 156.5 L187.843402 159.65 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <path d="M297.6233 156.5 L299.7606 156.5" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M297.6233 152.550000 L297.6233 160.450000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M299.7606 152.550000 L299.7606 160.450000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M295.5173 156.5 L298.6673 153.35 L301.8173 156.5 L298.6673 159.65 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <path d="M419 156.5 L419 156.5" stroke="#B2430A" stroke-width="0.82" fill="none" />
+  <path d="M419 152.550000 L419 160.450000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M419 152.550000 L419 160.450000" stroke="#B2430A" stroke-width="0.65" fill="none" stroke-linecap="butt" />
+  <path d="M415.85 156.5 L419 153.35 L422.15 156.5 L419 159.65 Z" stroke="#FFFFFF" stroke-width="0.56" fill="#B2430A" />
+  <text x="446" y="159.1" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="middle">0.914</text>
+  <text x="495" y="159.1" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33" text-anchor="end">9.24</text>
+  <path d="M3 166 L507 166" stroke="#333A40" stroke-width="0.68" fill="none" stroke-linecap="butt" />
+</svg>

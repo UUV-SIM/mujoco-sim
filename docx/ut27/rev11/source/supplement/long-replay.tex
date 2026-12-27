@@ -1,0 +1,209 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,booktabs,xcolor,fancyhdr}
+\usepackage[left=20mm,right=20mm,top=23mm,bottom=22mm,headheight=15pt,headsep=7mm,footskip=11mm]{geometry}
+\usepackage[expansion=false]{microtype}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Open-loop replay of the six-thruster BlueROV2 Standard},pdfauthor={UUV-SIM}}
+\definecolor{sea}{HTML}{075B65}
+\definecolor{ink}{HTML}{172D40}
+\usepackage{colortbl}
+% Full-width booktabs rules and quiet serif headings for numerical comparisons.
+\definecolor{ruleink}{HTML}{67848D}
+\newcommand{\Column}[1]{{\color{sea}\bfseries #1}}
+\newcommand{\PrepareTable}[1]{%
+ \setlength{\heavyrulewidth}{.85pt}\setlength{\lightrulewidth}{.42pt}%
+ \setlength{\aboverulesep}{2.5pt}\setlength{\belowrulesep}{2.7pt}%
+ \renewcommand{\arraystretch}{#1}\arrayrulecolor{ruleink}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\bfseries\color{sea}UUV-SIM\quad /\quad REPLAY SUPPLEMENT}
+\fancyhead[R]{\small\sffamily\color{ink}Historical replay\enspace $\cdot$\enspace Native CPU and Warp CUDA}
+\fancyfoot[L]{\small\sffamily\color{sea}Open-loop replay\quad /\quad One previously studied serpentine recording}
+\fancyfoot[R]{\small\sffamily\bfseries\thepage\enspace /\enspace 4}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\renewcommand{\arraystretch}{1.075}
+\newcommand{\heading}[2]{{\sffamily\bfseries\fontsize{20}{23}\selectfont\color{sea}#1\quad\color{ink}#2\par}\vspace{1mm}}
+\newcommand{\sub}[1]{\par\vspace{1.5mm}{\large\sffamily\bfseries\color{sea}#1\par}\nopagebreak}
+\newcommand{\lead}[1]{\textsf{\textbf{\color{sea}#1}}\enspace}
+\begin{document}
+\color{ink}
+\heading{1}{What the four configurations share}
+We replayed a recorded motor sequence in still water with full immersion. Each run began from the recorded release state. After release, the vehicle evolved without feedback, tether forces or measured state corrections. We held all calibration parameters fixed.
+
+\sub{From six motor channels to a common input}
+Recorded motor outputs and bus voltage drove a nominal T200 reconstruction. At each restart we initialized the rotors from rest using one second of prior motor history. The first update at release used 0.5~ms and later updates used 12.5~ms. Each 80~Hz force vector lasted 25 integration steps at 2~kHz. The motor axes and lever arms gave the body force and moment about the center of mass (COM), with no extra shaft moment. Effective loads depend on the fluid model.
+
+The UUV-SIM replay input used the body origin, a scalar-first quaternion, origin velocity and body angular rates. The adapter converts the quaternion to scalar-last order for Newton. Stonefish used the COM, a scalar-last quaternion and world-frame velocities. The COM lies 11~mm above the origin. Both models use a dry mass of 10.012~kg and principal inertias of $(0.099,0.178,0.269)$~kg\,m$^2$.
+
+\sub{Frozen coefficients and their provenance}
+{\small
+\begingroup\PrepareTable{1.22}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Quantity} & \Column{UUV-SIM calibrated} & \Column{Stonefish fitted} & \Column{Unfitted}\\
+\midrule
+Load multiplier & 1.235733 & 0.73258158 & 1\\
+Linear damping (N\,s/m) & $(0,0,0)$ & $(0,60,16.86046)$ & $(0,0,0)$\\
+Angular damping (N\,m\,s/rad) & $(3,2.67163,2.22409)$ & $(3,4,0.873151)$ & $(0,0,0)$\\
+Buoyancy / weight & 0.987027 & 0.98933577 & 1\\
+Restoring arm (mm) & $(5.701,0,45.202)$ & $(-4.95135,3.08596,35)$ & $(0,0,20)$\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup\par}
+{\small Values are rounded to the precision of the archived methods. Multipliers scale UUV-SIM pressure and shear or Stonefish native drag. Damping denotes supplemental terms in body-axis order. \par}
+
+\lead{UUV-SIM.}Newton~1.9.0 used the fully immersed hull model with 59,004 facets, coupled added inertia, disk, wake and circulation terms. The native MuJoCo CPU solver used host loads. The GPU evaluated loads in Warp and integrated motion with MuJoCo Warp on CUDA. A fit on six random and circular starts supplied the load scale, three rotational coefficients and lift. Sealed volumes set the restoring moment. The 96.9435~N replay lift differs from the live unladen trim.
+
+\lead{Stonefish 1.5.0.}Both configurations used 42 external parts and added mass. The unfitted case used eleven zero fit coordinates. The fit used the first 3~s of random starts 1, 7, 14 and circular starts 2, 8, 12. Two bounded Gauss--Newton rounds scored 27 proposals at 10~Hz on rotation, pressure depth, supported horizontal position and yaw rate. Proposal 25 (indices 0--26) minimized the regularized robust loss. The fit lowered the loss from 0.8472 at zero to 0.3083.
+
+\sub{How we score a horizon}
+We exclude time zero and the first-step audit. For axis $a$, release $i$ and positive 10~Hz times $T_{ia}$ through the horizon, let $e_{ia}(t)$ denote prediction minus observation. We give each of the $n$ releases equal weight,
+\[
+  \mathrm{RMSE}_a=\left[\frac1n\sum_{i=1}^n\frac1{|T_{ia}|}
+  \sum_{t\in T_{ia}} e_{ia}(t)^2\right]^{1/2}.
+\]
+Body-frame COM surge and sway require two finite reference samples bracketing the time within a 12.1~ms span. Depth is positive down at the Bar30 site $(-0.15,0.04,0.0925)$~m from the origin. Subtract initial depth from each series. Use $xyz$ Euler angles. Wrap roll and pitch differences to $\pm180^\circ$. Unwrap each yaw series before subtracting its initial heading to retain full turns.
+
+\newpage
+\heading{2}{Twelve releases from the same drive}
+Each 30~s replay used 60,000 steps. We reset at offsets 0, 40, 70, 100, 130, 160, 190, 220, 250, 280, 310 and 340~s. We used the first archived repeat where available. The first three blocks show cumulative RMSE from each release. The last two change the time mask or the included starts. Depth is relative and yaw is cumulative.
+
+\begingroup\small
+\begingroup\PrepareTable{1.087}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Configuration}&\Column{Surge}&\Column{Sway}&\Column{Depth}&\Column{Roll}&\Column{Pitch}&\Column{Yaw}\\
+& m/s & m/s & cm & deg & deg & deg\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\makebox[0pt][l]{\textbf{5 s}\hspace{1em}\footnotesize 536 velocity pairs across 600 times}}\\[1pt]
+UUV-SIM CPU & 0.04104 & 0.04782 & 13.48 & 12.74 & 6.67 & 11.42\\
+UUV-SIM GPU & 0.04104 & 0.04782 & 13.48 & 12.74 & 6.67 & 11.42\\
+Stonefish fitted & 0.04529 & 0.05857 & 9.95 & 12.42 & 9.26 & 9.39\\
+Stonefish unfitted & 0.12259 & 0.04861 & 10.64 & 37.42 & 11.01 & 12.25\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\makebox[0pt][l]{\textbf{10 s}\hspace{1em}\footnotesize 1,052 velocity pairs across 1,200 times}}\\[1pt]
+UUV-SIM CPU & 0.04261 & 0.04137 & 24.06 & 11.79 & 7.64 & 16.61\\
+UUV-SIM GPU & 0.04261 & 0.04137 & 24.05 & 11.79 & 7.64 & 16.61\\
+Stonefish fitted & 0.06199 & 0.05488 & 23.68 & 11.58 & 9.99 & 13.89\\
+Stonefish unfitted & 0.13725 & 0.04318 & 34.29 & 36.53 & 14.63 & 18.67\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\makebox[0pt][l]{\textbf{30 s}\hspace{1em}\footnotesize 3,281 velocity pairs across 3,600 times}}\\[1pt]
+UUV-SIM CPU & 0.05866 & 0.05251 & 67.90 & 13.08 & 7.97 & 74.36\\
+UUV-SIM GPU & 0.05866 & 0.05251 & 67.90 & 13.08 & 7.97 & 74.36\\
+Stonefish fitted & 0.06736 & 0.05813 & 86.66 & 12.60 & 12.18 & 97.12\\
+Stonefish unfitted & 0.13684 & 0.05460 & 115.45 & 39.38 & 18.11 & 136.59\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\makebox[0pt][l]{\textbf{Before the first exit in each group of four}\hspace{1em}\footnotesize 2,608 velocity pairs across 2,846 times}}\\[1pt]
+UUV-SIM CPU & 0.04890 & 0.04916 & 39.46 & 11.30 & 7.52 & 25.74\\
+UUV-SIM GPU & 0.04890 & 0.04916 & 39.46 & 11.30 & 7.52 & 25.74\\
+Stonefish fitted & 0.06495 & 0.05291 & 51.06 & 10.69 & 10.42 & 36.40\\
+Stonefish unfitted & 0.13784 & 0.05168 & 107.53 & 34.57 & 15.82 & 36.33\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\makebox[0pt][l]{\textbf{30 s without the 220 s start}\hspace{1em}\footnotesize 2,998 velocity pairs across 3,300 times}}\\[1pt]
+UUV-SIM CPU & 0.04975 & 0.04909 & 51.38 & 12.35 & 7.71 & 29.25\\
+UUV-SIM GPU & 0.04975 & 0.04909 & 51.38 & 12.35 & 7.71 & 29.25\\
+Stonefish fitted & 0.06731 & 0.05447 & 65.97 & 12.10 & 11.58 & 41.49\\
+Stonefish unfitted & 0.13872 & 0.05250 & 115.99 & 39.13 & 16.44 & 41.61\\
+\arrayrulecolor{ink}\bottomrule\end{tabular*}\endgroup\endgroup\par
+
+\sub{Why the horizon and release matter}
+\lead{Depth and roll.}At 5~s both Stonefish configurations had smaller depth errors than either UUV-SIM device. At 30~s UUV-SIM had lower pooled errors on all six axes than unfitted Stonefish and on five than fitted Stonefish. Fitted Stonefish retained lower roll error. UUV-SIM CPU had lower depth error than fitted Stonefish on 11 of 12 starts at 30~s, up from 2 of 12 at 5~s.
+
+\lead{Fitting trade-offs.}At 30~s the fitted Stonefish reduced five pooled errors relative to its unfitted counterpart. Sway increased from 0.05460 to 0.05813~m/s. Under the shared pre-exit mask, fitted Stonefish also had slightly larger yaw error ($36.40^\circ$ versus $36.33^\circ$).
+
+\lead{Tank boundary.}We stopped the common window strictly before the earliest predicted COM crossing in each quartet. The bounds are $|x|<9.5$~m, $|y|<11.5$~m and $-7.5<z<-0.5$~m. CPU, GPU, fitted and unfitted runs crossed on 4, 4, 5 and 1 starts. Adding fitted Stonefish reduced the three-way mask from 3,008 to 2,846 times. Full windows include extrapolation.
+
+\lead{Heading.}For each UUV-SIM implementation, we divided the squared 30~s yaw RMSE for the 220~s release by the sum of the twelve squared release RMSEs. This share was 85.81\% on both devices. The 220~s release alone gave $238.61^\circ$ yaw RMSE on CPU. Omitting it reduced the pooled value from $74.36^\circ$ to $29.25^\circ$. The primary scores keep this release.
+
+\newpage
+\heading{3}{One launch without resets}
+The continuous replay starts at offset zero. Its first 2,400 force updates match the first short release. The full input contains 30,672 updates for 766,800 integration steps. Each row reports cumulative RMSE from this one launch. Only three configurations reached 383.4~s. All four-way comparisons here are diagnostic because the unfitted run lacks a final audit.
+
+\begingroup\small
+\begingroup\PrepareTable{1.12}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Configuration}&\Column{Surge}&\Column{Sway}&\Column{Depth}&\Column{Roll}&\Column{Pitch}&\Column{Yaw}\\
+& m/s & m/s & cm & deg & deg & deg\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\makebox[0pt][l]{\textbf{13.2 s before any exit (diagnostic)}\hspace{1em}\footnotesize 127 velocity pairs across 132 times}}\\[1pt]
+UUV-SIM CPU & 0.04460 & 0.02636 & 16.45 & 9.46 & 3.18 & 17.01\\
+UUV-SIM GPU & 0.04460 & 0.02636 & 16.30 & 9.46 & 3.18 & 17.01\\
+Stonefish fitted & 0.05823 & 0.02748 & 28.49 & 7.76 & 10.01 & 28.39\\
+Stonefish unfitted & 0.09704 & 0.01625 & 9.15 & 22.11 & 10.08 & 27.55\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\makebox[0pt][l]{\textbf{30 s from one launch (diagnostic)}\hspace{1em}\footnotesize 294 velocity pairs across 300 times}}\\[1pt]
+UUV-SIM CPU & 0.04348 & 0.02536 & 79.81 & 13.31 & 3.51 & 19.23\\
+UUV-SIM GPU & 0.04348 & 0.02536 & 79.54 & 13.31 & 3.51 & 19.23\\
+Stonefish fitted & 0.05621 & 0.02525 & 89.03 & 14.06 & 10.09 & 51.37\\
+Stonefish unfitted & 0.10097 & 0.01540 & 31.49 & 43.97 & 12.60 & 52.44\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\makebox[0pt][l]{\textbf{174.2 s at the last shared sample (diagnostic)}\hspace{1em}\footnotesize 1,518 velocity pairs across 1,742 times}}\\[1pt]
+UUV-SIM CPU & 0.04580 & 0.03465 & 265.34 & 12.90 & 7.51 & 84.20\\
+UUV-SIM GPU & 0.04580 & 0.03465 & 264.97 & 12.90 & 7.51 & 84.20\\
+Stonefish fitted & 0.05178 & 0.03865 & 459.50 & 12.90 & 12.94 & 278.63\\
+Stonefish unfitted & 0.11419 & 0.03848 & 295.58 & 39.07 & 14.21 & 248.34\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\makebox[0pt][l]{\textbf{383.4 s for completed runs}\hspace{1em}\footnotesize 3,502 velocity pairs across 3,834 times}}\\[1pt]
+UUV-SIM CPU & 0.05917 & 0.05594 & 586.48 & 13.38 & 7.96 & 113.43\\
+UUV-SIM GPU & 0.05917 & 0.05594 & 586.00 & 13.38 & 7.96 & 113.43\\
+Stonefish fitted & 0.06784 & 0.05883 & 1044.45 & 12.98 & 12.84 & 762.69\\
+\arrayrulecolor{ink}\bottomrule\end{tabular*}\endgroup\endgroup\par
+
+\sub{Where the comparison ends}
+\lead{Common window.}Fitted Stonefish crossed the tank boundary first at 13.2795~s. UUV-SIM CPU crossed at 24.808~s and GPU at 24.8545~s. The strict comparison therefore ends at 13.2~s. Through that point, unfitted Stonefish had the smallest sway and relative depth errors (depth RMSE 9.15~cm, or 9.2~cm rounded). Fitted Stonefish had the smallest roll error.
+
+\lead{Interrupted run.}At 174.6315~s, unfitted Stonefish stopped at its 0.5~m full-submersion guard. The recorded COM depth was 0.499981~m. This event establishes a model limit without demonstrating surface contact. Of 1,746 nominal times before the crossing, only 1,742 had complete rows. We excluded the partial 174.3~s row. All 2,092 grid positions after 174.2~s have blank errors. There is no four-way result at 383.4~s.
+
+\lead{One start versus twelve.}At 30~s the single launch gave a depth RMSE of 31.49~cm for unfitted Stonefish and 79.81~cm for UUV-SIM CPU. The order reversed for the twelve releases on page~2. The two designs weight different parts of one drive.
+
+\lead{After exit.}For all three completed runs, most of the record describes mathematical continuation beyond the tank. Fitted Stonefish had lower full-window roll error, while both UUV-SIM devices had lower error on the other five axes. The yaw errors include complete turns. No tank contact, free-surface response or tether load limits the post-exit drift.
+
+\newpage
+\heading{4}{Numerical checks and timing}
+\sub{Which trajectories entered the tables}
+The continuous comparison uses the UUV-SIM CPU and GPU runs from the same software revision, the archived fitted Stonefish replay and the interrupted unfitted attempt. The older research runs used native MuJoCo on CPU and a different Newton MJWarp fluid implementation on GPU. Neither historical run contributes scores here.
+
+\lead{Coordinates.}The continuous UUV-SIM input shifts the vehicle down 32~m to maintain immersion in uniform still water. We restored the tank coordinate once for every crossing test and score. Stonefish retained its original frame. Over the first 30~s, the largest GPU change in relative sensor depth against the zero-offset restart was 5.106~mm. Its crossing shifted by 103 ticks. The CPU crossing tick was unchanged.
+
+\lead{Precision.}CPU used a direct-site solver with host fluid loads in binary64. CPU site inputs and CUDA thrust used binary32. The maximum input rounding difference was $1.8138\times10^{-6}$~N. Integer ticks defined the comparison grid. The CPU and GPU body origins first differed by more than 5~mm at 38.7395~s. The two runs therefore failed the full-duration 5~mm position check, even where the printed RMSEs coincide.
+
+{\small
+\begingroup\PrepareTable{1.18}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{CPU--GPU difference} & \Column{Sampling and time} & \Column{Magnitude}\\
+\midrule
+Peak COM separation & 2~kHz at 256.4025~s & 10.355~mm\\
+Final COM separation & 2~kHz at 383.4~s & 5.919~mm\\
+Peak relative rotation & 10~Hz, full window & $0.008044^\circ$\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup\par}
+
+\lead{Trace integrity.}The CPU run reported a cleanup failure after saving the trace. We retained the run after independent readback verified all 766,800 finite poses and 3,834 positive endpoints.
+\sub{Separate benchmark of twelve 30 s runs}
+A separate three-configuration benchmark timed 360~s of simulated motion per repetition. Each row gives seconds of wall time over three repetitions in balanced order on a Ryzen~9 9950X3D and RTX~5080. It contained no fitted Stonefish runs or continuous runs.
+
+\begingroup\small
+\begingroup\PrepareTable{1.18}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Timed configuration} & \Column{Loop median (s)} & \Column{Loop range (s)} & \Column{Job median (s)} & \Column{Job range (s)}\\
+\midrule
+UUV-SIM CPU & 159.14 & 159.13--159.32 & 169.96 & 169.94--170.09\\
+UUV-SIM GPU & 252.08 & 252.02--252.28 & 262.49 & 262.40--262.67\\
+Stonefish unfitted & 473.33 & 473.13--473.43 & 475.42 & 475.25--475.45\\
+\arrayrulecolor{ink}\bottomrule\end{tabular*}\endgroup\endgroup\par
+
+{\small The loop included stepping, checks and output. Newton logged 48 load fields and included the flush and GPU synchronization where applicable. Stonefish logged 18 and excluded the final audit flush. Job time also includes Newton assembly and teardown or Stonefish process startup, exit and trace parsing. A separate 5~s warmup, scoring and packaging were excluded. Different checks and logging costs limit comparisons. Neither clock measures control deadlines.\par}
+\sub{Interpreting the tables}
+Page~1 defines the six errors and release weights. Page~2 gives the tank bounds and common time mask. For the Warp CPU and Warp CUDA comparison, see experiments.pdf (Table~S20). We had previously examined the same recording. Differences in calibration history, trim and load models prevent attributing these results to a solver or inferring performance on another vehicle.
+\vfill
+{\small\sffamily
+\lead{Data credit}J.~Khanmeh, B.~Wehbe, E.~Simetti and G.~Indiveri (2025),
+\href{https://doi.org/10.5281/zenodo.17360027}{DFKI BlueROV2 v3}, \href{https://creativecommons.org/licenses/by/4.0/}{CC BY 4.0}.\\
+We transformed frames, interpolated observations and computed relative motion and errors.\\
+\href{https://doi.org/10.5281/zenodo.17360027}{doi.org/10.5281/zenodo.17360027}\par}
+\end{document}

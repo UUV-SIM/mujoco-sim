@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="170mm" height="47.2mm" viewBox="0 0 850 236">
+<title>Frozen valve policy | Graph collection times and a separate FP64 contact transient</title>
+<g font-family="Times New Roman, Times, serif">
+<rect x="0.000" y="0.000" width="850.000" height="236.000" fill="#FFFFFF"/>
+<text x="2.000" y="19.000" text-anchor="start" font-size="17" font-weight="700" fill="#13273D">(a)  Collection on one GPU, 128 starts</text>
+<text x="541.000" y="19.000" text-anchor="start" font-size="17" font-weight="700" fill="#13273D">(b)  Untimed FP64 trace, start 21</text>
+<line x1="522.000" y1="5.000" x2="522.000" y2="230.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<line x1="3.000" y1="30.000" x2="509.000" y2="30.000" stroke="#13273D" stroke-width="1.4" stroke-dasharray="none"/>
+<line x1="3.000" y1="57.000" x2="509.000" y2="57.000" stroke="#485D74" stroke-width="0.8" stroke-dasharray="none"/>
+<line x1="3.000" y1="205.000" x2="509.000" y2="205.000" stroke="#13273D" stroke-width="1.4" stroke-dasharray="none"/>
+<text x="3.000" y="49.000" text-anchor="start" font-size="15" font-weight="700" fill="#13273D">Load path</text>
+<text x="332.000" y="49.000" text-anchor="end" font-size="15" font-weight="700" fill="#13273D">First (s)</text>
+<text x="409.000" y="49.000" text-anchor="end" font-size="15" font-weight="700" fill="#13273D">Warm (s)</text>
+<text x="509.000" y="49.000" text-anchor="end" font-size="15" font-weight="700" fill="#13273D">Gap-free</text>
+<text x="182.000" y="49.000" text-anchor="middle" font-size="15" font-weight="700" fill="#13273D">Warm time (s)</text>
+<line x1="100.000" y1="63.000" x2="100.000" y2="181.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<text x="100.000" y="198.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">0</text>
+<line x1="140.800" y1="63.000" x2="140.800" y2="181.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<text x="140.800" y="198.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">3</text>
+<line x1="181.600" y1="63.000" x2="181.600" y2="181.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<text x="181.600" y="198.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">6</text>
+<line x1="222.400" y1="63.000" x2="222.400" y2="181.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<text x="222.400" y="198.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">9</text>
+<line x1="263.200" y1="63.000" x2="263.200" y2="181.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<text x="263.200" y="198.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">12</text>
+<text x="3.000" y="87.000" text-anchor="start" font-size="15.5" font-weight="400" fill="#13273D">Simplified</text>
+<rect x="100.000" y="75.500" width="43.639" height="13.000" fill="#485D74"/>
+<text x="332.000" y="87.000" text-anchor="end" font-size="15.5" font-weight="400" fill="#13273D">3.551</text>
+<text x="409.000" y="87.000" text-anchor="end" font-size="15.5" font-weight="400" fill="#13273D">3.209</text>
+<text x="509.000" y="87.000" text-anchor="end" font-size="15.5" font-weight="400" fill="#13273D">114–123</text>
+<text x="3.000" y="127.000" text-anchor="start" font-size="15.5" font-weight="400" fill="#13273D">FP64</text>
+<rect x="100.000" y="115.500" width="158.250" height="13.000" fill="#005FA3"/>
+<text x="332.000" y="127.000" text-anchor="end" font-size="15.5" font-weight="400" fill="#13273D">11.650</text>
+<text x="409.000" y="127.000" text-anchor="end" font-size="15.5" font-weight="400" fill="#13273D">11.636</text>
+<text x="509.000" y="127.000" text-anchor="end" font-size="15.5" font-weight="400" fill="#13273D">115–121</text>
+<text x="3.000" y="167.000" text-anchor="start" font-size="15.5" font-weight="400" fill="#13273D">Mixed</text>
+<rect x="100.000" y="155.500" width="88.461" height="13.000" fill="#006D68"/>
+<text x="332.000" y="167.000" text-anchor="end" font-size="15.5" font-weight="400" fill="#13273D">6.527</text>
+<text x="409.000" y="167.000" text-anchor="end" font-size="15.5" font-weight="400" fill="#13273D">6.504</text>
+<text x="509.000" y="167.000" text-anchor="end" font-size="15.5" font-weight="400" fill="#13273D">114–120</text>
+<text x="3.000" y="228.000" text-anchor="start" font-size="14" font-weight="400" fill="#485D74">Gap-free counts span both collections in each of two processes.</text>
+<text x="541.000" y="47.000" text-anchor="start" font-size="14" font-weight="700" fill="#485D74">Total normal load (N)</text>
+<line x1="586.000" y1="183.000" x2="826.000" y2="183.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<text x="576.000" y="187.000" text-anchor="end" font-size="14" font-weight="400" fill="#485D74">0</text>
+<line x1="586.000" y1="153.000" x2="826.000" y2="153.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<text x="576.000" y="157.000" text-anchor="end" font-size="14" font-weight="400" fill="#485D74">100</text>
+<line x1="586.000" y1="123.000" x2="826.000" y2="123.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<text x="576.000" y="127.000" text-anchor="end" font-size="14" font-weight="400" fill="#485D74">200</text>
+<line x1="586.000" y1="93.000" x2="826.000" y2="93.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<text x="576.000" y="97.000" text-anchor="end" font-size="14" font-weight="400" fill="#485D74">300</text>
+<line x1="586.000" y1="63.000" x2="826.000" y2="63.000" stroke="#C0CFDC" stroke-width="1" stroke-dasharray="none"/>
+<text x="576.000" y="67.000" text-anchor="end" font-size="14" font-weight="400" fill="#485D74">400</text>
+<text x="586.000" y="201.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">−6</text>
+<text x="626.000" y="201.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">−4</text>
+<text x="666.000" y="201.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">−2</text>
+<text x="706.000" y="201.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">0</text>
+<text x="746.000" y="201.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">2</text>
+<text x="786.000" y="201.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">4</text>
+<text x="826.000" y="201.000" text-anchor="middle" font-size="14" font-weight="400" fill="#485D74">6</text>
+<line x1="586.000" y1="127.406" x2="826.000" y2="127.406" stroke="#485D74" stroke-width="1.4" stroke-dasharray="5 3"/>
+<text x="586.000" y="120.406" text-anchor="start" font-size="14" font-weight="700" fill="#485D74">Host 185 N</text>
+<polyline points="586.000,146.720 626.000,146.705 666.000,146.702 706.000,71.405 746.000,132.858 786.000,137.985 826.000,140.567" fill="none" stroke="#B3460D" stroke-width="2.7" stroke-linejoin="round"/>
+<circle cx="586.000" cy="146.720" r="3.25" fill="#FFFFFF" stroke="#B3460D" stroke-width="1.8"/>
+<circle cx="626.000" cy="146.705" r="3.25" fill="#FFFFFF" stroke="#B3460D" stroke-width="1.8"/>
+<circle cx="666.000" cy="146.702" r="3.25" fill="#FFFFFF" stroke="#B3460D" stroke-width="1.8"/>
+<circle cx="706.000" cy="71.405" r="3.25" fill="#FFFFFF" stroke="#B3460D" stroke-width="1.8"/>
+<circle cx="746.000" cy="132.858" r="3.25" fill="#FFFFFF" stroke="#B3460D" stroke-width="1.8"/>
+<circle cx="786.000" cy="137.985" r="3.25" fill="#FFFFFF" stroke="#B3460D" stroke-width="1.8"/>
+<circle cx="826.000" cy="140.567" r="3.25" fill="#FFFFFF" stroke="#B3460D" stroke-width="1.8"/>
+<text x="716.000" y="76.405" text-anchor="start" font-size="15" font-weight="700" fill="#B3460D">372 N</text>
+<text x="697.000" y="228.000" text-anchor="middle" font-size="14" font-weight="700" fill="#13273D">Time from 5.600 s (ms)</text>
+</g></svg>

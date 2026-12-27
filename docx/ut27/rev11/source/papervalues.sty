@@ -1,0 +1,15 @@
+\ProvidesPackage{papervalues}[Named forward references to quantities printed in the text]
+% The first pass writes the original quantities. Later passes typeset those
+% same quantities where the introduction previews the detailed methods.
+\newcommand{\RecordPaperValue}[2]{\expandafter\gdef\csname paper@value@#1\endcsname{#2}}
+\newcommand{\ReportValue}[2]{%
+  \protected@write\@auxout{}{\string\RecordPaperValue{#1}{#2}}%
+  #2}
+\newcommand{\UseValue}[1]{%
+  \ifcsname paper@value@#1\endcsname
+    \csname paper@value@#1\endcsname
+  \else
+    \PackageWarning{papervalues}{Unresolved value #1. Run LaTeX again}%
+    \textbf{??}%
+  \fi}
+\endinput

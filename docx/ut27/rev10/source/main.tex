@@ -1,0 +1,47 @@
+\documentclass[conference,a4paper,10pt]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{amsmath,graphicx,booktabs,cite,url}
+\usepackage[final,expansion=false]{microtype}
+\usepackage{color}
+\usepackage{papervalues}
+% Tables share a single serif face, optical rule weights and a compact 8 pt body.
+\newcommand{\PrintTable}{\fontsize{8.1}{9.6}\selectfont
+  \setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.16}%
+  \setlength{\heavyrulewidth}{.78pt}\setlength{\lightrulewidth}{.39pt}%
+  \setlength{\cmidrulewidth}{.32pt}\setlength{\aboverulesep}{2pt}%
+  \setlength{\belowrulesep}{2.2pt}}
+\newcommand{\PanelTitle}[1]{\multicolumn{5}{@{}l@{}}{\textbf{#1}}\\[.5pt]}
+\urlstyle{same}
+\graphicspath{{figures/}}
+\newcommand{\vect}[1]{\boldsymbol{#1}}
+\newcommand{\dg}{^{\circ}}
+\newcommand{\wideplot}[4][1]{\begin{figure*}[t]\centering
+\includegraphics[scale=#1]{#2.pdf}
+\caption{#4}\label{fig:#3}\end{figure*}}
+\begin{document}
+\title{UUV-SIM: Design and Implementation of an Integrated Underwater Robot Simulation Platform Based on MuJoCo}
+\author{\IEEEauthorblockN{Hyeonmin Kang\IEEEauthorrefmark{1}, Taehun Jung\IEEEauthorrefmark{2}, and Baek-Kyu Cho\IEEEauthorrefmark{3}}
+\IEEEauthorblockA{\IEEEauthorrefmark{1},\IEEEauthorrefmark{2}Department of Future Mobility, Kookmin University, Seoul, Republic of Korea\\
+\IEEEauthorrefmark{3}School of Mechanical Engineering, Kookmin University, Seoul, Republic of Korea\\
+\IEEEauthorrefmark{1}kanghyunmin2050@gmail.com \quad \IEEEauthorrefmark{2}taehun@kookmin.ac.kr \quad \IEEEauthorrefmark{3}baekkyucho@kookmin.ac.kr}
+\thanks{Baek-Kyu Cho is the corresponding author (baekkyucho@kookmin.ac.kr).}}
+\maketitle
+\begin{abstract}
+Changing vehicle models between firmware tests, tank replay and policy training makes control errors difficult to trace. UUV-SIM is a general-purpose underwater robot simulator that couples distributed fluid loads to MuJoCo contact dynamics through a common wrench convention. Newton runs the same vehicle model on CPU and CUDA through MuJoCo Warp. In headless ArduSub software-in-the-loop simulation, Warp CUDA reached a real-time factor of 1.000 at a 2~kHz physics target. Across twelve 30~s forecasts on a development drive, the calibrated 59,004-facet model had lower root-mean-square error (RMSE) than fitted Stonefish~1.5 on five of six channels. Surge RMSE was 0.059 versus 0.067~m/s, whereas Stonefish predicted roll more accurately. In a continuous 383.4~s replay, depth RMSE was 43.9\% lower in UUV-SIM (5.86 versus 10.44~m). Batched replay reached 107,000 world-steps/s across 8,192 CUDA worlds. Training a valve controller in 4,096 worlds took 35.65~min for 160 updates. The policy at update 90 completed all 128 nominal turns on the calibrated hull model without retraining. In paired tests at 0.30--0.40~m/s crossflow and $\pm8\dg$ initial yaw, adding a learned lateral correction to that policy with proportional--integral feedback raised success from 81.64\% to 91.76\%.
+\end{abstract}
+\begin{IEEEkeywords}
+underwater robotics, software-in-the-loop, hydrodynamics, multibody dynamics, real-to-simulation calibration
+\end{IEEEkeywords}
+\input{sections/introduction}
+\input{sections/architecture}
+\input{sections/loads}
+\input{sections/station}
+\input{sections/replay}
+\input{sections/heavy}
+\input{sections/throughput}
+\input{sections/application}
+\input{sections/conclusion}
+\IEEEtriggeratref{3}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+\end{document}

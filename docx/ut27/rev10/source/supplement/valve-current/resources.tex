@@ -1,0 +1,37 @@
+\heading{7}{Training cost and remaining failures}
+The simulator ran 4,096 parallel worlds on one GeForce RTX~5080. Three sequential runs each completed 220 training updates and 12 validation passes. All 696 units completed without rejection. The training distribution shifted toward faster flow, so Table~S8 uses a fixed validation set to compare policies over time.
+
+\begingroup\setup{1.20}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\ttop
+\colh{Run}&\colh{Assigned}&\colh{Success}&\colh{Unsafe}&\colh{Timeout}&\colh{Success (\%)}&\colh{Valid decisions}\\
+\midrule
+\csname @@input\endcsname counts-rows.tex
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S10.}{Stochastic training episodes before each update. Decisions exclude inactive padding. Each run made 2,640 Adam steps. The 147,456 validation assignments are separate, evenly split between scored actor trials and matched zero-correction diagnostics. Neither arm contributed optimizer samples.}
+
+\sub{Where the time went}
+\begingroup\setup{1.20}\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\ttop
+&\multicolumn{2}{c}{\colh{Within training (s)}}&\multicolumn{3}{c}{\colh{Foreground components (s)}}&\colh{Total (s)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}\cmidrule(l){7-7}
+\colh{Run}&\colh{Rollout}&\colh{Optimizer}&\colh{Training}&\colh{Validation}&\colh{Other}&\colh{Foreground}\\
+\midrule
+\csname @@input\endcsname time-rows.tex
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S11.}{Elapsed seconds summed across four invocations. Run~1 paused for review after update~80 and resumed with update~81. Foreground time includes launch and checks but excludes pauses between invocations. Other time includes startup, record keeping and reporting. Rollout and optimizer times are already included in training. Totals use unrounded durations.}
+
+The runs took 176.42~min of foreground time, including 165.51~min in training and 9.61~min in validation. Across four starts, the time from launch to the first unit totaled 42.06~s including verification. Setup alone was not timed. Rollouts used 94.8\% of training time. Optimizer work accounted for 1.8\%.
+
+\lead{Sampled solver counters.}The largest recorded outer iteration count was 22 against a limit of 120. The peak constraint count was 36 per world against a capacity of 512. The shared contact pool reached 12,863 entries out of 1,048,576. Minimum sampled free GPU memory was 7.25~GiB on a device reporting 15.44~GiB. These observations apply to this workload and sampling schedule.
+\sub{What changed during approach}
+Across 1,920 higher-speed assignments at the three selected checkpoints, the actor reached alignment on 1,768 and the simultaneous control on 1,575. Every aligned trial in both arms reached a secure grasp. The actor recorded 156 unsafe outcomes and nine timeouts, versus 346 and seven with zero correction. The 1,920 assignments reuse 128 starts.
+
+Approach still accounted for 152 of the 156 first unsafe events with the selected actors. At 0.400~m/s, 96 to 102 of 128 starts succeeded per run. The held-out comparison on page~8 tests whether improvements persist on new starts. These tests use privileged state and do not establish physical safety or performance with estimated state.
+
+Motor clipping counts totaled 18,047 with the selected actors and 11,704 with their controls. The two arms accumulated different numbers of valid decisions. The higher completion rate therefore gives no guarantee of greater thrust margin.

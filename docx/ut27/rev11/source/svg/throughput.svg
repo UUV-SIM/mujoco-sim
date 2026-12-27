@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="179.916667mm" height="64.911111mm" viewBox="0 0 510 184" stroke-linecap="round" stroke-linejoin="round">
+  <title>Single-world device comparison and GPU batch scaling</title>
+  <rect width="100%" height="100%" fill="#fff" />
+  <text x="157" y="10" font-size="9.25" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">(b)  GPU batch throughput</text>
+  <text x="337" y="10" font-size="9.25" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">(c)  GPU speed per world</text>
+  <text x="157" y="23" font-size="8.25" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654">Thousand world-steps/s</text>
+  <text x="337" y="23" font-size="8.25" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654">Real-time factor</text>
+  <path d="M176 125 L309 125" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="168" y="127.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0</text>
+  <path d="M176 102 L309 102" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="164" y="104.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">30</text>
+  <path d="M176 79 L309 79" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="164" y="81.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">60</text>
+  <path d="M176 56 L309 56" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="164" y="58.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">90</text>
+  <path d="M176 33 L309 33" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="160" y="35.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">120</text>
+  <path d="M176 33 L176 128" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <path d="M176 128 L309 128" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <path d="M181.5 128 L181.5 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="179.5" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">1</text>
+  <path d="M200.423077 128 L200.423077 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="198.423077" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">4</text>
+  <path d="M219.346154 128 L219.346154 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="215.346154" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">16</text>
+  <path d="M238.269231 128 L238.269231 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="234.269231" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">64</text>
+  <path d="M257.192308 128 L257.192308 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="251.192308" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">256</text>
+  <path d="M276.115385 128 L276.115385 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="267.115385" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">1,024</text>
+  <path d="M304.5 128 L304.5 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="295.5" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">8,192</text>
+  <text x="243" y="153" font-size="8.4" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">Simultaneous worlds</text>
+  <path d="M181.5 122.940994 L200.423077 117.326096 L219.346154 100.900908 L238.269231 73.03148 L247.730769 62.048399 L257.192308 58.504471 L266.653846 51.566484 L276.115385 47.21451" stroke="#B2430A" stroke-width="1.15" fill="none" />
+  <path d="M178.8 122.940994 L181.5 120.240994 L184.2 122.940994 L181.5 125.640994 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M197.723077 117.326096 L200.423077 114.626096 L203.123077 117.326096 L200.423077 120.026096 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M216.646154 100.900908 L219.346154 98.200908 L222.046154 100.900908 L219.346154 103.600908 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M235.569231 73.03148 L238.269231 70.33148 L240.969231 73.03148 L238.269231 75.73148 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M245.030769 62.048399 L247.730769 59.348399 L250.430769 62.048399 L247.730769 64.748399 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M254.492308 58.504471 L257.192308 55.804471 L259.892308 58.504471 L257.192308 61.204471 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M263.953846 51.566484 L266.653846 48.866484 L269.353846 51.566484 L266.653846 54.266484 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M273.415385 47.21451 L276.115385 44.51451 L278.815385 47.21451 L276.115385 49.91451 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M177.500000 122.954151 L181.500000 118.954151 L185.500000 122.954151 L181.500000 126.954151 L177.500000 122.954151" stroke="#B2430A" stroke-width="0.85" fill="none" />
+  <path d="M272.115385 47.284613 L276.115385 43.284613 L280.115385 47.284613 L276.115385 51.284613 L272.115385 47.284613" stroke="#B2430A" stroke-width="0.85" fill="none" />
+  <path d="M281.576923 44.730628 L285.576923 40.730628 L289.576923 44.730628 L285.576923 48.730628 L281.576923 44.730628" stroke="#B2430A" stroke-width="0.85" fill="none" />
+  <path d="M291.038462 43.464368 L295.038462 39.464368 L299.038462 43.464368 L295.038462 47.464368 L291.038462 43.464368" stroke="#B2430A" stroke-width="0.85" fill="none" />
+  <path d="M300.500000 42.930265 L304.500000 38.930265 L308.500000 42.930265 L304.500000 46.930265 L300.500000 42.930265" stroke="#B2430A" stroke-width="0.85" fill="none" />
+  <path d="M366 124.588902 L499 124.588902" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="344" y="127.188902" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0.005</text>
+  <path d="M366 113.993064 L499 113.993064" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="348" y="116.593064" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0.01</text>
+  <path d="M366 97.199057 L499 97.199057" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="348" y="99.799057" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0.03</text>
+  <path d="M366 78.794451 L499 78.794451" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="352" y="81.394451" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0.1</text>
+  <path d="M366 62.000445 L499 62.000445" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="352" y="64.600445" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0.3</text>
+  <path d="M366 43.595838 L499 43.595838" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="358" y="46.195838" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">1</text>
+  <path d="M366 33 L366 128" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <path d="M366 128 L499 128" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <path d="M366 43.595838 L499 43.595838" stroke="#596471" stroke-width="0.82" fill="none" stroke-dasharray="3.6 2.2" stroke-linecap="butt" />
+  <path d="M371.5 128 L371.5 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="369.5" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">1</text>
+  <path d="M390.423077 128 L390.423077 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="388.423077" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">4</text>
+  <path d="M409.346154 128 L409.346154 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="405.346154" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">16</text>
+  <path d="M428.269231 128 L428.269231 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="424.269231" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">64</text>
+  <path d="M447.192308 128 L447.192308 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="441.192308" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">256</text>
+  <path d="M466.115385 128 L466.115385 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="457.115385" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">1,024</text>
+  <path d="M494.5 128 L494.5 130.5" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="485.5" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">8,192</text>
+  <text x="433" y="153" font-size="8.4" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">Simultaneous worlds</text>
+  <path d="M371.5 39.089678 L390.423077 40.170317 L409.346154 43.868834 L428.269231 53.313338 L437.730769 60.978313 L447.192308 70.736929 L456.653846 79.815641 L466.115385 89.531363" stroke="#B2430A" stroke-width="1.15" fill="none" />
+  <path d="M368.8 39.089678 L371.5 36.389678 L374.2 39.089678 L371.5 41.789678 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M387.723077 40.170317 L390.423077 37.470317 L393.123077 40.170317 L390.423077 42.870317 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M406.646154 43.868834 L409.346154 41.168834 L412.046154 43.868834 L409.346154 46.568834 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M425.569231 53.313338 L428.269231 50.613338 L430.969231 53.313338 L428.269231 56.013338 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M435.030769 60.978313 L437.730769 58.278313 L440.430769 60.978313 L437.730769 63.678313 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M444.492308 70.736929 L447.192308 68.036929 L449.892308 70.736929 L447.192308 73.436929 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M453.953846 79.815641 L456.653846 77.115641 L459.353846 79.815641 L456.653846 82.515641 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M463.415385 89.531363 L466.115385 86.831363 L468.815385 89.531363 L466.115385 92.231363 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M367.500000 39.187668 L371.500000 35.187668 L375.500000 39.187668 L371.500000 43.187668 L367.500000 39.187668" stroke="#B2430A" stroke-width="0.85" fill="none" />
+  <path d="M462.115385 89.545146 L466.115385 85.545146 L470.115385 89.545146 L466.115385 93.545146 L462.115385 89.545146" stroke="#B2430A" stroke-width="0.85" fill="none" />
+  <path d="M471.576923 99.646696 L475.576923 95.646696 L479.576923 99.646696 L475.576923 103.646696 L471.576923 99.646696" stroke="#B2430A" stroke-width="0.85" fill="none" />
+  <path d="M481.038462 110.003269 L485.038462 106.003269 L489.038462 110.003269 L485.038462 114.003269 L481.038462 110.003269" stroke="#B2430A" stroke-width="0.85" fill="none" />
+  <path d="M490.500000 120.499298 L494.500000 116.499298 L498.500000 120.499298 L494.500000 124.499298 L490.500000 120.499298" stroke="#B2430A" stroke-width="0.85" fill="none" />
+  <path d="M188 171 L205 171" stroke="#B2430A" stroke-width="1.15" fill="none" />
+  <path d="M193.8 171 L196.5 168.3 L199.2 171 L196.5 173.7 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <text x="212" y="174" font-size="8.4" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">5 s per world</text>
+  <path d="M300.000000 171.000000 L304.000000 167.000000 L308.000000 171.000000 L304.000000 175.000000 Z" stroke="#B2430A" stroke-width="0.85" fill="#FFFFFF" />
+  <text x="315" y="174" font-size="8.4" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0.5 s per world</text>
+  <path d="M398 171 L413 171" stroke="#596471" stroke-width="0.82" fill="none" stroke-dasharray="3.6 2.2" stroke-linecap="butt" />
+  <text x="419" y="174" font-size="8.4" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">2 kHz (a), 1× (c)</text>
+<text x="3" y="10" font-size="9.25" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="start">(a)  Single-world replay</text>
+<text x="3" y="23" font-size="8.25" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="start">Steps/s, median [min, max]</text>
+<path d="M6.0 125 L6.0 131" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt"/>
+<text x="6.0" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="middle">0</text>
+<path d="M32.2 125 L32.2 131" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt"/>
+<text x="32.2" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="middle">500</text>
+<path d="M58.4 125 L58.4 131" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt"/>
+<text x="58.4" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="middle">1,000</text>
+<path d="M84.6 125 L84.6 131" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt"/>
+<text x="84.6" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="middle">1,500</text>
+<path d="M110.8 125 L110.8 131" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt"/>
+<text x="110.8" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="middle">2,000</text>
+<path d="M137.0 125 L137.0 131" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt"/>
+<text x="137.0" y="140" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="middle">2,500</text>
+<text x="6" y="43" font-size="8.7" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#007868" text-anchor="start">Warp CPU</text>
+<text x="137" y="43" font-size="8.45" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">1,799 [1,797, 1,804]</text>
+<path d="M6 57 L137 57" stroke="#DDE4E8" stroke-width="7" fill="none" stroke-linecap="butt"/>
+<path d="M6 57 L100.25935273501618 57" stroke="#007868" stroke-width="7" fill="none" stroke-linecap="butt"/>
+<path d="M110.8 47 L110.8 67" stroke="#596471" stroke-width="0.82" fill="none" stroke-linecap="butt" stroke-dasharray="3.6 2.2"/>
+<path d="M100.18727866929811 57 L100.53772061069222 57" stroke="#171D23" stroke-width="0.65" fill="none" stroke-linecap="butt"/>
+<path d="M100.18727866929811 52 L100.18727866929811 62" stroke="#171D23" stroke-width="0.53" fill="none" stroke-linecap="butt"/>
+<path d="M100.53772061069222 52 L100.53772061069222 62" stroke="#171D23" stroke-width="0.53" fill="none" stroke-linecap="butt"/>
+<text x="6" y="90" font-size="8.7" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#B2430A" text-anchor="start">Warp CUDA</text>
+<text x="137" y="90" font-size="8.45" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">2,321 [2,320, 2,326]</text>
+<path d="M6 104 L137 104" stroke="#DDE4E8" stroke-width="7" fill="none" stroke-linecap="butt"/>
+<path d="M6 104 L127.63370009961524 104" stroke="#B2430A" stroke-width="7" fill="none" stroke-linecap="butt"/>
+<path d="M110.8 94 L110.8 114" stroke="#596471" stroke-width="0.82" fill="none" stroke-linecap="butt" stroke-dasharray="3.6 2.2"/>
+<path d="M127.56434632716528 104 L127.87312674215704 104" stroke="#171D23" stroke-width="0.65" fill="none" stroke-linecap="butt"/>
+<path d="M127.56434632716528 99 L127.56434632716528 109" stroke="#171D23" stroke-width="0.53" fill="none" stroke-linecap="butt"/>
+<path d="M127.87312674215704 99 L127.87312674215704 109" stroke="#171D23" stroke-width="0.53" fill="none" stroke-linecap="butt"/>
+<path d="M6 128 L137 128" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt"/>
+<text x="71.5" y="154" font-size="8.7" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">Host readback per step</text>
+<text x="71.5" y="174" font-size="8.4" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="middle">Three runs per device</text>
+</svg>

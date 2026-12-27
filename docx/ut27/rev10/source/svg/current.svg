@@ -1,0 +1,189 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="179.916667mm" height="58.561111mm" viewBox="0 0 510 166" stroke-linejoin="round">
+  <title>Strict success under sustained current at ±8° initial yaw</title>
+  <rect width="510" height="166" fill="#FFFFFF" />
+  <text x="2.2" y="12" font-size="10.05" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#121921">Strict success (%)</text>
+  <rect x="91" y="4.4" width="21" height="8.2" fill="#97D2C1" />
+  <line x1="91" y1="8.5" x2="112" y2="8.5" stroke="#006F5C" stroke-width="1.88" />
+  <circle cx="101.5" cy="8.5" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" />
+  <text x="117" y="11.8" font-size="9.65" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#121921">PPO90 + PI + residual</text>
+  <rect x="220.019922" y="4.4" width="21" height="8.2" fill="#A9C9E9" />
+  <line x1="220.019922" y1="8.5" x2="241.019922" y2="8.5" stroke="#005590" stroke-width="1.53" stroke-dasharray="5.1 2.5" />
+  <rect x="227.569922" y="5.55" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" />
+  <text x="246.019922" y="11.8" font-size="9.65" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#121921">PPO90 + PI</text>
+  <line x1="305.473486" y1="8.5" x2="326.473486" y2="8.5" stroke="#AE4004" stroke-width="1.53" stroke-dasharray="6 2 1.3 2" />
+  <path d="M310.753486 8.5 L315.973486 3.28 L321.193486 8.5 L315.973486 13.72 Z" stroke="#AE4004" stroke-width="1.12" fill="#FFFFFF" />
+  <text x="331.473486" y="11.8" font-size="9.65" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#121921">Scripted + PI</text>
+  <line x1="396.826367" y1="8.5" x2="417.826367" y2="8.5" stroke="#252F3A" stroke-width="1.42" stroke-dasharray="3.3 2.4" />
+  <circle cx="407.326367" cy="8.5" r="3.08" fill="#FFFFFF" stroke="#252F3A" stroke-width="1.1" />
+  <text x="422.826367" y="11.8" font-size="9.65" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#121921">Scripted and PPO90</text>
+  <line x1="2" y1="18" x2="508" y2="18" stroke="#87929B" stroke-width="0.55" />
+  <text x="3" y="31.3" font-size="11.35" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#121921">(a) Fixed validation</text>
+  <text x="145" y="31.3" font-size="11.35" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#121921">(b) Full test range</text>
+  <text x="294" y="31.3" font-size="11.35" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#121921">(c) Matched PI at high current</text>
+  <line x1="17.9" y1="130" x2="139.2" y2="130" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="14.6" y="133" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">78</text>
+  <line x1="17.9" y1="108" x2="139.2" y2="108" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="14.6" y="111" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">82</text>
+  <line x1="17.9" y1="86" x2="139.2" y2="86" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="14.6" y="89" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">86</text>
+  <line x1="17.9" y1="64" x2="139.2" y2="64" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="14.6" y="67" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">90</text>
+  <line x1="17.9" y1="42" x2="139.2" y2="42" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="14.6" y="45" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">94</text>
+  <line x1="17.9" y1="36.8" x2="17.9" y2="137" stroke="#3B4750" stroke-width="0.68" />
+  <line x1="17.9" y1="137" x2="139.2" y2="137" stroke="#3B4750" stroke-width="0.68" />
+  <line x1="23" y1="137" x2="23" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="23" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0</text>
+  <line x1="33.090909" y1="137" x2="33.090909" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="43.181818" y1="137" x2="43.181818" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="43.181818" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">40</text>
+  <line x1="53.272727" y1="137" x2="53.272727" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="63.363636" y1="137" x2="63.363636" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="63.363636" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">80</text>
+  <line x1="73.454545" y1="137" x2="73.454545" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="83.545455" y1="137" x2="83.545455" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="83.545455" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">120</text>
+  <line x1="93.636364" y1="137" x2="93.636364" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="103.727273" y1="137" x2="103.727273" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="103.727273" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">160</text>
+  <line x1="113.818182" y1="137" x2="113.818182" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="123.909091" y1="137" x2="123.909091" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="134" y1="137" x2="134" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="134" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">220</text>
+  <text x="78.5" y="162.5" font-size="9.85" font-weight="bold" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">Training update</text>
+  <path d="M23 112.984375 L33.090909 112.125 L43.181818 112.125 L53.272727 110.40625 L63.363636 108.6875 L73.454545 112.125 L83.545455 111.265625 L93.636364 110.40625 L103.727273 110.40625 L113.818182 112.125 L123.909091 109.546875 L134 107.828125 L134 112.984375 L123.909091 112.984375 L113.818182 113.84375 L103.727273 113.84375 L93.636364 114.703125 L83.545455 112.984375 L73.454545 114.703125 L63.363636 111.265625 L53.272727 111.265625 L43.181818 112.984375 L33.090909 114.703125 L23 114.703125 Z" stroke="none" stroke-width="0" fill="#A9C9E9" data-role="zero_success-range" />
+  <path d="M23 111.265625 L33.090909 101.8125 L43.181818 88.921875 L53.272727 69.15625 L63.363636 69.15625 L73.454545 61.421875 L83.545455 64 L93.636364 60.5625 L103.727273 57.984375 L113.818182 56.265625 L123.909091 55.40625 L134 53.6875 L134 59.703125 L123.909091 59.703125 L113.818182 60.5625 L103.727273 60.5625 L93.636364 64 L83.545455 65.71875 L73.454545 65.71875 L63.363636 73.453125 L53.272727 77.75 L43.181818 90.640625 L33.090909 103.53125 L23 112.984375 Z" stroke="none" stroke-width="0" fill="#97D2C1" data-role="success-range" />
+  <path d="M23 114.130208 L33.090909 113.557292 L43.181818 112.411458 L53.272727 110.979167 L63.363636 110.40625 L73.454545 113.270833 L83.545455 112.125 L93.636364 112.697917 L103.727273 112.411458 L113.818182 112.697917 L123.909091 111.552083 L134 110.692708" stroke="#005590" stroke-width="1.53" stroke-dasharray="5.1 2.5" fill="none" data-role="zero_success-mean" />
+  <path d="M23 112.125 L33.090909 102.385417 L43.181818 89.78125 L53.272727 74.026042 L63.363636 70.875 L73.454545 64 L83.545455 64.572917 L93.636364 61.708333 L103.727273 58.84375 L113.818182 58.557292 L123.909091 57.125 L134 56.265625" stroke="#006F5C" stroke-width="1.88" fill="none" data-role="success-mean" />
+  <rect x="20.05" y="111.180208" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-0" />
+  <rect x="30.140909" y="110.607292" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-20" />
+  <rect x="40.231818" y="109.461458" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-40" />
+  <rect x="50.322727" y="108.029167" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-60" />
+  <rect x="60.413636" y="107.45625" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-80" />
+  <rect x="70.504545" y="110.320833" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-100" />
+  <rect x="80.595455" y="109.175" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-120" />
+  <rect x="90.686364" y="109.747917" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-140" />
+  <rect x="100.777273" y="109.461458" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-160" />
+  <rect x="110.868182" y="109.747917" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-180" />
+  <rect x="120.959091" y="108.602083" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-200" />
+  <rect x="131.05" y="107.742708" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="zero_success-220" />
+  <circle cx="23" cy="112.125" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-0" />
+  <circle cx="33.090909" cy="102.385417" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-20" />
+  <circle cx="43.181818" cy="89.78125" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-40" />
+  <circle cx="53.272727" cy="74.026042" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-60" />
+  <circle cx="63.363636" cy="70.875" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-80" />
+  <circle cx="73.454545" cy="64" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-100" />
+  <circle cx="83.545455" cy="64.572917" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-120" />
+  <circle cx="93.636364" cy="61.708333" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-140" />
+  <circle cx="103.727273" cy="58.84375" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-160" />
+  <circle cx="113.818182" cy="58.557292" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-180" />
+  <circle cx="123.909091" cy="57.125" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-200" />
+  <circle cx="134" cy="56.265625" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="success-220" />
+  <line x1="163.9" y1="130" x2="290.2" y2="130" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="160.6" y="133" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">0</text>
+  <line x1="163.9" y1="108" x2="290.2" y2="108" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="160.6" y="111" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">25</text>
+  <line x1="163.9" y1="86" x2="290.2" y2="86" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="160.6" y="89" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">50</text>
+  <line x1="163.9" y1="64" x2="290.2" y2="64" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="160.6" y="67" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">75</text>
+  <line x1="163.9" y1="42" x2="290.2" y2="42" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="160.6" y="45" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">100</text>
+  <line x1="163.9" y1="36.8" x2="163.9" y2="137" stroke="#3B4750" stroke-width="0.68" />
+  <line x1="163.9" y1="137" x2="290.2" y2="137" stroke="#3B4750" stroke-width="0.68" />
+  <line x1="169" y1="137" x2="169" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="169" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0</text>
+  <line x1="177.7" y1="137" x2="177.7" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="183.5" y1="137" x2="183.5" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="189.3" y1="137" x2="189.3" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="198" y1="137" x2="198" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="198" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0.1</text>
+  <line x1="212.5" y1="137" x2="212.5" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="227" y1="137" x2="227" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="227" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0.2</text>
+  <line x1="241.5" y1="137" x2="241.5" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="256" y1="137" x2="256" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="256" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0.3</text>
+  <line x1="263.25" y1="137" x2="263.25" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="270.5" y1="137" x2="270.5" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="277.75" y1="137" x2="277.75" y2="138.7" stroke="#3B4750" stroke-width="0.62" />
+  <line x1="285" y1="137" x2="285" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="285" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0.4</text>
+  <text x="227" y="162.5" font-size="9.85" font-weight="bold" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">Current magnitude (m/s)</text>
+  <path d="M169 42 L177.7 42 L183.5 42 L189.3 42 L198 42 L212.5 42 L227 42 L241.5 42 L256 42 L263.25 42 L270.5 45.09375 L277.75 50.9375 L285 63.3125 L285 65.71875 L277.75 53.171875 L270.5 45.78125 L263.25 42.34375 L256 42 L241.5 42 L227 42 L212.5 42 L198 42 L189.3 42 L183.5 42 L177.7 42 L169 42 Z" stroke="none" stroke-width="0" fill="#97D2C1" data-role="test-8-success-0-seed-range" />
+  <path d="M169 42 L177.7 42 L183.5 42 L189.3 130 L198 130 L212.5 130 L227 130 L241.5 130 L256 130 L263.25 130 L270.5 130 L277.75 130 L285 130" stroke="#252F3A" stroke-width="1.42" stroke-dasharray="3.3 2.4" fill="none" data-role="test-8-success-0-coincident" />
+  <path d="M169 42 L177.7 42 L183.5 42 L189.3 42 L198 42 L212.5 42 L227 42 L241.5 42 L256 42 L263.25 42.229167 L270.5 45.4375 L277.75 52.140625 L285 64.458333" stroke="#006F5C" stroke-width="1.88" fill="none" data-role="test-8-success-0-residual" />
+  <circle cx="169" cy="42" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m0" />
+  <circle cx="177.7" cy="42" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m30" />
+  <circle cx="183.5" cy="42" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m50" />
+  <circle cx="189.3" cy="130" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m70" />
+  <circle cx="198" cy="130" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m100" />
+  <circle cx="212.5" cy="130" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m150" />
+  <circle cx="227" cy="130" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m200" />
+  <circle cx="241.5" cy="130" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m250" />
+  <circle cx="256" cy="130" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m300" />
+  <circle cx="263.25" cy="130" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m325" />
+  <circle cx="270.5" cy="130" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m350" />
+  <circle cx="277.75" cy="130" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m375" />
+  <circle cx="285" cy="130" r="2.58" fill="#FFFFFF" stroke="#252F3A" stroke-width="0.9" data-marker="test-8-success-0-coincident-m400" />
+  <circle cx="169" cy="42" r="1.8" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m0" />
+  <circle cx="177.7" cy="42" r="1.8" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m30" />
+  <circle cx="183.5" cy="42" r="1.8" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m50" />
+  <circle cx="189.3" cy="42" r="1.8" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m70" />
+  <circle cx="198" cy="42" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m100" />
+  <circle cx="212.5" cy="42" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m150" />
+  <circle cx="227" cy="42" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m200" />
+  <circle cx="241.5" cy="42" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m250" />
+  <circle cx="256" cy="42" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m300" />
+  <circle cx="263.25" cy="42.229167" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m325" />
+  <circle cx="270.5" cy="45.4375" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m350" />
+  <circle cx="277.75" cy="52.140625" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m375" />
+  <circle cx="285" cy="64.458333" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-0-residual-m400" />
+  <line x1="310.1" y1="130" x2="466.2" y2="130" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="306.8" y="133" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">50</text>
+  <line x1="310.1" y1="112.4" x2="466.2" y2="112.4" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="306.8" y="115.4" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">60</text>
+  <line x1="310.1" y1="94.8" x2="466.2" y2="94.8" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="306.8" y="97.8" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">70</text>
+  <line x1="310.1" y1="77.2" x2="466.2" y2="77.2" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="306.8" y="80.2" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">80</text>
+  <line x1="310.1" y1="59.6" x2="466.2" y2="59.6" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="306.8" y="62.6" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">90</text>
+  <line x1="310.1" y1="42" x2="466.2" y2="42" stroke="#C3CBD1" stroke-width="0.49" />
+  <text x="306.8" y="45" font-size="9.25" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#121921">100</text>
+  <line x1="310.1" y1="36.8" x2="310.1" y2="137" stroke="#3B4750" stroke-width="0.68" />
+  <line x1="310.1" y1="137" x2="466.2" y2="137" stroke="#3B4750" stroke-width="0.68" />
+  <line x1="319" y1="137" x2="319" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="319" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0.300</text>
+  <line x1="354.5" y1="137" x2="354.5" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="354.5" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0.325</text>
+  <line x1="390" y1="137" x2="390" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="390" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0.350</text>
+  <line x1="425.5" y1="137" x2="425.5" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="425.5" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0.375</text>
+  <line x1="461" y1="137" x2="461" y2="140" stroke="#3B4750" stroke-width="0.62" />
+  <text x="461" y="149.6" font-size="9.25" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">0.400</text>
+  <text x="390" y="162.5" font-size="9.85" font-weight="bold" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#121921">Current magnitude (m/s)</text>
+  <path d="M319 42 L354.5 42 L390 48.1875 L425.5 59.875 L461 84.625 L461 89.4375 L425.5 64.34375 L390 49.5625 L354.5 42.6875 L319 42 Z" stroke="none" stroke-width="0" fill="#97D2C1" data-role="test-8-success-300-seed-range" />
+  <path d="M319 44.75 L354.5 64 L390 81.53125 L425.5 92.53125 L461 121.75" stroke="#AE4004" stroke-width="1.53" stroke-dasharray="6 2 1.3 2" fill="none" data-role="test-8-success-300-scripted_pi" />
+  <path d="M319 43.71875 L354.5 56.78125 L390 75.34375 L425.5 87.03125 L461 108.6875" stroke="#005590" stroke-width="1.53" stroke-dasharray="5.1 2.5" fill="none" data-role="test-8-success-300-ppo90_pi" />
+  <path d="M319 42 L354.5 42.458333 L390 48.875 L425.5 62.28125 L461 86.916667" stroke="#006F5C" stroke-width="1.88" fill="none" data-role="test-8-success-300-residual" />
+  <path d="M311.5 44.75 L319 37.25 L326.5 44.75 L319 52.25 Z" stroke="#AE4004" stroke-width="1.12" fill="#FFFFFF" data-role="test-8-success-300-scripted_pi-m300" />
+  <path d="M349.28 64 L354.5 58.78 L359.72 64 L354.5 69.22 Z" stroke="#AE4004" stroke-width="1.12" fill="#FFFFFF" data-role="test-8-success-300-scripted_pi-m325" />
+  <path d="M384.78 81.53125 L390 76.31125 L395.22 81.53125 L390 86.75125 Z" stroke="#AE4004" stroke-width="1.12" fill="#FFFFFF" data-role="test-8-success-300-scripted_pi-m350" />
+  <path d="M420.28 92.53125 L425.5 87.31125 L430.72 92.53125 L425.5 97.75125 Z" stroke="#AE4004" stroke-width="1.12" fill="#FFFFFF" data-role="test-8-success-300-scripted_pi-m375" />
+  <path d="M455.78 121.75 L461 116.53 L466.22 121.75 L461 126.97 Z" stroke="#AE4004" stroke-width="1.12" fill="#FFFFFF" data-role="test-8-success-300-scripted_pi-m400" />
+  <text x="473" y="125.65" font-size="11.9" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#AE4004">54.7%</text>
+  <rect x="315.45" y="40.16875" width="7.1" height="7.1" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="test-8-success-300-ppo90_pi-m300" />
+  <rect x="351.55" y="53.83125" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="test-8-success-300-ppo90_pi-m325" />
+  <rect x="387.05" y="72.39375" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="test-8-success-300-ppo90_pi-m350" />
+  <rect x="422.55" y="84.08125" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="test-8-success-300-ppo90_pi-m375" />
+  <rect x="458.05" y="105.7375" width="5.9" height="5.9" fill="#FFFFFF" stroke="#005590" stroke-width="1.04" data-marker="test-8-success-300-ppo90_pi-m400" />
+  <text x="473" y="112.5875" font-size="11.9" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#005590">62.1%</text>
+  <circle cx="319" cy="42" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-300-residual-m300" />
+  <circle cx="354.5" cy="42.458333" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-300-residual-m325" />
+  <circle cx="390" cy="48.875" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-300-residual-m350" />
+  <circle cx="425.5" cy="62.28125" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-300-residual-m375" />
+  <circle cx="461" cy="86.916667" r="2.42" fill="#006F5C" stroke="#FFFFFF" stroke-width="0.38" data-marker="test-8-success-300-residual-m400" />
+  <text x="473" y="90.816667" font-size="11.9" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#006F5C">74.5%</text>
+</svg>

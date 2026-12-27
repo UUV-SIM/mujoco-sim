@@ -1,0 +1,31 @@
+\heading{3}{Learning a lateral correction}
+The shared servo lets us add a learned force while holding the parent policy and PI gains fixed. Comparison with PPO90 plus PI isolates the added correction. The script with PI tests the complete controller against a conventional alternative. The 35.65~min reported in Section~VIII-B covers only the original still-water run in Fig.~11, including cached setup, collection and storage.
+\sub{A fixed base policy and one trainable force}
+PPO90 keeps its original 31 observations and deterministic commands for axial motion, roll and grip. At 5~Hz a separate actor proposes a scalar $r_k=6\tanh(z_k)$~N. The same conditional integrator as in the pilot considers this request before the common force limit. With $K_p=250$~N/m and $K_i=700$~N/(m\,s), the extra world-$Y$ command is
+\[
+ F_k=\operatorname{clip}\!\left(K_p e_k+I_k+r_k,\,-25~\mathrm{N},\,25~\mathrm{N}\right).
+\]
+A zero residual restores PPO90 with PI. The bound applies to the combined request. All policies retain the same 50~Hz allocation, actuator lag, drag, alignment rule and task thresholds.
+
+\lead{Causal inputs.}The actor and critic each receive a copy of the 31 inputs. Five entries (zero-based indices 0, 17, 27, 28 and 29) instead carry the previous integral divided by 25, previous applied extra command divided by 25, previous observations 3 and 6, and previous residual divided by 6, respectively. These entries start at zero. The actor sees no current, schedule, controller identity or future state. Both networks use privileged state. The parent policy receives the unmodified observations.
+
+\lead{Optimization.}Each replication starts fresh actor and critic networks with two 64-unit tanh layers. The actor head starts at zero and the latent Gaussian standard deviation at 0.10. PPO uses the latent log likelihood, valid samples, timeout bootstrapping, discount 0.995, generalized advantage parameter 0.95 and clipping at 0.2. Adam uses separate learning rates of $5\times10^{-5}$ and $1.5\times10^{-4}$, gradient norm limits of 0.5, four epochs and shuffled batches of at most 65,536. No gradient enters PPO90 or the PI loop.
+\sub{Training distribution and development decision}
+\begingroup\setup{1.2}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrl@{}}
+\ttop
+\colh{Updates}&\colh{Low}&\colh{Middle}&\colh{High}&\colh{Groups per update}\\
+\midrule
+1--40&204&256&564&1,024\\
+41--100&204&154&666&1,024\\
+101--220&204&80&740&1,024\\
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S5.}{Each group contains four worlds spanning both signs of sustained current and both initial yaw errors. Speeds cycle within each band, then rows are shuffled. Low speeds are 0, 30, 50, 70, 100 and 150~mm/s. Middle speeds are 200, 250, 275 and 290~mm/s. High speeds are 300, 310, 340, 350, 360, 390 and 400~mm/s.}
+
+The three runs used different initialization, sampling and shuffle seeds. Each completed 220 updates of 4,096 worlds with fresh positions at each update. The schedule and positions matched across runs. Validation kept a separate set of starts and changed neither optimizer state nor training random streams.
+
+\lead{Development decision.}After update~80 of run~1, continuation required an eligible checkpoint with at least seven more successes than initialization over the 640 higher-speed assignments and no increase in unsafe outcomes. Update~20 already met the rule. Success rose from 521 to 532 and unsafe outcomes fell from 116 to 101. This check governed development only. All three runs kept the original reward without the optional shaping restart.
+
+\lead{Relation to the platform tests.}Figures~S4 and S5 in the separate \texttt{experiments.pdf} cover the same frozen still-water policy with calibrated bare-hull loads on the host and GPU. Those transfer runs retain the gripper approximation and omit coupled payload added mass. The present study uses water-relative drag on the hull and gripper throughout. It does not measure transfer to the calibrated surface model.

@@ -1,0 +1,5 @@
+From reset, steady world-$Y$ flow affected simplified hull and gripper drag. We tested both controllers at $\pm8\dg$ yaw with position jitter and matched proportional--integral (PI) feedback on or off. Across three seeds, we trained a 5~Hz lateral correction for PPO90 with PI from state history alone (Fig.~\ref{fig:current}). See \mbox{valve-current.pdf} (Tables~S7, S12--S16) for additional pulse and yaw ablations.
+
+Each speed used 128 fixed validation starts and 512 fresh test starts paired across controllers and speeds. Without PI, both baselines failed at tested speeds $\geq0.07$~m/s. At five speeds (0.30--0.40~m/s), success averaged 91.76\% with correction versus 81.64\% for PPO90 with PI and 77.89\% for the script with PI. Paired gains were 10.12 and 13.87 percentage points (95\% intervals 8.95--11.29 and 12.64--15.10).
+
+With correction, unsafe outcomes averaged 7.72\% and reached 23.96\% at 0.40~m/s. Risk varied with flow direction and yaw (\mbox{valve-current.pdf}, Tables~S17--S18).

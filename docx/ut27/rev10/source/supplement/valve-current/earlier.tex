@@ -1,0 +1,25 @@
+\heading{5}{Pulse tests in still water}
+The offset screen varied the initial lateral position. The pulse study applied an external force only after the gripper had secured and turned the handle. Neither study changed the velocity of the surrounding water. Their results are separate from the sustained-current comparison.
+\sub{Changing the initial lateral offset}
+With uniform lateral offsets centered at zero and half-widths of 18, 30, 40, 50 and 60~mm, both controllers completed all 128 turns at every width. Gap-free counts in that order were 107, 113, 111, 117 and 118 for the script and 119, 122, 108, 113 and 113 for PPO90. Wider distributions still included smaller offsets. Only 24 of the 128 starts at 60~mm lay beyond $\pm50$~mm. The screen reused the original evaluation seeds. Its 18~mm batch was a separate execution from Table~VI.
+\sub{A force pulse after the first 30 degrees}
+One tick after the first crossing of $30\degc$ with a secured grasp, a signed world-$Y$ force acted at the hull center of mass for up to 0.50~s. Early termination shortened exposure. The fresh comparison reused the same 128 starts at each magnitude, 64 per direction. Zero used a virtual window.
+
+\begingroup\setup{1.04}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrrrrrr@{}}
+\ttop
+&\multicolumn{4}{c}{\colh{Scripted}}&\multicolumn{4}{c}{\colh{Frozen PPO90}}\\
+\cmidrule(lr){2-5}\cmidrule(l){6-9}
+\colh{Force (N)}&\colh{Success}&\colh{Unsafe}&\colh{Timeout}&\colh{Full}&\colh{Success}&\colh{Unsafe}&\colh{Timeout}&\colh{Full}\\
+\midrule
+\csname @@input\endcsname pulse-rows.tex
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S7.}{Outcomes by assigned force in the still-water pulse study. The \emph{Full} columns count complete 250-tick windows regardless of outcome. The separate policy trained on randomized pulses timed out before the trigger on all 128 starts at every level, including zero. Its tolerance to an applied pulse remains unknown.}
+
+At 20~N, 14 starts succeeded only with PPO90 and five only with the script. The paired difference was $+7.03$ percentage points (pointwise 95\% interval $-4.09$ to $+17.61$). The bounds subtract simultaneous 97.5\% Clopper--Pearson limits for the two discordance probabilities. The interval includes zero. All 128 starts per controller had a gap at both 10 and 20~N. Recovery required 0.10~s of bilateral contact after a gap by $85\degc$ or termination. Both recovered in all 128 cases at 10~N. At 20~N the script recovered in 41 cases and PPO90 in 37, including 36 and 23 subsequent task failures.
+\sub{Training and interrupted collections}
+An initial screen stopped at 80~N on a numerical error. In the replacement screen both original controls fell from 128 successes at zero to none at 120~N, triggering one run from scratch in 4,096 worlds. The solver reached its limit during collection at update 94. That batch never entered the optimizer. Resuming from update 93 gave 160 accepted updates. Of 7,659 training crossings, one fell on the last tick, leaving 7,658 windows and 6,718 nonzero pulses. No training or validation episode succeeded. The fixed rule chose update~150 by mean return after ties on 32 validation starts.
+
+A separate pulse study stopped after 73 updates at a solver limit. The rejected batch never entered the optimizer. The study shifted to sustained flow without carrying over optimizer state or claiming a result from that attempt.

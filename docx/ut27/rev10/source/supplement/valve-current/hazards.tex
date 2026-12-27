@@ -1,0 +1,38 @@
+\heading{11}{Where the remaining turns failed}
+Across the five higher speeds with yaw, the residual policies reached alignment and grasp on 7,101 of 7,680 assignments. First faults occurred during approach on 579 assignments and during release or retreat on 14. A further 40 timed out.
+
+\begingroup\setup{1.12}\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}l*{10}{r}@{}}
+\ttop
+&\multicolumn{3}{c}{\colh{Milestones}}&\multicolumn{2}{c}{\colh{Unsafe}}&\multicolumn{2}{c}{\colh{First}}&\multicolumn{2}{c}{\colh{Terminal}}&\colh{History}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(lr){9-10}\cmidrule(l){11-11}
+\colh{Controller}&\colh{Align}&\colh{Grasp}&\colh{Success}&\colh{All}&\colh{Approach}&\colh{C}&\colh{O}&\colh{C}&\colh{O}&\colh{Both}\\
+\midrule
+\csname @@input\endcsname heldout-causes.tex
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S17.}{Each row covers 2,560 turns with $\pm8\degc$ yaw. Approach counts the first unsafe event during that phase. C denotes collision and O overload. The first fault and the terminal code classify the same unsafe episodes. Both denotes histories containing both codes.}
+
+The selected policies recorded 96 collisions and 497 overloads as first faults. The terminal split was 109 and 484. Thirteen episodes recorded both codes. Each contributes once to the 593 unsafe outcomes. A terminal count alone cannot describe the first hazardous contact.
+
+\sub{Current direction and initial yaw at 0.400 m/s}
+\begingroup\setup{1.16}\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}
+\ttop
+&&\multicolumn{4}{c}{\colh{Three selected policies}}&\multicolumn{2}{c}{\colh{Success vs.\ PPO90 + PI (points)}}\\
+\cmidrule(lr){3-6}\cmidrule(l){7-8}
+\colh{Flow}&\colh{Yaw}&\colh{Success}&\colh{Unsafe}&\colh{Timeout}&\colh{Unsafe (\%)}&\colh{Difference}&\colh{95\% interval}\\
+\midrule
+\csname @@input\endcsname heldout-signs.tex
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S18.}{Each combination has 128 matched positions and three policy assignments per position. The 384 assignments within a row share the same reference starts. Subgroup intervals are pointwise, without multiplicity adjustment.}
+
+Negative flow with positive yaw accounted for 189 of 368 unsafe outcomes at this speed. The 49.22\% unsafe rate in that stratum exceeded the overall 23.96\%. At 0.375~m/s with negative flow and $-8\degc$ yaw, run~2 timed out on five starts. Neither other run nor PPO90 with PI timed out there. The mean timeout difference was $+1.30$ points (95\% interval $+0.26$ to $+2.60$).
+
+\sub{Execution and scope}
+The RTX~5080 test took 1,374.09~s wall time, including 1,367.36~s inside evaluation and 998.27~s of rollouts. The first rollout took 61.10~s. The median over the next 181 was 5.07~s. The solver recorded up to 16 outer iterations, 35 constraints per world and 1,957 contacts in the shared pool. Of 698,880,000 world steps, 392,710,120 were active and 306,169,880 were parked.
+
+The higher-speed residual runs logged 72,792 motor clips over 349,572 decisions with yaw. The corresponding PPO90 control with PI logged 17,180 over 107,676 decisions. These counts reflect different durations and do not isolate the cause of each failure. These tests use simplified drag and privileged state. They do not establish safety on a physical vehicle.

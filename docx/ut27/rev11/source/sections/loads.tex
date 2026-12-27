@@ -1,0 +1,51 @@
+\section{Distributed Hydrodynamics for Standard}
+\wideplot[.96]{fig03-hydrodynamics}{hydro}{(a) Normalized pressure during pure surge. (b) Pressure acts inward and friction opposes slip ($v_{n,i}=b_i$, $\mathbf v_{t,i}=\mathbf t_i$).}
+\subsection{Nominal and effective thrust}
+In still water let $\vect\nu=(\mathbf u,\vect\omega)$ with $\mathbf u=R^\top\mathbf v_G^w$. A thruster at arm $\mathbf d_j$ from $G$ along unit axis $\mathbf a_j$ contributes column $B_j=(\mathbf a_j,\mathbf d_j\times\mathbf a_j)$ to the thrust map $B$.
+The station maps PWM, voltage and rotor state to nominal thrusts $\mathbf T_0$ through reversals. Replay bypasses T200 dynamics using motor logs and voltage.
+
+Positive advance reduces thrust on an ideal constant-power disk of area $S=\pi(0.0381^2-0.020^2)$~m$^2$. For water density $\rho$ (kg/m$^3$), $[y]_+=\max(y,0)$ and $T_{0j}\ne0$, dimensionless advance $x_j$ sets effective thrust $T_{aj}$,
+\begin{align}
+ x_j&=[\operatorname{sgn}(T_{0j}) B_j^\top\vect\nu]_+
+                 \sqrt{2\rho S/|T_{0j}|},\\
+ q_j^2(q_j-x_j)&=1,\qquad q_j\ge1,\quad T_{aj}=T_{0j}/q_j .
+\end{align}
+Zero input gives zero thrust. Since the solver applies nominal thrust at each motor, adding only $B(\mathbf T_a-\mathbf T_0)$ avoids double counting.
+
+\subsection{Hull and jet forces}
+Following Stonefish~\cite{sf}, we group hull facets by location and normal. Each contributes a force and a moment about $G$ (Fig.~\ref{fig:hydro}). A facet of area $A_i$ at arm $\mathbf r_i$ with outward normal $\mathbf n_i$ moves at $\mathbf v_i=\mathbf u+\vect\omega\times\mathbf r_i$. Its normal speed $b_i=\mathbf n_i^\top\mathbf v_i$ and tangential velocity $\mathbf t_i=\mathbf v_i-b_i\mathbf n_i$ determine pressure and shear with common scale $s$,
+\begin{align}
+ p_i&=0.45\rho s[b_i]_+^2, \\
+ \mathbf f_i&=-A_i(p_i\mathbf n_i+0.004\rho s\|\mathbf t_i\|\mathbf t_i),\\
+ \vect\tau_s&=\sum_i(\mathbf f_i,\mathbf r_i\times\mathbf f_i).
+\end{align}
+In pure surge at speed $U>0$, pressure on a forward-facing facet is $p_0=0.45\rho sU^2$ in Pa. For the marked facet, $n_x\approx0.60$ gives only $0.36p_0$. Receding facets retain shear without suction. No facet adds energy, since $\mathbf f_i^\top\mathbf v_i\le0$.
+
+Each of \ReportValue{RayCount}{155} wake rays has motor $j$, sign $\sigma=\pm1$, area share $\alpha$, gain $\kappa$ in m\,s$^{-1}$\,N$^{-1/2}$ and hull intercept $\mathbf h=(\mathbf n,\mathbf r\times\mathbf n)$. For $t=\sigma T_{aj}>0$, let $b=\mathbf h^\top\vect\nu$ and $v_J=\kappa\sqrt t$. Subtracting hull pressure at $b$ from that at $b+v_J$ isolates the wake load
+\begin{equation}
+ \vect\tau_w=-\sum_{t>0}\mathbf h\alpha t\,
+ \operatorname{clip}_{[0,1]}\!\left(0.45\frac{[b+v_J]_+^2-[b]_+^2}{v_J^2}\right).
+\end{equation}
+
+Clipping bounds the normal force along each ray by its share $\alpha t$ of effective thrust.
+
+\subsection{Inertia and contact}
+The dry and added inertia matrices $M$ and $A$ refer to $G$. For either matrix $X$, the momentum $(\mathbf p,\vect\ell)=X\vect\nu$ gives the transport term
+\begin{equation}
+ c_X=(\vect\omega\times\mathbf p,\mathbf u\times\mathbf p+\vect\omega\times\vect\ell).
+\end{equation}
+For translational block $A_{tt}$, let $\mathbf z=(A_{tt}-I\operatorname{tr}(A_{tt})/3)\mathbf u$. The circulation correction $\vect\tau_c=(\vect\omega\times\mathbf z,\mathbf u\times\mathbf z)$ offsets the steady moment due to anisotropy in $c_A$. This force--moment pair does zero net work, $\vect\nu^\top\vect\tau_c=0$. Angular drag contributes $(0,-D\vect\omega)$.
+
+Let $\mathbf r_B$ point from $G$ to the center of buoyancy and $\mathbf e=R^\top(0,0,1)^\top$ denote world up in body axes. Buoyancy $L$ acts at this offset and weight $mg$ at $G$. Under full immersion the noncontact wrench and added-inertia reaction are
+\begin{align}
+ \mathbf w&=\vect\tau_s+\vect\tau_w+\vect\tau_c+B\mathbf T_a \notag\\
+ &\quad+((L-mg)\mathbf e,\mathbf r_B\times L\mathbf e-D\vect\omega+\vect\tau_{\rm sh}),\\
+ \dot{\vect\nu}_*&=(M+A)^{-1}(\mathbf w-c_M-c_A),\\
+ \vect\tau_A&=-A\dot{\vect\nu}_*-c_A.
+\end{align}
+With built-in fluid forces off, gravity, nominal thrust and the rotated fluid load sum to $\mathbf w+\vect\tau_A$. The actuator or wrench assembly includes shaft reaction $\vect\tau_{\rm sh}$ once. Replay sets it to zero. The predictor computes the added-inertia reaction from free motion. The dry solver resolves jaw contact. Valve training omits the predictor.
+
+\subsection{Discretization and loading}
+At 2~kHz, \ReportValue{FacetCount}{59,004} facets require 118 million evaluations per simulated second. Grouping 402,747 exposed elements changed force and moment by 0.022\% and 0.215\% in relative $L_2$ norm over 108 test twists. Refining the raster from 1.25 to 0.8~mm changed them by 8.62\% and 8.40\%, respectively. For these twists, surface exposure mattered more than grouping.
+
+The station retains the fitted surface gain and angular damping in fresh water with neutral trim and a 20~mm vertical arm. Buoyancy acts at the submerged centroid. Scaling loads and $A$ by wet volume fraction approximates partial immersion without resolving each propeller crossing the surface.

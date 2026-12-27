@@ -1,0 +1,8 @@
+\section{Scaling to Parallel Worlds}
+\subsection{Cost of returning state to the host}
+With per-step readback, calibrated Standard ran at 1,799 steps/s on Warp CPU and 2,321 on Warp CUDA ($+29.0\%$, Fig.~\ref{fig:speed}(a)). Medians cover three runs of 2,000 warmup and 10,000 timed steps without firmware, sensors or graphics.
+
+\subsection{GPU-resident replay}
+For $N$ worlds taking $K$ steps in $T$ wall seconds, $Q=NK/T$ and $\mathrm{RTF}_{\rm world}=hQ/N$. With $h=0.5$~ms, timing includes input transfer, checks, final readback and synchronization, excluding setup, graph capture, warmup and file output.
+
+CUDA runs in Fig.~\ref{fig:speed}(b,c) differ in input segment and timing window (supplementary experiments, p.~3). Over 5~s each, 1,024 worlds sustained 101,000 world-steps/s (RTF 0.050 each). Over 0.5~s each, 8,192 worlds reached 107,000 world-steps/s. That is $107{,}000\times0.0005=53.5$ simulated seconds per wall second in total and about 0.0065 per world. An autopilot depends on the step rate of its own world.

@@ -1,0 +1,161 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,xcolor,fancyhdr}
+\usepackage[left=21mm,right=21mm,top=24mm,bottom=23mm,headheight=15pt,headsep=8mm,footskip=12mm]{geometry}
+\usepackage[expansion=false]{microtype}
+\definecolor{sea}{HTML}{075B65}
+\definecolor{ink}{HTML}{172D40}
+\usepackage{colortbl}
+% Full-width booktabs rules and quiet serif headings for numerical comparisons.
+\definecolor{ruleink}{HTML}{67848D}
+\newcommand{\Column}[1]{{\color{sea}\bfseries #1}}
+\newcommand{\PrepareTable}[1]{%
+ \setlength{\heavyrulewidth}{.85pt}\setlength{\lightrulewidth}{.42pt}%
+ \setlength{\aboverulesep}{2.5pt}\setlength{\belowrulesep}{2.7pt}%
+ \renewcommand{\arraystretch}{#1}\arrayrulecolor{ruleink}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\bfseries\color{sea}UUV-SIM\quad /\quad METHODS SUPPLEMENT}
+\fancyhead[R]{\small\sffamily\color{ink}BlueROV2 Standard\enspace $\cdot$\enspace Six thrusters}
+\fancyfoot[L]{\small\sffamily\color{sea}Calibrated surface-load model}
+\fancyfoot[R]{\small\sffamily\bfseries\thepage\enspace /\enspace 3}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\abovedisplayskip}{5pt}
+\setlength{\belowdisplayskip}{5pt}
+\setlength{\abovedisplayshortskip}{3pt}
+\setlength{\belowdisplayshortskip}{3pt}
+\renewcommand{\arraystretch}{1.09}
+\newcommand{\heading}[2]{{\sffamily\bfseries\fontsize{20}{23}\selectfont\color{sea}#1\quad\color{ink}#2\par}\vspace{1mm}}
+\newcommand{\sub}[1]{\par\vspace{1.8mm}{\large\sffamily\bfseries\color{sea}#1\par}\nopagebreak}
+\newcommand{\R}{\mathbb R}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\sh}{\mathrm{sh}}
+\newcommand{\up}{\mathsf{T}}
+\renewcommand{\theequation}{S\arabic{equation}}
+\begin{document}
+\color{ink}
+\heading{1}{Loads on the immersed vehicle}
+The calibrated surface-load model predicts motion in still water from six signed nominal thrusts. The equations below describe the contact-free, fully immersed replay. The live vehicle uses a different trim and an approximate treatment of partial immersion (p.~2).
+
+\sub{Body frame and momentum}
+Use forward, left and up axes at the dry center of mass $G$. The twist $\nu=(u,\omega)\in\R^6$ stacks linear velocity in m/s and angular velocity in rad/s. A wrench stacks force in N and moment in N\,m about $G$. Let $R$ map body to world coordinates and $e=R^\up(0,0,1)^\up$. For dry inertia $M$, added inertia $A$ and any inertia $H$, define
+\begin{equation}
+ (p_H,\ell_H)=H\nu,\qquad C_H(\nu)=(\omega\times p_H,\ u\times p_H+\omega\times\ell_H).
+\end{equation}
+With effective lift $L$ at arm $r_B$, weight $mg$ at $G$ and actuator shaft torque $\tau_{\sh}\in\R^3$, the free-motion balance is
+\begin{equation}
+\begin{aligned}
+ (M+A)\dot\nu+C_{M+A}(\nu)&=\tau,\\
+ \tau&=\tau_s+\tau_c+\tau_d+BT_a+\tau_w+\big((L-mg)e,\ r_B\times (Le)+\tau_{\sh}\big).
+\end{aligned}
+\end{equation}
+The six columns of $B$ map advance-corrected thrusts $T_a$ to wrenches. Nominal-force replay sets $\tau_{\sh}=0$ and retains the moments of the site forces. The direct wake load $\tau_w$ is a separate force and moment from intercepted jets (p.~2).
+
+\sub{Local pressure and tangential friction}
+For facet $i$, let $r_i$ be its centroid relative to $G$, $n_i$ its outward unit normal and $a_i$ its area in m$^2$. Write $[x]_+=\max(x,0)$. At density $\rho$ in kg/m$^3$, the surface sum uses the local body velocity
+\begin{equation}
+\begin{aligned}
+ v_i&=u+\omega\times r_i,\qquad b_i=n_i^\up v_i,\qquad t_i=v_i-b_i n_i,\\
+ F_i&=-\tfrac12\rho s a_i\left(0.9[b_i]_+^2 n_i+0.008\|t_i\|t_i\right),\qquad
+ \tau_s=\sum_i(F_i,r_i\times F_i).
+\end{aligned}
+\end{equation}
+The dimensionless multiplier $s=1.235733$ scales both terms. The coefficients 0.9 and 0.008 are fixed assumptions. Each facet dissipates or conserves energy since $v_i^\up F_i\leq0$. The facet-wise wrench sum follows the approach of Stonefish 1.5, with quadratic normal and tangential laws here.
+
+\sub{Anisotropic momentum and damping}
+Let $A_{tt}$ be the $3\times3$ translation block of $A$. Set $D=\diag(3.00000,2.67163,2.22409)$ in N\,m\,s/rad, in roll, pitch and yaw order. The correction and rotational resistance are
+\begin{equation}
+ z=\left(A_{tt}-\tfrac13\tr(A_{tt})I_3\right)u,\qquad
+ \tau_c=(\omega\times z,u\times z),\qquad \tau_d=(0,-D\omega).
+\end{equation}
+The two scalar triple products in $\nu^\up\tau_c$ cancel. For $\omega=0$, the moment cancels $u\times A_{tt}u$ in the momentum transport. This targets possible overlap with pressure moments. Zero power alone cannot establish their physical overlap. No extra linear translation resistance is applied.
+
+\sub{From the body state to the observations}
+The dry center $G$ is 11 mm above the body origin. If $x_G$ is its world position, pressure-site depth is $-\big[x_G+R(-0.150,0.040,0.0815)^\up\big]_3$ in meters. We subtract the release depth. Surge and sway are the first two components of $u$. We wrap roll and pitch errors to within $180^\circ$ and accumulate unwrapped yaw from release. At 10 Hz from 0.1 s, we average squared errors over valid times within each start, then equally over starts, and take the square root. Missing velocity pairs affect only surge and sway.
+
+\newpage
+\heading{2}{Propulsion, inertia and trim}
+\sub{Advance and direct wake interception}
+Let $c_k$ be a thrust axis and $r_k$ its site arm. Then $B_k=(c_k,r_k\times c_k)$ and $B_k^\up\nu$ is the axial speed. The table gives arms from $G$ in mm, with $c=0.707106781$. For each row, the upper signs belong to the first motor.
+\begin{center}
+\begingroup\PrepareTable{1.2}%
+\begin{tabular*}{.93\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Motors} & \Column{Site arm (mm)} & \Column{Positive thrust axis}\\
+\midrule
+1, 2 & $(135.5,\mp100,-11)$ & $(-c,\mp c,0)$\\
+3, 4 & $(-147.5,\mp100,-11)$ & $(c,\mp c,0)$\\
+5, 6 & $(2.5,\mp110.5,56.5)$ & $(0,0,-1)$\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup
+\end{center}
+For a nonzero nominal thrust $T_{0k}$, use the annular disk area $S=\pi(0.0381^2-0.020^2)$ m$^2$. A constant ideal power approximation reduces thrust only for positive advance.
+\begin{equation}
+ x_k=[\operatorname{sgn}(T_{0k}) B_k^\up\nu]_+\sqrt{2\rho S/|T_{0k}|},\quad
+ q_k^2(q_k-x_k)=1,\quad q_k\ge1,\quad T_{ak}=T_{0k}/q_k .
+\end{equation}
+For ordinary inputs, seven Newton iterations start at $1+x_k$. Set $T_{ak}=0$ when $T_{0k}=0$. Each of 155 precomputed rays carries a motor index $k$, direction $\sigma\in\{-1,1\}$, area share $\alpha$, jet coefficient $\kappa$ in m\,s$^{-1}$\,N$^{-1/2}$ and intercepted surface geometry $h=(n,r\times n)$. For each ray with $t=\sigma T_{ak}>0$, set $b=h^\up\nu$ and $j=\kappa\sqrt{t}$. Summing over these rays gives
+\begin{equation}
+ \tau_w=-\sum_{t>0}h\,\alpha t\,\clip_{[0,1]}\!\left(0.45\,\frac{[b+j]_+^2-[b]_+^2}{j^2}\right).
+\end{equation}
+
+\sub{Inertia and the rigid-body step}
+For $m=10.012$ kg, $M=\diag(m,m,m,0.099,0.178,0.269)$ with rotational entries in kg\,m$^2$. The fixed ideal-fluid inertia has translation, coupling and rotation blocks in kg, kg\,m and kg\,m$^2$, respectively. Rounded to six decimal places, it is
+\[
+ A\simeq\begin{pmatrix}
+6.776094&0&0.589572&0&0.188864&0\\
+0&13.411492&0&-0.314676&0&0.025179\\
+0.589572&0&18.104900&0&-0.618881&0\\
+0&-0.314676&0&0.160748&0&-0.006754\\
+0.188864&0&-0.618881&0&0.190001&0\\
+0&0.025179&0&-0.006754&0&0.208343
+\end{pmatrix}.
+\]
+At each 0.5 ms step the fluid module adds the reaction $-A(M+A)^{-1}(\tau-C_{M+A})-C_A$ and the thrust correction $B(T_a-T_0)$. The rigid solver supplies gravity and $BT_0$ once. The fluid module rotates its wrench to world coordinates. For nonzero shaft torque, the actuator or wrench assembly adds it once.
+
+\sub{Two loading conditions}
+Replay uses $\rho=\rho_*=1007.381$ kg/m$^3$, $g=9.81$ m/s$^2$, $L=96.9435$ N and $r_B=(5.701,0,45.202)$~mm. The first moment satisfies $Lr_B=\rho_*g\sum_{a=1}^{62}V_a r_a$ for sealed volumes $V_a$ at centroids $r_a$. Any remaining lift acts at $G$.
+
+Live operation uses $\rho=1000$ kg/m$^3$, $L=mg$, $r_B=(0,0,20)$ mm, $A\gets(\rho/\rho_*)A$ and $\kappa\gets\sqrt{\rho_*/\rho}\,\kappa$. It retains $s,D$. Partial immersion scales lift, hydrodynamic loads, thrust, shaft torque and added inertia by wet volume fraction, shifts the arm by the submerged centroid change and updates the inertia solve. This approximation does not resolve waves.
+
+\newpage
+\heading{3}{Calibration and evidence limits}
+\sub{Geometry before fitting}
+We excluded rotating propellers, aligned 15 stationary CAD meshes at $G$, removed coincident triangles and limited edges to 9~mm by subdivision. A 1.25~mm raster approximated exterior water connectivity. In each position and normal direction bin, we summed areas, computed area-weighted centroids and normals, and renormalized the normals.
+
+Across 12 signed axis motions and 96 mixed twists, grouping 402,747 exposed elements into 59,004 changed force by 0.022\% and moment by 0.215\% (stacked $L_2$ difference relative to the dense result). For positive axis motions the largest relative change along the driven axis was 0.498\%. Refining the raster from 1.25 to 0.8~mm changed force and moment by 8.62\% and 8.40\%. Thin plates and gaps remain sensitive to the exposure estimate.
+
+{\small\textbf{Display geometry.} Figure~1 omits the Standard's DVL. Figure~2 approximates Heavy mounts and simplifies the DVL and Ping360 housings. Section~III-C describes the sensors.\par}
+
+\sub{Calibration supplies five retained parameters}
+The precursor used the surface sum, six linear resistances, lift and an adjustable arm. The table maps dimensionless $\theta_0,\ldots,\theta_{10}$ to these terms using componentwise products.
+\begin{center}
+\small
+\begingroup\PrepareTable{1.18}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Bounds} & \Column{Fitted mapping} & \Column{Fixed replay treatment}\\
+\midrule
+$\theta_0\in[-2,1]$ & $s=2^{\theta_0}$ & Retain common multiplier\\
+$\theta_{1:3}\in[0,1]^3$ & $(40,60,80)\odot\theta_{1:3}$ N\,s/m & Set all three to zero\\
+$\theta_{4:6}\in[0,1]^3$ & $(3,4,6)\odot\theta_{4:6}$ N\,m\,s/rad & Retain diagonal of $D$\\
+$\theta_7\in[-1,1]$ & $L=mg(1+0.025\theta_7)$ & Retain $L/(mg)=0.987027$\\
+$\theta_{8:10}\in[-1,1]^3$ & $(8\theta_8,8\theta_9,20+15\theta_{10})$ mm & Replace with sealed-volume moment\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup
+\end{center}
+We fitted three starts each from the random and circular recordings, sampling at 0.1 s intervals from 0.1 to 3 s. Let $E_k$ contain normalized errors for start $k$. The scales are $10^\circ$ per component of the rotation vector of $R_{\rm obs}^\up R_{\rm pred}$, 0.10 m for pressure-site depth, 0.25 m per horizontal coordinate and 0.20 rad/s for body yaw rate. Omit missing horizontal coordinates. The equal-start objective was
+\begin{equation}
+ J(\theta)=\frac16\sum_{k=1}^6\frac{1}{|E_k|}\sum_{y\in E_k}2(\sqrt{1+y^2}-1)+\frac{0.02}{11}\|\theta\|_2^2 .
+\end{equation}
+From zero, two bounded Gauss--Newton rounds each used 11 one-sided differences ($+0.10$, or $-0.10$ near the upper bound), then kept the best of the current, full and half steps. The linearized solve reweighted squared residuals by $(1+y^2)^{-1/2}$, kept the parameter penalty, added $0.002\|\Delta\theta\|^2$ and limited each step component to 0.85 in magnitude. Incomplete predictions were ineligible. The $1+2(11+2)=27$ proposals reduced the precursor objective from 1.6033 to 0.4251. Surge damping approached zero. Sway and roll damping and arm height approached their upper bounds. Of these four values, only roll damping was retained.
+
+\sub{What the recordings establish}
+Open-loop replay uses 80 Hz nominal forces reconstructed from motor outputs and voltage, without state corrections after release. The 12 serpentine starts share one previously examined recording. A historical check used 11 starts in seven 20 s blocks of the random and circular recordings. These blocks were separate from 20 development starts but had already been examined. Neither check establishes independent generalization or validates live trim.
+
+\vfill
+{\small\sffamily\color{sea}\textbf{Data credit}\quad J. Khanmeh, B. Wehbe, E. Simetti and G. Indiveri, DFKI BlueROV2 v3 (2025).\\
+Processed recordings, CC BY 4.0.\quad zenodo.org/records/17360027}
+\end{document}
