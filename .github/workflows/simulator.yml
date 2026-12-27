@@ -15,7 +15,7 @@ jobs:
     # Before approving a fork's run, review all its changes, especially .github/workflows/.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Linux, X64, docker]
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       # Render without a display.
       MUJOCO_GL: egl
@@ -71,9 +71,19 @@ jobs:
             base=$(git merge-base origin/main HEAD)
           fi
           make agent-check BASE="$base"
+      - name: Test the valve on the GPU
+        # These tests need 20 GiB of free memory, so nothing else may run beside them.
+        run: |
+          for name in env r147; do
+            .venv/bin/python -m pytest -q "tests/test_gpu_valve_$name.py" \
+              --junitxml=".agent-local/results/pytest-gpu-valve-$name.xml"
+          done
       - name: Test physics, sensors, bridges and replay
-        # More workers gain little time. loadfile keeps the tests of a file in one worker.
-        run: make test PYTEST_ADDOPTS="-n 4 --dist loadfile --junitxml=.agent-local/results/pytest.xml"
+        # Two workers leave memory free on the runner. loadfile keeps the tests of a file in one worker.
+        run: >-
+          make test PYTEST_ADDOPTS="-n 2 --dist loadfile
+          --ignore=tests/test_gpu_valve_env.py --ignore=tests/test_gpu_valve_r147.py
+          --junitxml=.agent-local/results/pytest.xml"
       - name: Run Newton with native Zenoh
         run: |
           set -o pipefail
@@ -94,5 +104,6 @@ jobs:
             .agent-local/results/build.json
             .agent-local/results/check.json
             .agent-local/results/pytest.xml
+            .agent-local/results/pytest-gpu-valve-*.xml
           if-no-files-found: warn
           retention-days: 14
