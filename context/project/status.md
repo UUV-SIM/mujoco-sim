@@ -1,5 +1,9 @@
 # Project status
 
+## MJWarp on both devices
+
+27 December 2026. CPU and CUDA use Newton SolverMuJoCo with MJWarp for both resident and host loads. The CPU graph covers the integration and resident loads after two eager ticks. The registered R147 profiles use Warp for their panel sum on both devices. The optional C++ panel implementation remains available for offline diagnostics. Historical native CPU timing and contact measurements need fresh qualification. See the [solver architecture](../../docx/architecture.md) and the graph, proxy and contact tests in `tests/test_cpu_state_cache.py`, `tests/test_engine_migration.py` and `tests/test_newton_articulated.py`.
+
 ## Optical camera display
 
 27 December 2026. Opening Details subscribes to delivered optical photos independently of the measurement panel cadence. The [display history](../../docx/communication.md#mounted-optical-rgb) has an advancing age and a 550 ms display limit. Sensor and HTTP expiry remain 200 ms. Check delivery between panel updates and retirement of old images with the station sensor mount and UI tests.

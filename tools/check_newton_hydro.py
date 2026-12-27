@@ -68,7 +68,7 @@ def main():
     hull, = [i for i, name in enumerate(builder.body_label) if name.endswith("/base_link")]
     model = builder.finalize(device=args.device)
     solver = SolverMuJoCo(
-        model, use_mujoco_cpu=args.device == "cpu", use_mujoco_contacts=True,
+        model, use_mujoco_cpu=False, use_mujoco_contacts=True,
         integrator="implicit", density=0.0, viscosity=0.0, update_data_interval=1,
     )
     converted = solver.mj_model
@@ -107,7 +107,7 @@ def main():
             data.xfrc_applied[h, :3] = rot @ resistance[:3] + buoyancy
             data.xfrc_applied[h, 3:] = rot @ resistance[3:] + np.cross(rot @ lever, buoyancy)
             reference.mj_step(ref, data)
-            if reference.contact_data.ncon:
+            if reference.contact_count:
                 raise RuntimeError("Free-water reference encountered contact")
         _, expected = com_twist(ref, data, h)
         error = np.abs(state.body_qd.numpy()[hull] - expected)

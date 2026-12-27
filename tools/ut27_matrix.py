@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from uuv_mujoco.station_setup import Setup
-from uuv_mujoco.physics.engines import DEFAULT_ENGINE
+from uuv_mujoco.physics.engines import DEFAULT_ENGINE, warp_plant
 from uuv_mujoco.sim.runtime.physics_step_guard import solver_contacts
 from uuv_mujoco.subsea.scene import WORLDS
 from uuv_mujoco.assembly_runtime import advance_assembly, run_assembly
@@ -173,12 +173,11 @@ def run_case(setup, device, steps, seed, sensors=False):
             runtime.payload.arm.command(joints, pwm=pwm)
         schedule = rng.uniform(-0.5, 0.5, (max(1, (steps + 19) // 20), len(names)))
         driver = runtime.mujoco
-        resident = getattr(driver, "resident_cuda", False)
-        cuda = resident or getattr(driver, "host_cuda", False)
-        plant = driver.plant if resident else driver
+        resident = driver.resident_loads
+        plant = warp_plant(driver, device)
         result["engine"] = DEFAULT_ENGINE
-        result["device_actual"] = str(plant.device) if cuda else "cpu"
-        result["load_device"] = "cuda" if resident else "cpu"
+        result["device_actual"] = str(plant.device)
+        result["load_device"] = device if resident else "cpu"
         result['dt'] = float(initial.model.opt.timestep)
         digest = hashlib.sha256(schedule.astype("<f8").tobytes())
         digest.update(json.dumps([names, setup.tool, joints, pwm]).encode())
@@ -194,9 +193,6 @@ def run_case(setup, device, steps, seed, sensors=False):
         result["joint_fields"] = {
             initial.model.joint(i).name: [int(initial.model.jnt_qposadr[i]), int(initial.model.jnt_dofadr[i])]
             for i in range(1, initial.model.njnt)}
-        if ((device == "cuda") != cuda or plant.solver.use_mujoco_cpu == cuda
-                or (cuda and not plant.device.is_cuda)):
-            raise RuntimeError("Requested solver is not the active integrator")
         observer = None
         if sensors:
             observer = AssemblyObserver(initial.model, setup, seed, arm=args.arm,

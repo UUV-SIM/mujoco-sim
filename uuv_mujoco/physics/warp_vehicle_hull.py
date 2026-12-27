@@ -68,7 +68,11 @@ def _hull_load(
     if use_geometry != 0:
         wet = fractions[i]
         buoyancy_wet = wet
-        point = cob + centroids[i] - (p + wp.quat_rotate(q, displacement_center))
+        # A fully immersed hull has zero centroid correction. Subtracting
+        # two rounded world positions here introduces a spurious trim torque.
+        point = cob
+        if wet < 1.0:
+            point += centroids[i] - (p + wp.quat_rotate(q, displacement_center))
     else:
         depth = surface - p[2]
         wet = _wet(depth, half_height, linear)

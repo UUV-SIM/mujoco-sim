@@ -199,7 +199,7 @@ For the [read-only viewer](docx/validation/zenoh-view.png), run `make web-setup`
 
 ### Engine selection
 
-All new runs use Newton 1.9.0 SolverMuJoCo. Choose **CPU** or **CUDA** under **Configure → Device** while disarmed. Applying a device change starts a fresh run. CPU is the default. CUDA requires a visible compatible GPU. An unavailable device or an obsolete engine name stops startup. MuJoCo 4.1.0 remains a dependency for the solver, scene queries and rendering. See the [migration guide](docx/migration.md#default-cpu-engine-after-d0935b1) for ROS 2, custom vehicles and older commands.
+All new runs use Newton 1.9.0 SolverMuJoCo with MuJoCo Warp (MJWarp) on the selected device. CPU runs capture Warp graphs automatically after two steps. The CUDA graph flags apply only to CUDA. Choose **CPU** or **CUDA** under **Configure → Device** while disarmed. Applying a device change starts a fresh run. CPU is the default. CUDA requires a visible compatible GPU. An unavailable device or an obsolete engine name stops startup. MuJoCo 4.1.0 remains a dependency for the solver, scene queries and rendering. See the [migration guide](docx/migration.md#default-cpu-engine-after-d0935b1) for ROS 2, custom vehicles and older commands.
 
 | Goal                                     | Command or option                                                                              |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------- |

@@ -1,4 +1,4 @@
-"""Newton's cached CPU state conversion must match the upstream implementation."""
+"""CPU Warp graph replay must match the eager MJWarp solver."""
 from pathlib import Path
 
 import mujoco as mj
@@ -9,7 +9,7 @@ from physics.newton_mujoco_step import NewtonMuJoCoStep
 
 
 @pytest.fixture
-def cached_and_upstream(tmp_path):
+def captured_and_eager(tmp_path):
     pytest.importorskip("newton")
     scene = tmp_path / "contact.xml"
     scene.write_text('''<mujoco>
@@ -32,9 +32,8 @@ def cached_and_upstream(tmp_path):
     model = mj.MjModel.from_xml_path(str(scene))
     cached = NewtonMuJoCoStep(mj, model, scene)
     reference = NewtonMuJoCoStep(mj, model, scene)
-    assert cached.solver._state_cache is not None, "Expected the supported cache path"
-    reference.solver._state_cache = None
-    reference.solver._direct = None
+    assert cached.capture_enabled and not cached.graph
+    reference.capture_enabled = False
     return model, cached, reference
 
 
@@ -44,8 +43,9 @@ def assert_same_state(cached, reference):
         for field in ("joint_q", "joint_qd", "body_q", "body_qd"):
             np.testing.assert_array_equal(getattr(a, field).numpy(), getattr(b, field).numpy())
     for field in ("qpos", "qvel", "qacc", "ctrl", "xfrc_applied", "qfrc_applied"):
-        np.testing.assert_array_equal(getattr(cached.solver.mj_data, field), getattr(reference.solver.mj_data, field))
-    assert cached.solver.mj_data.time == reference.solver.mj_data.time
+        np.testing.assert_array_equal(getattr(cached.data, field).numpy(), getattr(reference.data, field).numpy())
+    np.testing.assert_array_equal(cached.data.time.numpy(), reference.data.time.numpy())
+    assert cached.contact_count == reference.contact_count
 
 
 def exercise(model, cached, reference, *, root_xyz, floor_z=None):
@@ -77,101 +77,49 @@ def exercise(model, cached, reference, *, root_xyz, floor_z=None):
         assert actual.time == expected.time
         assert actual.ncon == expected.ncon
         assert_same_state(cached, reference)
+    assert cached.capture is not None and reference.capture is None
     return saw_contact
 
 
-def test_cache_is_bitwise_equal_in_contact_and_rotating_flight(cached_and_upstream):
-    model, cached, reference = cached_and_upstream
+def test_cache_is_bitwise_equal_in_contact_and_rotating_flight(captured_and_eager):
+    model, cached, reference = captured_and_eager
     assert exercise(model, cached, reference, root_xyz=[.2, -.1, .6], floor_z=.15)
 
 
 def test_default_scene_is_bitwise_equal(simulator):
     sim = simulator("--engine", "newton-mujoco", "--profile", "bluerov2_cfd")
-    cached = sim.steps.step_runtime.mujoco
     scene = Path(__file__).resolve().parents[1] / "uuv_mujoco/scenes/bluerov2_research_pool_scene.xml"
+    cached = NewtonMuJoCoStep(mj, sim.model, scene)
     reference = NewtonMuJoCoStep(mj, sim.model, scene)
-    assert cached.solver._state_cache is not None
-    reference.solver._state_cache = None
-    reference.solver._direct = None
+    reference.capture_enabled = False
     exercise(sim.model, cached, reference, root_xyz=[-3.25, 0., -2.])
 
 
-def test_nonbound_and_unsupported_calls_fall_back(cached_and_upstream, monkeypatch):
-    import warp as wp
-    from newton.solvers import SolverMuJoCo
+def test_resident_cpu_graph_matches_eager_without_host_loads(simulator, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Unexpected second load calculation or native integration")
 
-    model, engine, _ = cached_and_upstream
-    solver = engine.solver
-    calls = []
-    def push(*args, **kwargs):
-        calls.append("push")
-        return "upstream-push"
-    def pull(*args, **kwargs):
-        calls.append("pull")
-        return "upstream-pull"
-    monkeypatch.setattr(SolverMuJoCo, "_update_mjc_data", push)
-    monkeypatch.setattr(SolverMuJoCo, "_update_newton_state", pull)
-    other = solver.model.state()
-    assert solver._update_mjc_data(solver.mj_data, solver.model, other) == "upstream-push"
-    assert solver._update_mjc_data(solver.mj_data, solver.model, engine.src, None, False) == "upstream-push"
-    mask = wp.ones(1, dtype=wp.bool, device="cpu")
-    assert solver._update_mjc_data(solver.mj_data, solver.model, engine.src, mask) == "upstream-push"
-    assert solver._update_newton_state(solver.model, other, solver.mj_data, engine.src) == "upstream-pull"
-    assert solver._update_newton_state(solver.model, engine.dst, solver.mj_data, engine.src, object()) == "upstream-pull"
-    engine.ctrl.joint_f.numpy()[0] = 1.
-    assert solver._update_mjc_data(solver.mj_data, solver.model, engine.src) == "upstream-push"
-    assert calls == ["push", "push", "push", "pull", "pull", "push"]
-
-
-def test_cache_rejects_pointer_changes_particle_inputs_and_active_tape(cached_and_upstream, monkeypatch):
-    import warp as wp
-    from newton.solvers import SolverMuJoCo
-
-    _, engine, _ = cached_and_upstream
-    solver = engine.solver
-    calls = []
-    def push(*args, **kwargs):
-        calls.append("fallback")
-    monkeypatch.setattr(SolverMuJoCo, "_update_mjc_data", push)
-    model = solver.model
-    original_axis = model.joint_axis
-    model.joint_axis = wp.clone(original_axis)
-    try:
-        solver._update_mjc_data(solver.mj_data, model, engine.src)
-    finally:
-        model.joint_axis = original_axis
-    original_particles = solver._particle_qpos_adr
-    solver._particle_qpos_adr = wp.zeros(1, dtype=int, device="cpu")
-    try:
-        solver._update_mjc_data(solver.mj_data, model, engine.src)
-    finally:
-        solver._particle_qpos_adr = original_particles
-    with wp.Tape():
-        solver._update_mjc_data(solver.mj_data, model, engine.src)
-    assert calls == ["fallback"] * 3
-
-
-def test_recorded_fk_rejects_changed_articulation_inputs(cached_and_upstream, monkeypatch):
-    import warp as wp
-    from newton.solvers import SolverMuJoCo
-
-    _, engine, _ = cached_and_upstream
-    solver = engine.solver
-    model = solver.model
-    calls = []
-    monkeypatch.setattr(SolverMuJoCo, "_update_newton_state", lambda *args, **kwargs: calls.append("fallback"))
-    for name in ("articulation_start", "articulation_end", "_fk_joint_order", "joint_articulation", "joint_parent"):
-        original = getattr(model, name)
-        setattr(model, name, wp.clone(original) if original is not None else wp.zeros(1, dtype=int, device="cpu"))
-        try:
-            solver._update_newton_state(model, engine.dst, solver.mj_data, engine.src)
-        finally:
-            setattr(model, name, original)
-    for name in ("articulation_count", "max_joints_per_articulation"):
-        original = getattr(model, name)
-        setattr(model, name, original + 1)
-        try:
-            solver._update_newton_state(model, engine.dst, solver.mj_data, engine.src)
-        finally:
-            setattr(model, name, original)
-    assert calls == ["fallback"] * 7
+    traces = []
+    for capture in (False, True):
+        sim = simulator("--device", "cpu", "--profile", "bluerov2_cfd")
+        runtime = sim.steps.step_runtime
+        driver = runtime.mujoco
+        plant = driver.plant
+        assert driver.resident_loads and driver.capture_enabled and not driver.graph
+        assert plant.data.qpos.device.is_cpu and not plant.solver.use_mujoco_cpu
+        assert plant.state.body_q.device == plant.motors.force.device == plant.device
+        assert plant.hull.currents.device == plant.device
+        driver.capture_enabled = capture
+        monkeypatch.setattr(mj, "mj_step", unexpected)
+        monkeypatch.setattr(runtime, "update_thruster_forces", unexpected)
+        monkeypatch.setattr(runtime, "apply_underwater_wrench", unexpected)
+        trace = []
+        for i in range(8):
+            sim.steps.run_step(True, publish_ros=False)
+            assert plant.steps == i
+            sim.steps.run_step(False, publish_ros=False)
+            assert plant.steps == i + 1 and plant.frame.status[1] == i + 1
+            trace.append(plant.view.copy())
+        assert len(plant.graphs) == (2 if capture else 0)
+        traces.append(trace)
+    np.testing.assert_array_equal(*traces)

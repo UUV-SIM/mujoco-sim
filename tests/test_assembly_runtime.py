@@ -75,7 +75,8 @@ def test_cuda_mirror_uses_resident_arm_and_preserves_link_loads():
     def run(*, initial_setup, step_setup, **_):
         from sim.runtime.simulation_step_physics import apply_common_step_physics
         runtime, data = step_setup.step_runtime, initial_setup.data
-        device = getattr(runtime.mujoco, 'resident_cuda', False)
+        device = runtime.mujoco.resident_loads
+        assert device
         payload = runtime.payload
         if device:
             assert hasattr(runtime.mujoco.plant.payload, "jaw_targets")

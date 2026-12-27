@@ -198,7 +198,7 @@ def run(out, engine, scenario, seconds, warmup, profile, extra=(), *, profile_fi
     driver = steps.step_runtime.mujoco
     stats = dict(created_utc=datetime.now(timezone.utc).isoformat(), revision=git("rev-parse", "HEAD"),
                  working_tree=git("status", "--short"), engine=engine, scenario=scenario,
-                 fluid_mode=("cuda" if getattr(driver, "resident_cuda", False)
+                 fluid_mode=(str(driver.plant.device).split(":")[0] if driver.resident_loads
                              else os.environ.get("UUV_FLUID_MODE", "legacy")),
                  versions={k: version(k) for k in ("mujoco", "newton", "warp-lang", "mujoco-warp")},
                  profile=profile, arguments=options, dt_s=DT, n=n, warmup_s=warmup, repeats=1,
@@ -207,28 +207,26 @@ def run(out, engine, scenario, seconds, warmup, profile, extra=(), *, profile_fi
                  peak_process_rss_mib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,
                  contact_steps=int(np.count_nonzero(state[:, 14])), initial_pose=initial_pose.tolist(),
                  initial_twist=initial_twist.tolist(), actuator_order=[m.actuator(i).name for i in range(m.nu)],
-                 wiring=plant.mapping_label(), control_fast_path=getattr(getattr(driver, "solver", None), "_direct", None) is not None,
+                 wiring=plant.mapping_label(), resident_loads=driver.resident_loads,
                  input_sha256=digest(out / "commands.csv"), trace_sha256=digest(out / "trace.npz"),
                  profile_sha256=digest(config),
                  root_mass_kg=mass, root_com_m=com.tolist(), root_inertia_kg_m2=inertia.tolist(),
                  added_mass_diag=setup.physics.underwater_wrench_runtime.hydrodynamics.added_mass_diag.tolist(),
                  scene_sha256=scene_digest(loaded.sim_profile),
                  measured=timing(elapsed[skip:]), scope="One vehicle, physics step with raw servo conversion. No sensors, FCU, wall pacing or renderer. Loop time also includes command insertion and trace capture. Root kinetic energy excludes visual rotors.")
-    if getattr(driver, "resident_cuda", False):
-        stats.update(device=str(driver.plant.device), cuda_graph=driver.graph,
-                     gpu_name=driver.plant.device.name, graphs=len(driver.plant.graphs),
-                     input_bytes=driver.upload_bytes, readback_bytes=driver.plant.steps*driver.plant.view.nbytes,
+    # create_runtime has already checked the requested device against both buffers.
+    world = driver.plant if driver.resident_loads else driver
+    graphs = len(world.graphs) if driver.resident_loads else int(driver.capture is not None)
+    if world.solver.use_mujoco_cpu or bool(graphs) != driver.capture_enabled or world.steps != n:
+        raise RuntimeError("Unexpected MJWarp solver, graph configuration or step count")
+    stats.update(device=str(world.device), cuda_graph=driver.graph, graphs=graphs,
+                 solver_backend="Newton SolverMuJoCo MJWarp",
+                 load_device=stats["fluid_mode"] if driver.resident_loads else "cpu")
+    if world.device.is_cuda:
+        stats.update(gpu_name=world.device.name)
+    if driver.resident_loads:
+        stats.update(input_bytes=driver.upload_bytes, readback_bytes=world.steps*world.view.nbytes,
                      stream_wait_s=driver.sync_s)
-    elif getattr(driver, "host_cuda", False):
-        if driver.solver.use_mujoco_cpu or not driver.device.is_cuda or (driver.capture is not None) != driver.graph:
-            raise RuntimeError("Unexpected host-load CUDA solver or graph configuration")
-        stats.update(device=str(driver.device), cuda_graph=driver.graph,
-                     gpu_name=driver.device.name, graphs=int(driver.capture is not None),
-                     load_device="cpu")
-    elif getattr(getattr(driver, "solver", None), "use_mujoco_cpu", False):
-        stats.update(device="cpu", cuda_graph=False)
-    else:
-        raise RuntimeError("Expected a Newton SolverMuJoCo driver")
     (out / "metrics.json").write_text(json.dumps(stats, indent=2, allow_nan=False) + "\n")
     return stats
 

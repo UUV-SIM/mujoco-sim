@@ -41,18 +41,20 @@ def test_native_module_cannot_advance_guarded_runtime():
 
 
 def test_default_steps_once_and_no_mjcf_sensor_fallback(simulator):
-    from physics.newton_mujoco_step import NewtonMuJoCoStep
+    from physics.engines import warp_plant
     run = simulator()
-    solver = run.steps.step_runtime.mujoco
-    assert isinstance(solver, NewtonMuJoCoStep)
-    assert run.model.nsensor == solver.solver.mj_model.nsensor == 0
+    driver = run.steps.step_runtime.mujoco
+    plant = warp_plant(driver, "cpu", False)
+    assert driver.resident_loads and plant.data.qpos.device.is_cpu
+    assert run.model.nsensor == plant.solver.mj_model.nsensor == 0
     assert not run.model.opt.density and not run.model.opt.viscosity
-    assert not solver.solver.mj_model.opt.density and not solver.solver.mj_model.opt.viscosity
+    assert not plant.solver.mj_model.opt.density and not plant.solver.mj_model.opt.viscosity
     run.steps.run_step(True, publish_ros=False)
     assert run.data.time == 0
     run.steps.run_step(False, publish_ros=False)
     assert run.data.time == pytest.approx(.0005)
-    assert solver.solver.mj_data.time == pytest.approx(run.data.time)
+    assert plant.steps == 1
+    assert plant.data.time.numpy()[0] == pytest.approx(run.data.time)
 
 
 def test_dfki_plane_contact_and_guard_against_wrong_floor():
@@ -68,11 +70,13 @@ def test_dfki_plane_contact_and_guard_against_wrong_floor():
         mj.mj_forward(model, state)
     mj.mj_step(model, ref)
     engine.mj_step(model, data)
-    assert data.ncon and engine.solver.mj_data.ncon
-    np.testing.assert_allclose(data.qvel, ref.qvel, atol=2e-5)
-    engine.solver.mj_model.geom_pos[0, 2] += .05
+    assert data.ncon and engine.contact_count
+    assert engine.solver.mjw_model.is_sparse
+    # The flat impact excites a small float32 roll residual on MJWarp.
+    np.testing.assert_allclose(data.qvel, ref.qvel, atol=3e-5)
+    engine.imported_model.geom_pos[0, 2] += .05
     with pytest.raises(ValueError, match="geom_pos"):
-        _validate_import(mj, model, engine.solver.mj_model)
+        _validate_import(mj, model, engine.imported_model)
 
 
 @pytest.mark.parametrize("failure", ["warning", "double_step"])
@@ -160,7 +164,8 @@ def test_research_proxy_preserves_one_axis_and_free_body_loads(tmp_path, joint):
         data.xfrc_applied[1, 0] = force
         data.ctrl[:] = 3.
         step.mj_step(model, data)
-        assert step.contact_data.time == data.time == pytest.approx(.001)
+        assert step.data.time.numpy()[0] == pytest.approx(.001)
+        assert data.time == pytest.approx(.001)
         assert data.qvel[0] == pytest.approx((force + 3. * slide) * .001 / 2)
         np.testing.assert_allclose(data.qvel[1:], 0.)
 
@@ -180,8 +185,9 @@ def test_direct_force_controller_preserves_clock_and_single_load_owner(monkeypat
                        cuda_graph=graph) as env:
         runtime = env["step_setup"].step_runtime
         step = runtime.mujoco
-        assert step.solver.use_mujoco_cpu == (device == "cpu")
-        assert not getattr(step, "resident_cuda", False)
+        assert not step.solver.use_mujoco_cpu
+        assert step.device.is_cuda == (device == "cuda")
+        assert not step.resident_loads
         monkeypatch.setattr(runtime, "update_thruster_forces", unexpected)
         monkeypatch.setattr(runtime, "apply_underwater_wrench", unexpected)
         control = runtime.direct_forces
@@ -195,17 +201,17 @@ def test_direct_force_controller_preserves_clock_and_single_load_owner(monkeypat
             assert runtime.contact_counts["steps"] == tick + 1
             np.testing.assert_allclose(runtime.data.ctrl[control.indices],
                                        -np.expm1(-(tick + 1) * dt / .055), atol=1.e-7)
-        if device == "cuda":
-            assert step.steps == 5 and (step.capture is not None) == graph
+        assert step.steps == 5 and (step.capture is not None) == (device == "cpu" or graph)
 
 
 def test_ellipsoid_uses_runtime_model_for_mutable_wind_and_fluid(simulator):
     sim = simulator("--fluid-model", "ellipsoid")
     driver = sim.steps.step_runtime.mujoco
-    assert driver.solver.use_mujoco_cpu and driver.contact_model is sim.model
+    assert not driver.solver.use_mujoco_cpu and driver.fluid and not driver.resident_loads
     assert sim.model.opt.density > 0
     sim.data.qvel[0] = .2
     mj.mj_forward(sim.model, sim.data)
     sim.steps.run_step(False, publish_ros=False)
-    assert driver.contact_data.time == sim.data.time == pytest.approx(sim.model.opt.timestep)
-    assert driver.contact_data.qfrc_fluid[0] < 0.
+    assert driver.data.time.numpy()[0] == pytest.approx(sim.model.opt.timestep)
+    assert sim.data.time == pytest.approx(sim.model.opt.timestep)
+    assert sim.data.qfrc_fluid[0] < 0.

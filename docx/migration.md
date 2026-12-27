@@ -1,5 +1,11 @@
 # Migration guide
 
+## Newton host loads and contacts
+
+Existing calls to `NewtonMuJoCoStep` default to the Warp CPU device. The new keyword arguments are `device="cpu"` and `graph=False`. For direct construction on CUDA, pass `device="cuda"` and set `graph=True` to enable CUDA Graph replay. CPU capture is automatic after two warmup steps.
+
+Call `mj_step(model, data)` as before. Read `contact_samples()` before the next step for the solved geom pairs, contact points, normals and normal forces. Use `physics.engines.warp_plant(driver, device, graph=None)` to retrieve the plant and verify its device. Pass a boolean for `graph` to check the requested CUDA Graph setting too.
+
 ## Manufacturer CAD cache and Newton diagnostics
 
 Rebuild the [manufacturer cache](subsea.md#manufacturer-models) in a new directory. Set `UUV_SUBSEA_ASSETS` to that directory for new runs. Keep the previous cache and simulator revision together for old recordings. The new mesh ordering changes prepared file hashes and scene identities.
@@ -80,7 +86,7 @@ The SITL commands and `uuv_mujoco.sitl.simulation` now default to the ArduSub bu
 
 Create a fresh Python 3.12 environment with `make setup` and `make viser-setup`. Keep the old environment and source together for rollback. The engine used for a run is logged at startup.
 
-Newton SolverMuJoCo is the only integrator for new simulations. Omit `--engine` or use `--engine newton-mujoco`. The retired values `mujoco`, `newton` and `legacy` fail at selection. Historical recordings retain the original solver name and physical timestamps. Opening a station trace does not start a solver.
+Newton SolverMuJoCo uses MJWarp for every new simulation. CPU selects the Warp CPU device and automatically captures the step after two warmup ticks. CUDA selects the first visible GPU. Both devices use float32 rigid states, so historical native CPU contact and timing results need fresh comparison. Omit `--engine` or use `--engine newton-mujoco`. The retired values `mujoco`, `newton` and `legacy` fail at selection. Historical recordings retain the original solver name and physical timestamps. Opening a station trace does not start a solver.
 
 | Earlier use                                   | Current entry point                                                                                                 |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -92,7 +98,7 @@ Newton SolverMuJoCo is the only integrator for new simulations. Omit `--engine` 
 
 The old `physics.newton_step.NewtonStep` and `physics.legacy.semi_implicit` imports have been removed. Use the [shared runtime](api/python.md#newton-and-zenoh) for assembled scenes. The hydrodynamic model named `legacy` denotes external forces. The passive MuJoCo viewer and the native renderer remain available. Neither advances a second state.
 
-The CUDA path can evaluate loads on the host and solve rigid motion on the GPU. This applies to direct forces, custom vehicles and certain external profiles. In that mode graph capture covers the solver only. The fully coupled added-mass calculation still requires CPU. A CUDA request cannot silently select CPU.
+Both devices support host-evaluated loads before a single MJWarp solve. This applies to direct forces, custom vehicles and certain external profiles. In that mode graph capture covers the solver only. The fully coupled added-mass calculation still requires CPU. A CUDA request cannot silently select CPU.
 
 ### Research and calibration outputs
 

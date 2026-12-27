@@ -4,7 +4,7 @@ import json
 import math
 import struct
 
-from .physics.engines import DEFAULT_ENGINE
+from .physics.engines import DEFAULT_ENGINE, warp_plant
 from .sensor_layout import SensorMount, sensor_layout_wire
 from .station_sensors import current_samples
 
@@ -266,16 +266,7 @@ def runtime_info(args, selected, runtime):
     if not supports_assembly(args.engine, args.device):
         raise RuntimeError("Invalid station solver or device")
     step = runtime.mujoco
-    if getattr(step, "resident_cuda", False):
-        device = str(step.plant.data.qpos.device)
-        if step.plant.solver.use_mujoco_cpu or device != str(step.plant.device):
-            raise RuntimeError("CUDA plant and solver device mismatch")
-    else:
-        if bool(step.solver.use_mujoco_cpu) != (args.device == "cpu"):
-            raise RuntimeError("SolverMuJoCo device mismatch")
-        device = str(step.solver.model.device)
-    if device.split(":")[0] != args.device:
-        raise RuntimeError("SolverMuJoCo model device mismatch")
+    device = str(warp_plant(step, args.device).device)
     setup = getattr(args, "setup", None) or Setup()
     scene = getattr(args, "assembly", None)
     asset = scene.digest if scene else hashlib.sha256(Path(args.scene).read_bytes()).hexdigest()

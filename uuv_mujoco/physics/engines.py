@@ -26,3 +26,18 @@ def _use_cuda_graph(engine, device, requested):
     if requested:
         raise ValueError("--cuda-graph requires --device cuda")
     return False
+
+
+def warp_plant(driver, device, graph=None):
+    """Check the actual rigid model and MJWarp buffers independently of load ownership."""
+    plant = driver.plant if getattr(driver, "resident_loads", False) else driver
+    actual = getattr(plant, "device", None)
+    if device not in ("cpu", "cuda") or actual is None or str(actual).split(":")[0] != device:
+        raise ValueError("Actual physics driver does not match requested device")
+    if (plant.solver.use_mujoco_cpu or plant.solver.model.device != actual
+            or plant.data is not plant.solver.mjw_data or plant.data.qpos.device != actual
+            or actual.is_cuda != (device == "cuda")):
+        raise ValueError("Expected a matching Newton MJWarp solver and device")
+    if (graph is not None and driver.graph != graph) or (device == "cpu" and driver.graph):
+        raise ValueError("CUDA graph differs from the requested configuration")
+    return plant

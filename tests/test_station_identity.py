@@ -90,10 +90,10 @@ def test_contact_ledger_uses_solver_outputs_before_display_refresh(backend):
     driver = SimpleNamespace()
     for n in [0, 2, 0, 4]:
         if backend == "cuda":
-            driver.resident_cuda = True
+            driver.resident_loads = True
             driver.plant = SimpleNamespace(frame=SimpleNamespace(status=[0, 0, 0, n]))
         else:
-            driver.contact_data = SimpleNamespace(ncon=n)
+            driver.contact_count = n
         record_contacts(driver, data, counts)
     assert counts == {"steps": 4, "contact_steps": 2, "max_contacts": 4}
 

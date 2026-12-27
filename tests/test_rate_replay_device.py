@@ -32,19 +32,20 @@ def test_invalid_modes_fail_before_replay(args):
         rate.replay_modes(*args)
 
 
-def _driver(device="cuda:0", graph=True, native=False):
+def _driver(device="cuda:0", graph=True):
     class Device:
-        is_cuda = not native
+        is_cuda = device.startswith("cuda")
         name = "Example GPU"
 
         def __str__(self):
             return device
 
     actual = Device()
-    plant = SimpleNamespace(device=actual, solver=SimpleNamespace(use_mujoco_cpu=False),
-                            data=SimpleNamespace(qpos=SimpleNamespace(device=actual)),
+    data = SimpleNamespace(qpos=SimpleNamespace(device=actual))
+    solver = SimpleNamespace(use_mujoco_cpu=False, model=SimpleNamespace(device=actual), mjw_data=data)
+    plant = SimpleNamespace(device=actual, solver=solver, data=data,
                             graphs={0: object()} if graph else {}, steps=0)
-    return SimpleNamespace(resident_cuda=True, graph=graph, plant=plant)
+    return SimpleNamespace(resident_loads=True, graph=graph, plant=plant)
 
 
 def test_actual_device_graph_and_solver_are_checked():
@@ -59,7 +60,7 @@ def test_actual_device_graph_and_solver_are_checked():
         rate.actual_execution(steps, "cpu", False)
     with pytest.raises(ValueError, match="graph"):
         rate.actual_execution(steps, "cuda", False)
-    host = SimpleNamespace(**vars(driver.plant), host_cuda=True, graph=True, capture=object())
+    host = SimpleNamespace(**vars(driver.plant), resident_loads=False, graph=True, capture=object())
     host_steps = SimpleNamespace(step_runtime=SimpleNamespace(mujoco=host))
     assert rate.actual_execution(host_steps, "cuda", True)["actual_device"] == "cuda:0"
     with pytest.raises(ValueError, match="driver"):
@@ -73,7 +74,7 @@ def test_actual_device_graph_and_solver_are_checked():
 def test_run_window_passes_device_preserving_pwm_layout(monkeypatch, tmp_path, device, graph):
     initial = SimpleNamespace(model=SimpleNamespace(opt=SimpleNamespace(timestep=.0005)),
                               data=SimpleNamespace(time=0.))
-    driver = _driver(graph=graph) if device == "cuda" else SimpleNamespace(solver=SimpleNamespace(use_mujoco_cpu=True))
+    driver = _driver("cuda:0" if device == "cuda" else "cpu", graph=graph)
     def advance(*args, **kwargs):
         initial.data.time += initial.model.opt.timestep
         if device == "cuda":

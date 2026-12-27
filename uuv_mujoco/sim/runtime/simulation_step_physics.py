@@ -21,14 +21,19 @@ def apply_common_step_physics(
         journal.mask |= journal.MOTOR
     thr_dt = thruster_dt if not is_paused else 0.0
     direct_forces = getattr(owner, "direct_forces", None)
-    if getattr(owner.mujoco, "resident_cuda", False):
+    if getattr(owner.mujoco, "resident_loads", False):
         if direct_forces is not None:
             raise ValueError("Direct forces cannot share the resident T200 and hull load path")
         # PWM decoding, hold/release and observation clocks remain on the host.
         # The captured plant applies both site and hull loads before integration.
+        held_at_deadline = thruster_due and owner.plant_replay_direct_rcout and owner.initial_depth_hold["active"]
         if auto_release_initial_hold:
             owner.maybe_auto_release_initial_depth_hold()
         owner.process_pending_initial_depth_release()
+        # The host updates motors before releasing the hold. A seed installed
+        # during this tick supersedes that interval, even on a motor deadline.
+        if held_at_deadline and not owner.initial_depth_hold["active"] and owner.mujoco.release_seeded:
+            thruster_due = False
         owner.apply_initial_depth_hold()
         if is_paused:
             owner.mujoco.pause_inertia_history()

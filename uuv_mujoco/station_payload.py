@@ -98,7 +98,7 @@ class Payload:
         self.link = getattr(owner.get_ros_bridge(), "_plant_link", None)
         # Only the resident plant computes payload loads on the device.
         # CUDA with host loads uses the same arm and brake updates as CPU.
-        self.device = integrator if getattr(integrator, "resident_cuda", False) else None
+        self.device = integrator if getattr(integrator, "resident_loads", False) else None
         self.uploaded_version = -1
         self.enabled = False
         self.arm.contact_samples = getattr(integrator, "contact_samples", None)

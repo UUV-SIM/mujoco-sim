@@ -1,4 +1,5 @@
 """Warp T200 tests compare device motors against the production CPU actuator."""
+from copy import copy
 from types import SimpleNamespace
 
 import mujoco
@@ -8,7 +9,7 @@ import warp as wp
 
 from physics.warp_t200 import WarpT200
 from physics.t200 import _current_pwm
-from sim.physics.thruster_force_performance import native_pwm_direction
+from sim.physics.thruster_force_performance import native_pwm_direction, rotor_rpm_from_command
 from sim.physics.thruster_voltage import select_supply_voltage
 
 
@@ -247,3 +248,93 @@ def test_propulsion_controls_do_not_overwrite_interleaved_payload(simulator):
     ctrl = wp.full(7, 123., dtype=wp.float32, device='cpu')
     motors.launch(state, SimpleNamespace(mujoco=SimpleNamespace(ctrl=ctrl)), wp.zeros((1, 6), dtype=float, device='cpu'), wp.zeros(1, dtype=float, device='cpu'), wp.zeros(1, dtype=wp.vec3, device='cpu'))
     assert ctrl.numpy()[3] == 123.
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("history", [False, True])
+def test_replay_release_seeds_resident_motors(simulator, monkeypatch, device, history):
+    if device == "cuda" and not wp.is_cuda_available():
+        pytest.skip("CUDA unavailable")
+    monkeypatch.setenv("UUV_RUN_MODE", "plant_replay")
+    monkeypatch.setenv("ROS2_UUV_ALLOW_RCOUT_PLANT_OVERRIDE", "1")
+    monkeypatch.setenv("UUV_REAL_START_SEED_THRUSTER_STATE", "1")
+    monkeypatch.delenv("UUV_REAL_START_THRUSTER_STATE_SEED_JSON", raising=False)
+    if history:
+        monkeypatch.setenv("UUV_REAL_START_THRUSTER_STATE_SEED_JSON", '{"ver_rf": -0.45, "yaw_lr": 0.3}')
+    sim = simulator("--profile", "bluerov2_cfd", "--initial-depth-m", "1.5",
+                    "--hold-initial-depth-until-release", "--device", device,
+                    *(["--cuda-graph"] if device == "cuda" else []))
+    step = sim.steps.step_runtime.mujoco
+    assert step.resident_loads
+    a = sim.thruster_actuator
+    motors = step.plant.motors
+    data = sim.data
+    # Capture both alternating graphs with a different prior motor state.
+    for _ in range(4):
+        step.prepare(data, True, .01)
+        step.mj_step(sim.model, data)
+        sim.state.apply_initial_depth_hold()
+    assert len(step.plant.graphs) == 2
+    a.target.update(ver_rf=.6, ver_lf=.6)
+    if history:
+        a.perf_cfg["voltage_trace"] = {"time": np.array([0., 1.]), "voltage": np.array([13., 13.])}
+    assert sim.state.initial_depth_runtime.release("replay")
+    seeded = data.ctrl.copy()
+    rpm = [a.rotor_rpm[n] for n in motors.names]
+    drive = [a.state[n] for n in motors.names]
+    vertical = seeded[a.actuator_ids["ver_rf"]]
+    if history:
+        assert vertical < 0
+    else:
+        assert vertical == pytest.approx(21.814, abs=.001)
+    voltage = a.perf_cfg["selected_voltage"]
+    pulses = [_current_pwm(native_pwm_direction(n, a.perf_cfg) * a.state[n]) for n in motors.names]
+    amps = np.interp(pulses, a.perf_cfg["pwm"], a.perf_cfg["current_a"])
+    np.testing.assert_allclose(motors.amps.numpy()[0], amps, rtol=1e-6)
+    np.testing.assert_allclose(motors.power.numpy()[0], amps * voltage, rtol=1e-6)
+    step.prepare(data, False, 0.)
+    step.mj_step(sim.model, data)
+    np.testing.assert_allclose(data.ctrl, seeded, rtol=1e-6)
+    np.testing.assert_allclose(motors.rpm.numpy()[0], rpm, rtol=1e-6)
+    np.testing.assert_allclose(motors.drive.numpy()[0], drive, rtol=1e-6)
+    assert motors.voltage.numpy()[0] == pytest.approx(a.perf_cfg["selected_voltage"])
+    # Advance a separate host history at the same pose and motor deadline.
+    ref = copy(a)
+    ref.data = copy(data)
+    ref.state = a.state.copy()
+    ref.rotor_rpm = a.rotor_rpm.copy()
+    ref.force_cmd = a.force_cmd.copy()
+    ref.perf_cfg = a.perf_cfg.copy()
+    ref.update_forces(.01, base_id=sim.state.base_id)
+    expected_rpm = [ref.rotor_rpm[n] for n in motors.names]
+    step.prepare(data, True, .01)
+    step.mj_step(sim.model, data)
+    np.testing.assert_allclose(data.ctrl, ref.data.ctrl, rtol=1e-4, atol=.002)
+    np.testing.assert_allclose(motors.rpm.numpy()[0], expected_rpm, rtol=1e-4, atol=.05)
+
+
+@pytest.mark.parametrize("seed", [False, True])
+def test_pending_release_on_motor_deadline(simulator, monkeypatch, seed):
+    from sim.runtime.simulation_step_physics import apply_common_step_physics
+
+    monkeypatch.setenv("UUV_RUN_MODE", "plant_replay")
+    monkeypatch.setenv("ROS2_UUV_ALLOW_RCOUT_PLANT_OVERRIDE", "1")
+    monkeypatch.setenv("UUV_REAL_START_SEED_THRUSTER_STATE", "1" if seed else "0")
+    monkeypatch.setenv("UUV_REAL_START_THRUSTER_STATE_SEED_JSON", '{"ver_rf": -0.45}')
+    sim = simulator("--profile", "bluerov2_cfd", "--initial-depth-m", "1.5",
+                    "--hold-initial-depth-until-release")
+    a = sim.thruster_actuator
+    a.target["ver_rf"] = .6
+    assert sim.state.initial_depth_runtime.request_release("queued")
+    runtime = sim.steps.step_runtime
+    assert runtime.mujoco.resident_loads
+    apply_common_step_physics(runtime, is_paused=False, thruster_due=True,
+                              thruster_dt=.01, auto_release_initial_hold=True)
+    if not seed:
+        assert 0 < a.rotor_rpm["ver_rf"] < rotor_rpm_from_command("ver_rf", .6, a.perf_cfg)
+        return
+    seeded = rotor_rpm_from_command("ver_rf", -.45, a.perf_cfg)
+    assert a.rotor_rpm["ver_rf"] == pytest.approx(seeded)
+    apply_common_step_physics(runtime, is_paused=False, thruster_due=True,
+                              thruster_dt=.01, auto_release_initial_hold=True)
+    assert seeded < a.rotor_rpm["ver_rf"] < 0

@@ -35,7 +35,7 @@ def moving_fixture(kind, tmp_path, **options):
     path = tmp_path / "arm.xml"
     model, data, arm = fixture(kind, scene=path, **options)
     step = NewtonMuJoCoStep(mujoco, model, path, composed=True)
-    arm.contact_data = step.contact_data
+    arm.contact_samples = step.contact_samples
     return model, data, arm, step
 
 

@@ -140,7 +140,7 @@ def run(config, device):
     builder.add_mjcf(config["scene_path"], ctrl_direct=True)
     hull, = [i for i, name in enumerate(builder.body_label) if name.endswith("/base_link")]
     model = builder.finalize(device=device)
-    solver = SolverMuJoCo(model, use_mujoco_cpu=device.is_cpu, use_mujoco_contacts=True, integrator="implicit", density=0., viscosity=0., update_data_interval=1)
+    solver = SolverMuJoCo(model, use_mujoco_cpu=False, use_mujoco_contacts=True, integrator="implicit", density=0., viscosity=0., update_data_interval=1)
     state, output = model.state(), model.state()
     newton.eval_fk(model, state.joint_q, state.joint_qd, state)
     control = model.control()

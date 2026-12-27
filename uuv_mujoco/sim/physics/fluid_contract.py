@@ -13,7 +13,7 @@ def configure_fluid_model_contract(
     scene_fluid_density: float,
     scene_fluid_viscosity: float,
 ) -> bool:
-    """Apply fluid ownership settings and return whether Python hydro owns drag."""
+    """Apply fluid ownership settings and return whether external loads own drag."""
     use_custom_hydrodynamics = str(fluid_model) == "legacy"
     if use_custom_hydrodynamics and _preserve_environment_fluid(model):
         model.opt.density = scene_fluid_density
@@ -27,13 +27,13 @@ def configure_fluid_model_contract(
         model.opt.density = 0.0
         model.opt.viscosity = 0.0
         print(
-            "[physics] fluid model: legacy/custom Python 6DOF "
+            "[physics] fluid model: legacy/custom external 6DOF "
             f"(MuJoCo built-in fluid disabled, scene rho={scene_fluid_density:.1f}, "
             f"viscosity={scene_fluid_viscosity:.6f})",
             flush=True,
         )
         print(
-            "[physics] hydrodynamic contract: Python applies hydrostatic buoyancy, "
+            "[physics] hydrodynamic contract: external loads include hydrostatic buoyancy, "
             "added mass, Coriolis, linear damping, quadratic damping, and final thruster force.",
             flush=True,
         )

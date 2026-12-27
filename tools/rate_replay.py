@@ -20,7 +20,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import calibrate_horizons as cal
 from calibrate_horizons import replay, read_trial, sha256
-from physics.engines import ENGINES, require_engine
+from physics.engines import ENGINES, require_engine, warp_plant
 
 
 def override_timestep(model, rate_hz):
@@ -67,21 +67,9 @@ def replay_modes(device, engine, graph, rates):
 def actual_execution(steps, device, graph):
     """Verify the constructed driver matches the requested device and graph."""
     driver = steps.step_runtime.mujoco
-    resident = getattr(driver, "resident_cuda", False)
-    is_cuda = bool(resident or getattr(driver, "host_cuda", False))
-    if is_cuda != (device == "cuda"):
-        raise ValueError("Actual physics driver does not match requested device")
-    if is_cuda:
-        plant = driver.plant if resident else driver
-        if (not plant.device.is_cuda or plant.solver.use_mujoco_cpu
-                or plant.data.qpos.device != plant.device or bool(driver.graph) != graph):
-            raise ValueError("CUDA solver or graph differs from the requested configuration")
-        return {"actual_device": str(plant.device), "device_name": str(plant.device.name),
-                "actual_cuda_graph": bool(driver.graph), "solver_backend": "Newton SolverMuJoCo MJWarp"}
-    if not getattr(getattr(driver, "solver", None), "use_mujoco_cpu", False) or graph:
-        raise ValueError("Expected the Newton SolverMuJoCo CPU driver without CUDA Graph")
-    return {"actual_device": "cpu", "device_name": None, "actual_cuda_graph": False,
-            "solver_backend": "Newton SolverMuJoCo CPU"}
+    plant = warp_plant(driver, device, graph)
+    return {"actual_device": str(plant.device), "device_name": str(plant.device.name),
+            "actual_cuda_graph": bool(driver.graph), "solver_backend": "Newton SolverMuJoCo MJWarp"}
 
 
 def run_window(streams, start, folder, engine, rate, warmup_s, device="cpu", graph=False):
@@ -135,7 +123,7 @@ def run_window(streams, start, folder, engine, rate, warmup_s, device="cpu", gra
         row = replay._replay(streams, start, folder, "bluerov2_standard", engine)
     if device == "cuda":
         driver = selected_driver[0]
-        if getattr(driver, "host_cuda", False):
+        if not driver.resident_loads:
             plant = driver
             observed["cuda_graphs_captured"] = int(driver.capture is not None)
         else:

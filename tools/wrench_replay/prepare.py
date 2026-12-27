@@ -74,7 +74,7 @@ def export(common, out):
         loads.append(np.r_[data.xfrc_applied[h, :3]+mass*model.opt.gravity+rotation @ motor_force,
                            data.xfrc_applied[h, 3:]+rotation @ motor_torque])
         driver.mj_step(model, data)
-        if driver.contact_data.ncon:
+        if driver.contact_count:
             raise RuntimeError("Contact invalidates open water")
         r, v, w = state()
         states.append(np.r_[(i+1)*dt, data.qpos[:3]+r @ com-center0, data.qpos[4:7], data.qpos[3], v, w])
@@ -89,8 +89,13 @@ def export(common, out):
     for load in loads:
         body.xfrc_applied[1] = load
         reference.mj_step(proxy, body)
-        velocity = velocity.astype(np.float32).astype(float) + load[:3].astype(np.float32).astype(float)*dt/mass
-        np.testing.assert_allclose(body.qvel[:3], velocity, atol=1.e-11, rtol=1.e-11)
+        # MJWarp integrates in float32. Check each impulse against the
+        # preceding measured velocity, allowing for multiply-add rounding.
+        delta = load[:3].astype(np.float32).astype(float) * dt / mass
+        bound = 8 * np.finfo(np.float32).eps * (np.abs(velocity) + np.abs(delta))
+        if np.any(np.abs(body.qvel[:3] - (velocity + delta)) > bound):
+            raise AssertionError("Proxy velocity differs from the applied impulse")
+        velocity = body.qvel[:3].copy()
         mj.mj_kinematics(proxy, body)
         w = body.xmat[1].reshape(3, 3) @ body.qvel[3:6]
         baseline.append(np.r_[body.time, body.qpos[:3], body.qpos[4:7], body.qpos[3], body.qvel[:3], w])

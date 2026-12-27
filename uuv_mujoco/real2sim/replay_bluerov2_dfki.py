@@ -116,7 +116,7 @@ def record_state(initial, stamp: float, floor: int, attitude_deg, driver=None) -
     # reflect solver contacts even when the display state is refreshed.
     if driver is None:
         solved = data
-    elif getattr(driver, "resident_cuda", False) or getattr(driver, "host_cuda", False):
+    elif hasattr(driver, "contact_samples"):
         solved = None
     else:
         solved = driver.contact_data

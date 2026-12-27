@@ -40,7 +40,7 @@ def create_runtime(args):
     sys.path.insert(0, str(RUNTIME))
     import run_uuv_mujoco as runner
 
-    from physics.engines import select_engine, _use_cuda_graph
+    from physics.engines import select_engine, _use_cuda_graph, warp_plant
     engine = select_engine(args, replay=True)
     device = getattr(args, "device", "cpu")
     graph = _use_cuda_graph(engine, device, getattr(args, "cuda_graph", None))
@@ -79,12 +79,5 @@ def create_runtime(args):
         control_setup=controls, physics_setup=physics, plant_replay_direct_rcout=True,
     )
     driver = steps.step_runtime.mujoco
-    if device == "cpu":
-        if not getattr(getattr(driver, "solver", None), "use_mujoco_cpu", False):
-            raise RuntimeError("Replay requires Newton SolverMuJoCo CPU")
-    else:
-        plant = driver.plant if getattr(driver, "resident_cuda", False) else driver
-        if (not plant.device.is_cuda or plant.solver.use_mujoco_cpu or driver.graph != graph
-                or plant.data.qpos.device != plant.device):
-            raise RuntimeError("Replay requires a matching Newton SolverMuJoCo CUDA driver")
+    warp_plant(driver, device, graph)
     return runner, initial, controls, physics, steps, profile

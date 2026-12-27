@@ -9,9 +9,9 @@ import numpy as np
 
 def solver_contacts(driver, data):
     """Return the last solver contact count before refreshing the query scene."""
-    if getattr(driver, "resident_cuda", False):
+    if getattr(driver, "resident_loads", False):
         return int(driver.plant.frame.status[3])
-    if getattr(driver, "host_cuda", False):
+    if hasattr(driver, "contact_count"):
         return driver.contact_count
     return int(getattr(driver, "contact_data", data).ncon)
 

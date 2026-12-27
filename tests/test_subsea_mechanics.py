@@ -56,7 +56,7 @@ def test_floating_base_reaction_and_forward_kinematics(tmp_path):
     path = tmp_path / "arm.xml"
     m, d, arm = model_fixture("arm", scene=path)
     step = NewtonMuJoCoStep(mj, m, path, composed=True)
-    arm.contact_data = step.contact_data
+    arm.contact_samples = step.contact_samples
     mj.mj_forward(m, d)
     assert d.site('tool_tip').xpos == pytest.approx([.20+.30+.235+.050, 0, -.105])
     arm.command([.4, 0, 0, 0])
@@ -94,7 +94,7 @@ def load_cell_force(bar_x, tmp_path, *, detailed=False):
     path = tmp_path / "cell.xml"
     m, d, arm = model_fixture(bar_x=bar_x, detailed=detailed, scene=path)
     step = NewtonMuJoCoStep(mj, m, path, composed=True)
-    arm.contact_data = step.contact_data
+    arm.contact_samples = step.contact_samples
     for joint in arm.jaws:
         d.qpos[m.jnt_qposadr[joint]] = m.jnt_range[joint, 1]
     d.joint("newton_stroke").qpos[0] = .0135
@@ -104,14 +104,8 @@ def load_cell_force(bar_x, tmp_path, *, detailed=False):
         d.xfrc_applied[:] = 0
         arm.apply(d, [0, 0, 0])
         step.mj_step(m, d)
-    force = 0.
-    wrench = np.zeros(6)
     geom = m.geom('load_cell').id
-    for i, contact in enumerate(step.contact_data.contact):
-        if geom in (contact.geom1, contact.geom2):
-            mj.mj_contactForce(m, step.contact_data, i, wrench)
-            force += wrench[0]
-    return force
+    return sum(normal for a, b, _, _, normal in step.contact_samples() if geom in (a, b))
 
 
 @pytest.mark.parametrize('axial,expected', [(.067, 97.), (.045, 124.)])

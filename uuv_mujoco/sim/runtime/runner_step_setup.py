@@ -35,7 +35,7 @@ def create_runner_step_setup(
     device = getattr(args, "device", "cpu")
     graph = _use_cuda_graph(args.engine, device, getattr(args, "cuda_graph", None))
     wrench = getattr(physics, "underwater_wrench_runtime", None)
-    # This particular mobility calculation requires the CPU solver mass matrix.
+    # This load calculation uses the host query model for its mobility matrix.
     if getattr(wrench, "coupled_inertia", None) is not None and device != "cpu":
         raise ValueError("Coupled added mass requires CPU newton-mujoco")
     model_io = physics_setup.model_io
@@ -47,17 +47,6 @@ def create_runner_step_setup(
                                           os.environ['UUV_REMOTE_VIEW_DIR'])
         except Exception as error:
             print(f'[remote-view] unavailable: {error}', flush=True)
-    if _seed_release_actuators_enabled(plant_replay_direct_rcout):
-        initial_setup.initial_depth_runtime.release_actuator_seed = (
-            lambda: seed_thruster_state_from_current_targets(
-                thruster_actuator_runtime=physics.thruster_actuator_runtime,
-                base_id=initial_setup.base_id,
-                vertical_names=model_io.vertical_names,
-                horizontal_names=model_io.yaw_names,
-                horizontal_order=model_io.horizontal_order,
-                horizontal_allocator=physics.horizontal_allocator,
-            )
-        )
 
     def viewer_key_callback(keycode):
         control_setup.viewer_controls.handle_key(keycode)
@@ -94,32 +83,41 @@ def create_runner_step_setup(
     if dvl_worker != "0":
         from bridge.dvl_worker import DvlWorker, validate_dvl_worker
         validate_dvl_worker(dvl_worker, mode, device)
-    if device == "cpu":
+    if _host_loads(args, physics):
         from physics.newton_mujoco_step import NewtonMuJoCoStep
-        pool = Path(__file__).resolve().parents[2] / "scenes/bluerov2_research_pool_scene.xml"
-        bind_source = (getattr(args, "setup", None) is not None or args.vehicle == "custom"
-                       or Path(args.scene).resolve() != pool or args.ros2 or plant_replay_direct_rcout
-                       or wrench.hydrostatic.active_body_components)
         integrator = NewtonMuJoCoStep(mujoco_module, initial_setup.model, args.scene,
-                                      composed=bool(bind_source))
-    elif _host_loads(args, physics):
-        from physics.newton_cuda_step import NewtonCudaHostStep
-        integrator = NewtonCudaHostStep(mujoco_module, initial_setup.model, args.scene, graph=graph)
+                                      device=device, graph=graph, composed=True)
     else:
         from physics.newton_cuda_step import NewtonCudaStep
         bridge = control_setup.ros_bridge_runtime.get()
+        composed = getattr(args, "setup", None) is not None or getattr(args, "external_scene", False)
         integrator = NewtonCudaStep(mujoco_module, initial_setup.model, initial_setup.data,
-                                    args.scene, physics, graph=graph,
+                                    args.scene, physics, graph=graph, device=device,
                                     source=getattr(bridge, "sensor_input", None),
                                     mounts=getattr(args, "device_mounts", False),
-                                    composed=getattr(args, "setup", None) is not None)
-        if args.sitl:
+                                    composed=composed)
+        if args.sitl and device == "cuda":
             # Ping360 owns a frozen query scene. Its pending scan normally
             # runs on this same tick, just after the GPU returns.
             native = getattr(bridge, "native_sensors", None)
             integrator._during_integration = getattr(native, "_flush_ping", None)
             if integrator._during_integration is not None:
                 native._overlap_ping = True
+    if _seed_release_actuators_enabled(plant_replay_direct_rcout):
+        def seed_release_actuators():
+            seed_thruster_state_from_current_targets(
+                thruster_actuator_runtime=physics.thruster_actuator_runtime,
+                base_id=initial_setup.base_id,
+                vertical_names=model_io.vertical_names,
+                horizontal_names=model_io.yaw_names,
+                horizontal_order=model_io.horizontal_order,
+                horizontal_allocator=physics.horizontal_allocator,
+            )
+            if integrator.resident_loads:
+                integrator.seed_release_motors()
+
+        initial_setup.initial_depth_runtime.release_actuator_seed = seed_release_actuators
+
     if (args.sitl and not plant_replay_direct_rcout
             and os.environ.get("UUV_SITL_TICK_CLOCK") == "1"):
         from physics.sitl_clock import tick_time
@@ -181,14 +179,22 @@ def create_runner_step_setup(
 
 
 def _host_loads(args, physics):
-    """Choose load ownership before creating a CUDA solver. Never retry a failed step."""
+    """Choose load ownership before creating the MJWarp solver. Never retry a failed step."""
     setup = getattr(args, "setup", None)
     if getattr(setup, "direct_force_dt", None) is not None:
         return True
-    if getattr(args, "vehicle", None) == "custom" or getattr(args, "external_scene", False):
+    if getattr(args, "vehicle", None) == "custom":
         return True
     wrench = physics.underwater_wrench_runtime
     actuator = physics.thruster_actuator_runtime
+    dynamics = getattr(wrench.hydrodynamics, "hull_dynamics", None)
+    # R147 binding validates the complete six-motor rig even for a generated
+    # open-water replay scene. Its Loads instance supplies parameters only.
+    if getattr(dynamics, "coupled", None) is not None:
+        return False
+    if (getattr(args, "external_scene", False) or getattr(wrench, "coupled_inertia", None) is not None
+            or wrench.cpu_fluid is not None):
+        return True
     if (not wrench.use_custom_hydrodynamics or wrench.model.opt.density or wrench.model.opt.viscosity
             or actuator.surface_height_sampler is not None or not actuator.perf_cfg.get("active")
             or not actuator.perf_cfg.get("direct")):
