@@ -1,11 +1,12 @@
 """Checks for the opt-in station diagnostic without a simulator or SITL."""
 
+import ast
 import json
 from pathlib import Path
 import subprocess
 import sys
 
-from tools.profile_station_phases import PhaseProfiler, percentile
+from tools.profile_station_phases import PYTHON_PHASES, PhaseProfiler, percentile
 
 
 def test_percentile_and_bounded_sample_report():
@@ -66,6 +67,22 @@ def test_solver_subtraction_through_wrapper():
     assert phases["newton_adapter_excluding_solver"]["wall_ms"]["max"] < phases["newton_solver"]["wall_ms"]["max"]
 
 
+def test_graph_launch_subtraction():
+    profiler = PhaseProfiler()
+    namespace = {}
+    exec(compile("def capture_launch():\n    import time\n    time.sleep(0.01)\n", "context.py", "exec"), namespace)
+    exec(compile("def mj_step():\n    capture_launch()\n", "newton_cuda_step.py", "exec"), namespace)
+    old = sys.getprofile()
+    try:
+        sys.setprofile(profiler)
+        namespace["mj_step"]()
+    finally:
+        sys.setprofile(old)
+    phases = profiler.report()["phases"]
+    assert phases["newton_adapter"]["count"] == phases["warp_graph_launch"]["count"] == 1
+    assert phases["newton_adapter_excluding_solver"]["wall_ms"]["max"] < phases["warp_graph_launch"]["wall_ms"]["max"]
+
+
 def test_launcher_profiles_only_named_simulator_child(tmp_path):
     root = Path(__file__).resolve().parents[1]
     fake = tmp_path / "run_uuv_mujoco.py"
@@ -113,3 +130,18 @@ def test_launcher_starts_at_first_tick(tmp_path):
     data = json.loads(output.read_text(encoding="utf-8"))
     assert data["profiling_started_unix_s"] is not None
     assert data["phases"]["physics_tick"]["count"] == 1
+
+
+def test_python_phases_name_existing_functions():
+    root = Path(__file__).resolve().parents[1]
+    defined = {}
+    for folder in ("uuv_mujoco", "tools"):
+        for path in (root / folder).rglob("*.py"):
+            names = defined.setdefault(path.name, set())
+            names.update(node.name for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+                         if isinstance(node, ast.FunctionDef))
+    installed = {"solver_mujoco.py", "context.py"}  # defined in Newton and Warp
+    stale = [key for key in PYTHON_PHASES
+             if key[0] not in installed and key[1] not in defined.get(key[0], ())]
+    assert not stale
+    assert PYTHON_PHASES["newton_cuda_step.py", "mj_step"] == "newton_adapter"
