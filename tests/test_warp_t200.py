@@ -1,5 +1,6 @@
 """Warp T200 tests compare device motors against the production CPU actuator."""
 from copy import copy
+import csv
 from types import SimpleNamespace
 
 import mujoco
@@ -338,3 +339,112 @@ def test_pending_release_on_motor_deadline(simulator, monkeypatch, seed):
     apply_common_step_physics(runtime, is_paused=False, thruster_due=True,
                               thruster_dt=.01, auto_release_initial_hold=True)
     assert seeded < a.rotor_rpm["ver_rf"] < 0
+
+
+def _thrust_loads(model, data, actuator):
+    """Body-frame site force and COM moment from ctrl and compiled geometry alone."""
+    base = model.body("base_link").id
+    force, torque = np.zeros(3), np.zeros(3)
+    for name in actuator.all_thruster_names:
+        aid = actuator.actuator_ids[name]
+        site = model.actuator_trnid[aid, 0]
+        assert model.site_bodyid[site] == base
+        rotation = np.empty(9)
+        mujoco.mju_quat2Mat(rotation, model.site_quat[site])
+        gear = model.actuator_gear[aid, :3]
+        push = data.ctrl[aid] * (rotation.reshape(3, 3) @ (gear / np.linalg.norm(gear)))
+        force += push
+        torque += np.cross(model.site_pos[site] - model.body_ipos[base], push)
+    return force, torque
+
+
+def _assert_thrust_loads(model, data, actuator):
+    force, torque = _thrust_loads(model, data, actuator)
+    assert np.linalg.norm(force) > 1. and np.linalg.norm(torque) > .1
+    np.testing.assert_allclose(actuator.last_force_body, force, rtol=1e-5, atol=1e-5)
+    np.testing.assert_allclose(actuator.last_torque_body, torque, rtol=1e-5, atol=1e-5)
+    return force
+
+
+def _assert_no_thruster_diagnostics(actuator):
+    assert actuator.last_static_force_n == {}
+    assert actuator.last_immersion_scale == {}
+    assert actuator.last_inflow_multiplier == {}
+
+
+_COMMAND = dict(ver_rf=.6, ver_lf=.5, ver_rr=.3, yaw_rf=.4, yaw_lr=-.25)
+
+
+def test_resident_thrust_loads_reach_debug_csv_and_descent_guard(simulator, monkeypatch, tmp_path):
+    from sim.runtime.descent_contract_guard import DescentContractGuard
+    from sim.runtime.simulation_step_physics import apply_common_step_physics
+
+    path = tmp_path / "thrusters.csv"
+    monkeypatch.setenv("UUV_MJ_THRUSTER_DEBUG_CSV", str(path))
+    checks = []
+    monkeypatch.setattr(DescentContractGuard, "check", lambda self, **values: checks.append(values))
+    sim = simulator("--profile", "bluerov2_cfd", "--initial-depth-m", "2")
+    a, data, model = sim.thruster_actuator, sim.data, sim.model
+    runtime = sim.steps.step_runtime
+    assert runtime.mujoco.resident_loads
+    _assert_no_thruster_diagnostics(a)
+    a.target.update(_COMMAND)
+    # The host path at the same state and motor deadline is the reference.
+    ref = copy(a)
+    ref.data = copy(data)
+    ref.state, ref.rotor_rpm, ref.force_cmd = a.state.copy(), a.rotor_rpm.copy(), a.force_cmd.copy()
+    ref.perf_cfg = a.perf_cfg.copy()
+    ref.last_inflow_multiplier, ref.last_axial_advance_speed_mps = {}, {}
+    mujoco.mj_forward(model, ref.data)
+    ref.update_forces(.05, base_id=sim.state.base_id)
+
+    # One motor deadline, then held ticks until the next 100 Hz CSV sample.
+    for tick in range(21):
+        apply_common_step_physics(runtime, is_paused=False, thruster_due=tick == 0,
+                                  thruster_dt=.05, auto_release_initial_hold=False)
+    force = _assert_thrust_loads(model, data, a)
+    np.testing.assert_allclose(a.last_force_body, ref.last_force_body, rtol=1e-4, atol=.005)
+    np.testing.assert_allclose(a.last_torque_body, ref.last_torque_body, rtol=1e-4, atol=.002)
+    _assert_no_thruster_diagnostics(a)
+
+    rotation = data.xmat[sim.state.base_id].reshape(3, 3)
+    assert checks[-1]["thruster_force_world_z"] == pytest.approx((rotation @ force)[2], abs=1e-4)
+    assert abs(checks[-1]["thruster_force_world_z"]) > 1.
+
+    with path.open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) >= 2
+    row = rows[-1]
+    np.testing.assert_allclose([float(row[f"thr_force_body_{axis}"]) for axis in "xyz"], force, atol=1e-4)
+    for name in a.all_thruster_names:
+        for field in ("static_force_n", "immersion_scale", "inflow_multiplier"):
+            assert np.isnan(float(row[f"{name}_{field}"]))
+
+
+def test_resident_thrust_loads_follow_ctrl_after_release_seed(simulator, monkeypatch):
+    from sim.runtime.simulation_step_physics import apply_common_step_physics
+
+    monkeypatch.setenv("UUV_RUN_MODE", "plant_replay")
+    monkeypatch.setenv("ROS2_UUV_ALLOW_RCOUT_PLANT_OVERRIDE", "1")
+    monkeypatch.setenv("UUV_REAL_START_SEED_THRUSTER_STATE", "1")
+    monkeypatch.delenv("UUV_REAL_START_THRUSTER_STATE_SEED_JSON", raising=False)
+    sim = simulator("--profile", "bluerov2_cfd", "--initial-depth-m", "1.5",
+                    "--hold-initial-depth-until-release")
+    a, data, model = sim.thruster_actuator, sim.data, sim.model
+    runtime = sim.steps.step_runtime
+    assert runtime.mujoco.resident_loads
+    a.target.update(_COMMAND)
+    assert sim.state.initial_depth_runtime.request_release("queued")
+    # The seed supersedes this motor deadline.
+    apply_common_step_physics(runtime, is_paused=False, thruster_due=True,
+                              thruster_dt=.01, auto_release_initial_hold=True)
+    assert runtime.mujoco.release_seeded
+    seeded = _assert_thrust_loads(model, data, a)
+    _assert_no_thruster_diagnostics(a)
+
+    a.target.update({name: -value for name, value in _COMMAND.items()})
+    apply_common_step_physics(runtime, is_paused=False, thruster_due=True,
+                              thruster_dt=.1, auto_release_initial_hold=True)
+    current = _assert_thrust_loads(model, data, a)
+    assert np.linalg.norm(current - seeded) > 1.
+    _assert_no_thruster_diagnostics(a)

@@ -245,6 +245,12 @@ class NewtonCudaStep:
         self.wrench = physics.underwater_wrench_runtime
         self.names = p.motors.names
         n = p.motors.nu
+        # Host copies for the thrust load readers; geometry is fixed, so mj_step
+        # needs only the mirrored ctrl. Rows follow motors.names.
+        self.thrust_ids = p.motors.actuator_ids.numpy().astype(np.intp)
+        self.thrust_axes = p.motors.axes.numpy().astype(np.float64)
+        self.thrust_moments = p.motors.moments.numpy().astype(np.float64)
+        self._drop_thruster_diagnostics()
         self.inputs = wp.empty(n+2, dtype=float, device="cpu", pinned=p.device.is_cuda)
         self.host = self.inputs.numpy()
         # Capture stable device views for a single atomic command upload.
@@ -285,6 +291,11 @@ class NewtonCudaStep:
             from .warp_payload import contact_samples
             yield from contact_samples(p, int(p.frame.status[3]))
 
+    def _drop_thruster_diagnostics(self):
+        """Leave per-thruster values missing: the Warp plant does not mirror them."""
+        a = self.actuator
+        a.last_static_force_n, a.last_immersion_scale, a.last_inflow_multiplier = {}, {}, {}
+
     def seed_release_motors(self):
         """Install the host release snapshot in the buffers used by both graphs."""
         from physics.t200 import _current_pwm
@@ -305,6 +316,9 @@ class NewtonCudaStep:
         motors.power.assign((amps[None] * voltage).astype(np.float32))
         motors.voltage.fill_(voltage)
         motors.invalid.zero_()
+        # The host seed has just filled these; they would stay frozen from here.
+        # Its body force and torque match the installed thrust until the next deadline.
+        self._drop_thruster_diagnostics()
         self.release_seeded = True
 
     def prepare(self, data, due, dt):
@@ -409,6 +423,11 @@ class NewtonCudaStep:
                 self.actuator.rotor_rpm[name] = float(f.rpm[i])
                 self.actuator.state[name] = float(f.drive[i])
                 self.actuator.force_cmd[name] = float(f.ctrl[self.actuator.actuator_ids[name]])
+            # The step loop changes thrust only on a motor deadline or a release seed. Like the
+            # host path, these are body-frame site loads without reaction torque.
+            thrust = f.ctrl[self.thrust_ids]
+            self.actuator.last_force_body = thrust @ self.thrust_axes
+            self.actuator.last_torque_body = thrust @ self.thrust_moments
         # Only the host query scene is refreshed. No CPU force evaluation or step.
         self.mj.mj_fwdPosition(model, data)
         self.mj.mj_fwdVelocity(model, data)
