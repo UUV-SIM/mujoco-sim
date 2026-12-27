@@ -111,8 +111,8 @@ def test_reference_through_real_policy_api():
         env.close()
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("mode", ["zero", "open", "disabled", "locked"])
+@pytest.mark.parametrize("mode", ["zero", "open", "disabled",
+                                  pytest.param("locked", marks=pytest.mark.slow)])
 def test_no_false_success(tmp_path, mode):
     result = trial(tmp_path, 701, mode)
     assert not result["success"] and result["reason"] == "timeout"
