@@ -27,9 +27,12 @@ def parse_each_mesh_once():
     load, parsed = import_mjcf.load_meshes_from_file, {}
 
     def reuse(filename, **options):
-        content = Path(filename).read_bytes()
-        if (not str(filename).lower().endswith(".obj") or b"mtllib" in content
-                or options.get("override_color") is None or options.get("override_texture") is not None):
+        path = Path(filename)
+        if path.suffix.lower() != ".obj" or not path.is_file():
+            return load(filename, **options)
+        content = path.read_bytes()
+        if (b"mtllib" in content or options.get("override_color") is None
+                or options.get("override_texture") is not None):
             return load(filename, **options)
         values = {k: v.tolist() if hasattr(v, "tolist") else v for k, v in options.items()}
         key = sha256(content).hexdigest(), repr(sorted(values.items()))
