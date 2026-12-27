@@ -1,11 +1,14 @@
 """End-to-end opt-in mission and replay through the shared CPU runner."""
 from pathlib import Path
 
+import pytest
+
 from uuv_mujoco.subsea.mission_runtime import execute_common
 from uuv_mujoco.subsea.record import Replay
 from uuv_mujoco.subsea.scene import SceneConfig
 
 
+@pytest.mark.slow
 def test_scout_pipeline_common_runner_records_replay(tmp_path):
     cfg = SceneConfig(world='pipeline', vehicle='scout', tool='none',
                       fixture='survey', sonar=False, cad=False, hardware=False)

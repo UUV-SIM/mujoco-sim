@@ -97,6 +97,7 @@ def test_signed_screen_uses_opposite_relative_velocity(tmp_path):
     assert result["accepted"] is False
 
 
+@pytest.mark.slow
 def test_integer_refinement_retains_all_wall_locations():
     xyz, fluid, base = foam._mesh(.03, 1, near_hull=True)
     fine, refined, meta = foam._mesh(.03, 3, near_hull=True)

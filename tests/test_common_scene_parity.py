@@ -28,6 +28,7 @@ def test_nondefault_calibration_rejected_before_opening(engine, device, requeste
         run(engine=engine, device=device, profile=requested)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("engine,profile,expected", [
     ("newton-mujoco", None, "bluerov2_r147_live"),
     ("newton-mujoco", "bluerov2_r147_live", "bluerov2_r147_live"),

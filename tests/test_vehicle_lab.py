@@ -38,6 +38,7 @@ def test_selection_and_contact_are_checked_before_publication(tmp_path):
         lab.onboard_summary(tmp_path, "wrong")
 
 
+@pytest.mark.slow
 def test_synthetic_import_reload_and_tamper_check(tmp_path):
     from xml.etree import ElementTree
     from tools.vehicle_example import create
@@ -57,6 +58,26 @@ def test_synthetic_import_reload_and_tamper_check(tmp_path):
     (output / "vehicle/profiles.json").write_text("{}")
     with pytest.raises(ValueError, match="changed"):
         lab.replay(output)
+
+
+def test_changed_package_is_rejected(tmp_path):
+    from tools.vehicle_package import files_for_replay
+    from tools.vehicle_sitl import configuration
+
+    profiles = tmp_path / "vehicle/profiles.json"
+    profiles.parent.mkdir()
+    profiles.write_text('{"saved": true}')
+    result = dict(kind="import", requires_review=False, trials=["turn"],
+                  hashes=files_for_replay(tmp_path))
+    (tmp_path / "result.json").write_text(json.dumps(result))
+    checks = ((lab.replay, "report.json"), (configuration, "vehicle.json"))
+    for check, missing in checks:  # The unchanged stub passes the fingerprint check.
+        with pytest.raises(FileNotFoundError, match=missing):
+            check(tmp_path)
+    profiles.write_text("{}")
+    for check, _ in checks:
+        with pytest.raises(ValueError, match="inputs changed"):
+            check(tmp_path)
 
 
 @pytest.mark.parametrize("kind", ["package", "import"])

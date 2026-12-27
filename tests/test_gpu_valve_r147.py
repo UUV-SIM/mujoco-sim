@@ -6,6 +6,7 @@ import pytest
 import warp as wp
 
 from tools.standard_valve_gpu import dynamics
+from tools.standard_valve_gpu.physical_assembly import _template
 from tools.standard_valve_r147 import CalibratedValveEnv
 from tools.standard_valve_r147.__main__ import provenance
 from tools.standard_valve_r147.registration import check_model
@@ -32,6 +33,17 @@ def test_no_cpu_fallback_or_direct_checkpoint_identity():
         Setup(tool="gripper").validate_profile(r147.LIVE_PROFILE)
 
 
+def test_changed_actuator_gear_is_rejected():
+    model = _template("normal")[0]  # The CPU model that the CUDA plant keeps.
+    with open_assembly(Setup().scene_config(), device="cpu", profile=r147.LIVE_PROFILE) as ref:
+        bare = ref["physics_setup"].physics.underwater_wrench_runtime.model
+        check_model(model, bare)
+        model.actuator_gear[1, 0] += .001
+        with pytest.raises(ValueError, match="actuator_gear"):
+            check_model(model, bare)
+
+
+@pytest.mark.slow
 @cuda
 def test_registered_post_lag_transfer_and_link_preservation():
     with pytest.raises(MemoryError):
@@ -43,11 +55,6 @@ def test_registered_post_lag_transfer_and_link_preservation():
         with open_assembly(Setup().scene_config(), device="cpu", profile=r147.LIVE_PROFILE) as ref:
             bare = ref["physics_setup"].physics.underwater_wrench_runtime.model
             check_model(p.model, bare)
-            saved = p.model.actuator_gear[1, 0]
-            p.model.actuator_gear[1, 0] += .001
-            with pytest.raises(ValueError, match="actuator_gear"):
-                check_model(p.model, bare)
-            p.model.actuator_gear[1, 0] = saved
         src = p.states[0]
         rows = e._rows.numpy()
         rows["demand"][1] = [8, -12, 3, -2, -6, 9]
@@ -134,6 +141,7 @@ def test_per_world_latches_include_padding(precision):
         e.close()
 
 
+@pytest.mark.slow
 @cuda
 @pytest.mark.parametrize("precision", ["fp64", "mixed"])
 def test_graph_matches_eager_and_reuses_buffers_after_terminal_reset(tmp_path, precision):

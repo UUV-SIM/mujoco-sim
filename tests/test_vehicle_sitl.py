@@ -90,6 +90,7 @@ def test_custom_station_exposes_instruments_and_blocks_stock_scene():
     assert console._request(ws, request("/", {"Host": "example.org"})).status_code == 403
 
 
+@pytest.mark.slow
 def test_vectored_example_builds_six_validated_channels(tmp_path):
     from tools.vehicle_example import create
     from tools.vehicle_lab import build, replay

@@ -67,6 +67,7 @@ def test_native_gap_and_consecutive_hold_boundaries(gap):
     assert score.success(13.5) == (gap == 50)
 
 
+@pytest.mark.slow
 def test_reference_through_real_policy_api():
     env = ValveEnv()
     try:
@@ -110,7 +111,8 @@ def test_reference_through_real_policy_api():
         env.close()
 
 
-@pytest.mark.parametrize("mode", ["zero", "open", "disabled", "locked"])
+@pytest.mark.parametrize("mode", ["zero", "open", "disabled",
+                                  pytest.param("locked", marks=pytest.mark.slow)])
 def test_no_false_success(tmp_path, mode):
     result = trial(tmp_path, 701, mode)
     assert not result["success"] and result["reason"] == "timeout"

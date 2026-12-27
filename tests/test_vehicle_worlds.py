@@ -18,6 +18,7 @@ def body_state(plant):
     return plant.state.body_q.numpy()[plant.ids], plant.state.body_qd.numpy()[plant.ids]
 
 
+@pytest.mark.slow
 def test_world_reset_matches_fresh_counterfactual_and_does_not_change_peers():
     reset, _ = setup(3, 45, graph=False)
     fresh, _ = setup(3, 45, graph=False)
@@ -46,6 +47,7 @@ def test_world_reset_matches_fresh_counterfactual_and_does_not_change_peers():
     np.testing.assert_array_equal(reset.plant.ticks.numpy(), [0, 24, 32])
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("graph_steps", [1, 2, 5])
 def test_graph_and_regular_repeat_seeded_commands(graph_steps):
     captured, _ = setup(2, 731, graph_steps=graph_steps, graph=True)
@@ -81,6 +83,7 @@ def test_per_world_current_does_not_change_other_worlds():
     assert abs(float(velocity[2, 0] - velocity[0, 0])) > 1.e-5
 
 
+@pytest.mark.slow
 def test_cad_shared_schedule_matches_cpu_and_separate_reset(tmp_path):
     from tools.vehicle_worlds import run
     from tools.vehicle_worlds_cpu import run as cpu_run
@@ -100,6 +103,7 @@ def test_cad_shared_schedule_matches_cpu_and_separate_reset(tmp_path):
         compare(tmp_path / "all", tmp_path / "reset")
 
 
+@pytest.mark.slow
 def test_assembled_batch_has_independent_arms_mounts_and_exact_initial_state():
     from tools.vehicle_worlds import setup_assemblies
     from uuv_mujoco.station_setup import Setup
@@ -160,6 +164,7 @@ def test_masked_reset_preserves_other_worlds_solved_contacts_and_reports_overflo
     runner.check()
 
 
+@pytest.mark.slow
 def test_world_observers_match_single_cuda_with_independent_clocks_and_noise():
     from tools.ut27_matrix import compare_sensors, run_case
     from tools.vehicle_worlds import setup_assemblies
