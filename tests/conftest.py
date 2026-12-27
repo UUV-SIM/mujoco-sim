@@ -1,6 +1,7 @@
 """Build the native runner with real MuJoCo state and no external services."""
 
 from hashlib import sha256
+from importlib.util import find_spec
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -17,11 +18,12 @@ def parse_each_mesh_once():
     their meshes to temporary folders. Files that name a material library or
     use a texture are not reused.
     """
-    try:
-        from newton._src.utils import import_mjcf
-    except ImportError:
+    if find_spec("newton") is None:
         yield
         return
+    # Fail when an upgrade moves this private module, instead of parsing again.
+    from newton._src.utils import import_mjcf
+
     load, parsed = import_mjcf.load_meshes_from_file, {}
 
     def reuse(filename, **options):
