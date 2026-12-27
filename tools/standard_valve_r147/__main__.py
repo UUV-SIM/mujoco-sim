@@ -19,7 +19,8 @@ def provenance(base, precision="fp64"):
              root / "uuv_mujoco/subsea/standard_valve.py",
              root / "uuv_mujoco/subsea/scene.py"]
     paths.extend(root / f"uuv_mujoco/physics/{name}.py"
-                 for name in ("r147", "warp_r147", "warp_vehicle_hull", "warp_arm", "newton_cuda_step"))
+                 for name in ("r147", "warp_r147", "warp_vehicle_hull", "warp_arm", "newton_cuda_step",
+                              "newton_mujoco_step"))
     sources = {str(p.resolve().relative_to(root)): ev.digest(p) for p in paths}
     binding = dict(hull="standard-valve-r147", base=base, precision=precision,
                    model=r147.MANIFEST, sources=sources)

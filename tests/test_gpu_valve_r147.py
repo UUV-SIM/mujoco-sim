@@ -22,6 +22,7 @@ def test_no_cpu_fallback_or_direct_checkpoint_identity():
         CalibratedValveEnv(1, device="cpu")
     base = "0" * 64
     a = provenance(base)
+    assert "uuv_mujoco/physics/newton_mujoco_step.py" in a["sources"]
     assert a["identity"] != base and a["identity"] != provenance("1" * 64)["identity"]
     assert a["identity"] == provenance(base)["identity"]
     assert a["precision"] == "fp64" and a["identity"] != provenance(base, "mixed")["identity"]
