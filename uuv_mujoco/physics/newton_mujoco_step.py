@@ -279,9 +279,9 @@ class NewtonMuJoCoStep:
         self.steps = 0
         self.capture = None
         self.last_time = None
-        backend = "CUDA" if device.is_cuda else "MJWarp CPU"
+        backend = "CUDA" if device.is_cuda else "CPU"
         print(f"[physics] Newton SolverMuJoCo {backend} ready device={device} graph={int(self.capture_enabled)} "
-              f"loads=host passive_fluid={int(self.fluid)}", flush=True)
+              f"loads=host passive_fluid={int(self.fluid)} backend=MJWarp", flush=True)
 
     def __getattr__(self, name):
         return getattr(self.mj, name)

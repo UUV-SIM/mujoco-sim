@@ -18,6 +18,12 @@ from .warp_vehicle_hull import resident_hull
 
 
 @wp.kernel
+def _add_planar_force(loads: wp.array(dtype=wp.spatial_vector), force: wp.array(dtype=wp.vec3)):
+    # The interactive mirror has one world and its root COM is body zero.
+    loads[0] += wp.spatial_vector(force[0], wp.vec3())
+
+
+@wp.kernel
 def _finish_step(ticks: wp.array(dtype=int), motor_dt: wp.array(dtype=float),
                  time_s: wp.array(dtype=float), dt: float, overflow: wp.array(dtype=int),
                  errors: wp.array(dtype=int)):
@@ -142,6 +148,7 @@ class NewtonCudaPlant:
         self.targets = wp.zeros((worlds, self.motors.nu), dtype=float, device=device)
         self.motor_dt = wp.full(worlds, value=-1., dtype=float, device=device)
         self.ticks = wp.zeros(worlds, dtype=int, device=device)
+        self.planar_force = None
         self.graphs = {}
         self.steps = 0
         self.mirror = mirror
@@ -190,6 +197,8 @@ class NewtonCudaPlant:
         if self.hull.added_mass_active and not self.mirror:
             self.hull.set_batch_interval(self.ticks, self.dt)
         self.hull.launch(src, self.motors.reaction_world)
+        if self.planar_force is not None:
+            wp.launch(_add_planar_force, 1, device=self.device, inputs=[src.body_f, self.planar_force])
         self.solver.step(src, dst, self.control, None, self.dt)
         d = self.data
         wp.launch(_finish_step, self.worlds, device=self.device,
@@ -273,8 +282,9 @@ class NewtonCudaStep:
         wp.synchronize_device(p.device)
         self.backend = "CUDA" if p.device.is_cuda else "MJWarp CPU"
         print(f"[physics] {self.backend} ready device={p.device} graph={int(self.capture_enabled)}", flush=True)
-        print(f"[physics] name={p.device.name} "
-              f"solver=Newton/MJWarp worlds=1 sensor_mounts={int(p.mounts is not None)} setup_s={time.perf_counter()-started:.3f}", flush=True)
+        print(f"[physics] Newton SolverMuJoCo {'CUDA' if p.device.is_cuda else 'CPU'} backend=MJWarp "
+              f"loads=resident name={p.device.name} solver=Newton/MJWarp worlds=1 "
+              f"sensor_mounts={int(p.mounts is not None)} setup_s={time.perf_counter()-started:.3f}", flush=True)
 
     def __getattr__(self, name):
         return getattr(self.mj, name)
@@ -312,6 +322,9 @@ class NewtonCudaStep:
         motors.rpm.assign(np.array([[a.rotor_rpm[name] for name in self.names]], np.float32))
         motors.drive.assign(np.array([drive], np.float32))
         motors.force.assign(np.array([[a.force_cmd[name] for name in self.names]], np.float32))
+        motors.sample.assign(np.array([[
+            (a.last_static_force_n[name], a.last_immersion_scale[name]) for name in self.names
+        ]], np.float32))
         motors.amps.assign(amps[None].astype(np.float32))
         motors.power.assign((amps[None] * voltage).astype(np.float32))
         motors.voltage.fill_(voltage)
@@ -323,9 +336,6 @@ class NewtonCudaStep:
 
     def prepare(self, data, due, dt):
         """Upload new commands only on the actual motor schedule."""
-        if getattr(self.wrench, "planar_fluid_memory", None) is not None:
-            raise ValueError("Planar fluid memory has no resident implementation; "
-                             "attach it before creating the step setup")
         p = self.plant
         held = bool(self.wrench.initial_depth_hold.get("active", False))
         # The host may impose a new free pose between ticks (replay, depth
@@ -379,11 +389,30 @@ class NewtonCudaStep:
         self._inertia_paused = False
         return type(self).prepare(self, data, due, dt)
 
+    def _prepare_planar_force(self, memory):
+        from sim.runtime.underwater_hydrodynamics_custom import _resident_planar_force
+
+        p = self.plant
+        if memory is None:
+            p.graphs.clear()
+            p.planar_force = None
+            return
+        force = _resident_planar_force(self.wrench, memory, p.hull, p.dt)
+        if p.planar_force is None:
+            p.graphs.clear()
+            p.planar_force = wp.empty(1, dtype=wp.vec3, device=p.device)
+        p.planar_force.assign(force[None].astype(np.float32))
+
     def mj_step(self, model, data):
         """Mirror the free state, site commands and instrumentation after one MJWarp integration."""
         if model is not self.model or model.opt.timestep != self.plant.dt or np.any(data.qfrc_applied):
             raise ValueError("Expected unchanged scene, timestep and Cartesian loading")
         p = self.plant
+        # Replay clients can attach or detach water memory after graph capture.
+        # Advance it outside capture so each physical tick consumes one sample.
+        memory = getattr(self.wrench, "planar_fluid_memory", None)
+        if memory is not None or p.planar_force is not None:
+            self._prepare_planar_force(memory)
         p.advance(self.capture_enabled)
         if p.device.is_cuda:
             try:

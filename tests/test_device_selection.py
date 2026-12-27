@@ -59,3 +59,23 @@ def test_resident_graph_matches_uncaptured_and_preserves_dynamic_updates(simulat
         assert np.min(responses[-1]) < 0
         endpoints.append(np.r_[d.qpos[:7], d.qvel[:6], np.ravel(responses)])
     np.testing.assert_allclose(*endpoints, rtol=1.e-5, atol=1.e-6)
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("resident", [True, False])
+def test_verified_mjwarp_device_report(simulator, capsys, device, resident):
+    from physics.engines import warp_plant
+
+    if device == "cuda" and not pytest.importorskip("warp").is_cuda_available():
+        pytest.skip("CUDA unavailable")
+    options = [] if resident else ["--fluid-model", "ellipsoid"]
+    sim = simulator("--device", device, *options)
+    driver = sim.steps.step_runtime.mujoco
+    plant = warp_plant(driver, device, device == "cuda")
+    assert driver.resident_loads is resident
+    output = capsys.readouterr().out
+    label = "CUDA" if plant.device.is_cuda else "CPU"
+    assert f"Newton SolverMuJoCo {label}" in output
+    assert "backend=MJWarp" in output
+    if device == "cuda" and resident:
+        assert "[physics] CUDA ready device=cuda:0 graph=1" in output.splitlines()

@@ -103,6 +103,15 @@ def test_immersion_inflow_reaction_and_cached_step(simulator, device):
         np.testing.assert_allclose(motors.force.numpy()[0], data.ctrl, rtol=1e-4, atol=.002)
         np.testing.assert_allclose(motors.reaction_world.numpy()[0], actuator.last_reaction_torque_world,
                                    rtol=1e-4, atol=.0001)
+        snapshot = copy(actuator)
+        motors._read_diagnostics(snapshot)
+        for name in order:
+            assert snapshot.last_static_force_n[name] == pytest.approx(actuator.last_static_force_n[name], abs=.002)
+            assert snapshot.last_immersion_scale[name] == pytest.approx(actuator.last_immersion_scale[name], abs=1e-6)
+        np.testing.assert_allclose(snapshot.last_force_body, actuator.last_force_body, atol=.002)
+        np.testing.assert_allclose(snapshot.last_torque_body, actuator.last_torque_body, atol=.0005)
+        np.testing.assert_allclose(snapshot.last_reaction_torque_body, actuator.last_reaction_torque_body, atol=.0001)
+    old_sample = motors.sample.numpy().copy()
     old_rpm = motors.rpm.numpy().copy()
     old_force = motors.force.numpy().copy()
     motor_dt.assign(np.array([-1.], np.float32))
@@ -112,11 +121,37 @@ def test_immersion_inflow_reaction_and_cached_step(simulator, device):
     wp.synchronize_device(device)
     np.testing.assert_array_equal(motors.rpm.numpy(), old_rpm)
     np.testing.assert_array_equal(motors.force.numpy(), old_force)
+    np.testing.assert_array_equal(motors.sample.numpy(), old_sample)
     np.testing.assert_array_equal(control.mujoco.ctrl.numpy(), old_force[0])
     motor_dt.assign(np.array([0.], np.float32))
     motors.launch(state, control, targets, motor_dt, currents)
     wp.synchronize_device(device)
     np.testing.assert_array_equal(motors.rpm.numpy(), old_rpm)
+
+
+def test_calibration_scales_controls_and_reaction_in_both_frames(simulator):
+    from tools.gpu_calibration import _launch_scaled_motors
+
+    actuator = simulator("--engine", "newton-mujoco", "--profile", "bluerov2_cfd").thruster_actuator
+    actuator.thruster_global["reaction_torque_gain"] = .125
+    motors = WarpT200(actuator, np.array([0], np.int32), "cpu")
+    # A half turn about X reverses the vertical motor's world torque.
+    pose = np.array([[0., 0., -1., 1., 0., 0., 0.]], np.float32)
+    state = SimpleNamespace(body_q=wp.array(pose, dtype=wp.transform, device="cpu"))
+    force = np.zeros((1, motors.nu), np.float32)
+    i = motors.names.index("ver_rf")
+    force[0, i] = -2.
+    motors.force.assign(force)
+    ratio = wp.full(force.shape, 1.5, dtype=float, device="cpu")
+    adjusted = wp.zeros_like(motors.force)
+    ctrl = wp.zeros(motors.nu, dtype=float, device="cpu")
+    _launch_scaled_motors(motors, state, ctrl, ratio, adjusted, wp.zeros_like(motors.invalid))
+
+    np.testing.assert_array_equal(motors.force.numpy(), force)
+    np.testing.assert_array_equal(ctrl.numpy(), force[0] * 1.5)
+    expected = motors.axes.numpy()[i] * motors.spin.numpy()[i] * .375
+    np.testing.assert_allclose(motors.reaction_body.numpy()[0], expected)
+    np.testing.assert_allclose(motors.reaction_world.numpy()[0], -expected)
 
 
 def test_dynamic_surface_rejected(simulator):
@@ -448,3 +483,21 @@ def test_resident_thrust_loads_follow_ctrl_after_release_seed(simulator, monkeyp
     current = _assert_thrust_loads(model, data, a)
     assert np.linalg.norm(current - seeded) > 1.
     _assert_no_thruster_diagnostics(a)
+
+
+def test_channel_audit_keeps_live_diagnostics_empty(monkeypatch):
+    from contextlib import contextmanager
+    from tools import heavy_stability
+
+    open_assembly = heavy_stability.open_assembly
+
+    @contextmanager
+    def checked_assembly(*args, **kwargs):
+        with open_assembly(*args, **kwargs) as env:
+            yield env
+            _assert_no_thruster_diagnostics(env["physics_setup"].physics.thruster_actuator_runtime)
+
+    monkeypatch.setattr(heavy_stability, "open_assembly", checked_assembly)
+    pulse = heavy_stability._channel_pulse("heavy", "ver_rr", 1, engine="newton-mujoco",
+                                           device="cpu", command=.8, seconds=.05)
+    assert pulse["force_n"] > 0

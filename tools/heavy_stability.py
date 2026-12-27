@@ -13,12 +13,12 @@ with at least one contact.
 from __future__ import annotations
 
 import argparse
+from copy import copy
 import json
 from pathlib import Path
 
 import mujoco
 import numpy as np
-from scipy.spatial.transform import Rotation
 
 from uuv_mujoco.assembly_runtime import advance_assembly, open_assembly
 from uuv_mujoco.sim.runtime.physics_step_guard import solver_contacts
@@ -62,20 +62,6 @@ def mapping_report():
 
 
 
-def _resident_loads(plant, channel):
-    """Read the last solved thruster loads from the Warp plant."""
-    motors = plant.motors
-    index = motors.names.index(channel)  # Device rows follow actuator order.
-    force = motors.force.numpy()[0].astype(float)
-    # Warp keeps thrust after inflow and clamping; the report's thrust precedes both.
-    if motors.params.inflow.enabled or not motors.low.numpy()[index] < force[index] < motors.high.numpy()[index]:
-        raise RuntimeError(f"Cannot recover immersed static thrust for {channel}: inflow or clamp applied")
-    # Reaction torque is stored in world axes, at the pose entering the last step.
-    pose = plant.states[1 - plant.current].body_q.numpy()[plant.ids[0]]
-    reaction = Rotation.from_quat(pose[3:]).inv().apply(motors.reaction_world.numpy()[0])
-    return (float(force[index]), force @ motors.axes.numpy(), force @ motors.moments.numpy(), reaction)
-
-
 def _channel_pulse(vehicle, channel, sign, *, engine, device, command, seconds):
     config = SceneConfig(world="pool", vehicle=vehicle, tool="none", fixture="survey",
                          sonar=False, dvl=False, cad=False, hardware=False, trim=True,
@@ -92,20 +78,15 @@ def _channel_pulse(vehicle, channel, sign, *, engine, device, command, seconds):
         start = data.xpos[base].copy()
         for _ in range(steps):
             advance_assembly(runtime, lambda: None)
-        displacement = data.xpos[base] - start
         if getattr(runtime.mujoco, "resident_loads", False):
-            force, body_force, site_torque, reaction_torque = _resident_loads(runtime.mujoco.plant, channel)
-        else:
-            force = (float(motor.last_static_force_n.get(channel, 0.))
-                     * float(motor.last_immersion_scale.get(channel, 0.)))
-            body_force = motor.last_force_body
-            site_torque = motor.last_torque_body
-            reaction_torque = motor.last_reaction_torque_body
+            motor = copy(motor)
+            runtime.mujoco.plant.motors._read_diagnostics(motor)
+        displacement = data.xpos[base] - start
         return {
-            "force_n": force,
-            "body_force_n": body_force.copy().tolist(),
-            "body_site_torque_nm": site_torque.copy().tolist(),
-            "body_reaction_torque_nm": reaction_torque.copy().tolist(),
+            "force_n": float(motor.last_static_force_n[channel]) * float(motor.last_immersion_scale[channel]),
+            "body_force_n": motor.last_force_body.copy().tolist(),
+            "body_site_torque_nm": motor.last_torque_body.copy().tolist(),
+            "body_reaction_torque_nm": motor.last_reaction_torque_body.copy().tolist(),
             "ctrl_n": float(data.ctrl[motor.actuator_ids[channel]]),
             "world_displacement_m": displacement.tolist(),
             "finite": bool(np.isfinite(data.qpos).all() and np.isfinite(data.qvel).all()),
