@@ -74,7 +74,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           # Large merges select more tests than the default 180 s allows.
-          AGENT_TIMEOUT: "600"
+          AGENT_TIMEOUT: "900"
           PREVIOUS: ${{ github.event.before }}
         run: |
           base="$PREVIOUS"
