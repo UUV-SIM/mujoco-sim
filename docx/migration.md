@@ -88,6 +88,8 @@ Create a fresh Python 3.12 environment with `make setup` and `make viser-setup`.
 
 Newton SolverMuJoCo uses MJWarp for every new simulation. CPU selects the Warp CPU device and automatically captures the step after two warmup ticks. CUDA selects the first visible GPU. Both devices use float32 rigid states, so historical native CPU contact and timing results need fresh comparison. Omit `--engine` or use `--engine newton-mujoco`. The retired values `mujoco`, `newton` and `legacy` fail at selection. Historical recordings retain the original solver name and physical timestamps. Opening a station trace does not start a solver.
 
+MJWarp integrates positions in float32. At 8 m from the origin the spacing of float32 numbers is about 1e-6 m. The host-load step keeps free-body and single-slide translation in float64, except in scenes that use RK4. Default (resident) and batched runs keep state in float32, so they lose or round motion that is small against that spacing in one step. Run slow drift studies near the origin.
+
 | Earlier use                                   | Current entry point                                                                                                 |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Standard pool, manual control or missions     | `make sim` on CPU or `make sim DEVICE=cuda`                                                                         |

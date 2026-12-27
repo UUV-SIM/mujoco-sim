@@ -131,3 +131,45 @@ def test_nonfinite_external_load_stops_before_capture_replay(synthetic_vehicle):
     with pytest.raises(ValueError, match="Nonfinite"):
         engine.mj_step(model, data)
     assert engine.steps == 4 and data.time == pytest.approx(4 * model.opt.timestep)
+
+
+def _drift_scene(tmp_path, bodies, integrator):
+    """Free bodies without gravity, the first one driven along x."""
+    pytest.importorskip("newton")
+    scene = tmp_path / "drift.xml"
+    xml = "".join(
+        f'<body name="{"base_link" if i == 0 else "other"}" pos="0 {3 * i} 0"><freejoint/>'
+        f'<site name="s{i}"/><inertial mass="5" pos="0 0 0" diaginertia="1 1 1"/></body>'
+        for i in range(bodies))
+    scene.write_text(
+        f'<mujoco><option gravity="0 0 0" timestep=".002" integrator="{integrator}"/>'
+        f'<worldbody>{xml}</worldbody>'
+        '<actuator><motor site="s0" gear="1 0 0 0 0 0"/></actuator></mujoco>')
+    model = mj.MjModel.from_xml_path(str(scene))
+    return model, NewtonMuJoCoStep(mj, model, scene, composed=True)
+
+
+@pytest.mark.parametrize("bodies", [1, 2])
+def test_host_step_keeps_slow_translation_away_from_origin(tmp_path, bodies):
+    model, step = _drift_scene(tmp_path, bodies, "implicit")
+    data = mj.MjData(model)
+    data.qpos[0::7] = 8.
+    data.qvel[0::6] = .0004
+    mj.mj_forward(model, data)
+    for _ in range(1000):
+        step.mj_step(model, data)
+    np.testing.assert_allclose(data.qpos[0::7] - 8., .0008, rtol=1e-5)
+
+
+def test_host_step_matches_native_rk4_under_constant_force(tmp_path):
+    model, step = _drift_scene(tmp_path, 1, "RK4")
+    assert model.opt.integrator == mj.mjtIntegrator.mjINT_RK4
+    actual, reference = mj.MjData(model), mj.MjData(model)
+    for data in (actual, reference):
+        data.qpos[0] = 8.
+        data.xfrc_applied[1, 0] = 10.
+        mj.mj_forward(model, data)
+    for _ in range(1000):
+        mj.mj_step(model, reference)
+        step.mj_step(model, actual)
+    np.testing.assert_allclose(actual.qpos[:3], reference.qpos[:3], rtol=0, atol=1e-4)

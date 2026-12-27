@@ -259,6 +259,7 @@ class NewtonMuJoCoStep:
                 or any(a.device != device or a.shape != (1, width) for a, width in (
                     (d.qpos, model.nq), (d.qvel, model.nv), (d.qacc, model.nv), (d.ctrl, model.nu)))):
             raise RuntimeError("Expected a matching Newton MJWarp world for host loads")
+        self.rk4 = bool(self.solver.mjw_model.opt.integrator == mj.mjtIntegrator.mjINT_RK4)
         self.src, self.dst, self.control = rigid.state(), rigid.state(), rigid.control()
         self.free_joints = _free_joints(mj, model)
         # Keep CPU views on the same buffers as the captured graph. CUDA
@@ -367,10 +368,18 @@ class NewtonMuJoCoStep:
         position, velocity, acceleration = qpos[0], qvel[0], qacc[0]
         if not all(np.isfinite(x).all() for x in (position, velocity, acceleration)):
             raise RuntimeError("Nonfinite MJWarp output")
-        # Retain the host translation residual, also for a slide-only rig.
-        width = 3 if self.free_joints else model.nq
-        data.qpos[:width] += position[:width] - q[:width].astype(np.float32)
-        data.qpos[width:] = position[width:]
+        # MJWarp's Euler and implicit integrators move a translation by dt times
+        # the new velocity, in float32. Repeat that sum from the float64 host
+        # position to keep slow motion, for free bodies and the one-slide rig.
+        # RK4 moves by a weighted stage velocity, so it adds MJWarp's float32
+        # position difference to the host position. All other coordinates keep
+        # MJWarp's float32 values.
+        data.qpos[:] = position
+        translations = [(qi, vi, 3) for qi, vi, _ in self.free_joints] or [(0, 0, 1)]
+        for qi, vi, n in translations:
+            step = (position[qi:qi+n] - q[qi:qi+n].astype(np.float32) if self.rk4
+                    else self.dt * velocity[vi:vi+n])
+            data.qpos[qi:qi+n] = q[qi:qi+n] + step
         data.qvel[:] = velocity
         data.qacc[:] = acceleration
         data.time += self.dt
