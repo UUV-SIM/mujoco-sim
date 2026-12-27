@@ -40,6 +40,7 @@ def test_actual_jaws_preserve_mesh_and_section_volume(side, faces):
     assert len(layers) == 2 and min(len(layer["polygons_mm"]) for layer in layers) > 30
 
 
+@pytest.mark.slow
 @requires_cad
 def test_cad_visual_and_collision_geometry_are_distinct():
     p = Plant(SceneConfig(fixture="valve", cad=True, precise_jaws=True))
@@ -61,6 +62,7 @@ def test_cad_visual_and_collision_geometry_are_distinct():
     assert simple.model.ngeom < m.ngeom - 500
 
 
+@pytest.mark.slow
 @requires_cad
 @pytest.mark.parametrize("tool", ["gripper", "arm"])
 def test_detailed_jaw_lift_checks_both_sides_and_release(tool):

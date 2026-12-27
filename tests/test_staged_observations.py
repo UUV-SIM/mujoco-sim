@@ -192,6 +192,7 @@ def test_pacing_retains_step_and_sensor_counts(monkeypatch, reserve):
     assert [i for i, frame in enumerate(calls) if frame[2]] == [0, 20]
     np.testing.assert_allclose([t for t, _, _ in calls], np.arange(40)*.0005, atol=4.e-6)
 
+@pytest.mark.slow
 def test_scheduled_cpu_sonar_preserves_device_stream_and_capture_times(simulator):
     def run(mode):
         reports = []

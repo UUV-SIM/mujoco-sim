@@ -47,6 +47,7 @@ def test_cuda_matches_reduced_model(count):
     trajectories('cuda:0', count)
 
 
+@pytest.mark.slow
 def test_cuda_screen_builds_imported_vehicle(tmp_path):
     """Exercise the real ROS bag importer, GPU screen and Newton CPU holdout replay."""
     if not wp.is_cuda_available():

@@ -10,6 +10,7 @@ import pytest
 from uuv_mujoco.station_setup import Setup
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize('setup', [
     Setup('heavy', 'arm', 'off', False, 'pool'),
     Setup('scout', 'none', 'ping360', True, 'reef'),

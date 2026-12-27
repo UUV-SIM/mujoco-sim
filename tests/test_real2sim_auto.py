@@ -68,6 +68,7 @@ def test_coarse_yaw_asymmetry_and_motor_moments_match_runtime_conventions():
     assert wrench[0, 5] == pytest.approx(2.3)
 
 
+@pytest.mark.slow
 def test_build_with_custom_motor_and_independent_holdout(tmp_path):
     package = tmp_path / "input"
     model = package / "model"

@@ -13,6 +13,7 @@ from uuv_mujoco.subsea.session import Session
 from uuv_mujoco.subsea.station import Station, echo_packet
 
 
+@pytest.mark.slow
 def test_pause_and_resume_preserve_contact_and_actuator_history():
     session = Session(SceneConfig(cad=False, fixture="valve"), None)
     session.run()

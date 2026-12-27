@@ -27,6 +27,7 @@ def test_one_transient_finger_impact_between_control_samples_fails(monkeypatch):
     assert m.hull_hits == 1 and m.peak_hull_contact == 25.
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("kwargs", [{}, {"locked": True}, {"jaw_contact": False}, {"resistance": 50.}])
 def test_passive_valve_requires_real_contact_and_a_movable_rotor(kwargs):
     mission = Mission(Plant(SceneConfig(fixture="valve", cad=False, **kwargs)))
@@ -40,6 +41,7 @@ def test_passive_valve_requires_real_contact_and_a_movable_rotor(kwargs):
         assert result["angle_deg"] < 5.
 
 
+@pytest.mark.slow
 def test_valid_timestamps_with_blank_images_cannot_pass_an_acoustic_survey(monkeypatch):
     cfg = SceneConfig(world="harbor", tool="none", cad=False)
     m = Mission(Plant(cfg), EchoConfig(bins=64, beams=32, elevation_samples=1, noise=False))
@@ -100,6 +102,7 @@ def test_two_useful_pings_cannot_mask_dropout_over_the_remaining_transect():
     assert survey.coverage == pytest.approx(2/80)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("cross", [-.10, .10])
 def test_scout_holds_survey_line_in_known_cross_current(cross):
     cfg = SceneConfig(world="harbor", vehicle="scout", tool="none", fixture="survey",
@@ -158,6 +161,7 @@ def test_cross_current_protocol_pairs_hulls_and_currents_within_each_seed():
         assert observed == {(hull, flow) for hull in hulls for flow in (-.10, 0., .10)}
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("seed,cross", [(31, -.10), (73, 0.)])
 def test_standard_can_complete_an_inspection_without_direct_pitch_control(seed, cross):
     cfg = SceneConfig(vehicle="standard", fixture="inspection", seed=seed, cad=False,

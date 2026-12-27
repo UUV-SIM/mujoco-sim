@@ -38,6 +38,7 @@ def test_selection_and_contact_are_checked_before_publication(tmp_path):
         lab.onboard_summary(tmp_path, "wrong")
 
 
+@pytest.mark.slow
 def test_synthetic_import_reload_and_tamper_check(tmp_path):
     from xml.etree import ElementTree
     from tools.vehicle_example import create

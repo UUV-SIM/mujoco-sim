@@ -32,6 +32,7 @@ def test_no_cpu_fallback_or_direct_checkpoint_identity():
         Setup(tool="gripper").validate_profile(r147.LIVE_PROFILE)
 
 
+@pytest.mark.slow
 @cuda
 def test_registered_post_lag_transfer_and_link_preservation():
     with pytest.raises(MemoryError):
@@ -134,6 +135,7 @@ def test_per_world_latches_include_padding(precision):
         e.close()
 
 
+@pytest.mark.slow
 @cuda
 @pytest.mark.parametrize("precision", ["fp64", "mixed"])
 def test_graph_matches_eager_and_reuses_buffers_after_terminal_reset(tmp_path, precision):

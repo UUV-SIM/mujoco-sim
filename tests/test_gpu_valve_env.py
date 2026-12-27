@@ -73,6 +73,7 @@ def _assert_reset(e, seeds):
     return obs
 
 
+@pytest.mark.slow
 def test_peer_commands_reset_graph_and_frozen_terminal():
     e = GPUValveEnv(3, trace=True)
     try:
