@@ -193,6 +193,7 @@ def execute(action, checks):
         if action == "review":
             review(paths, base)
             checks.record.update(paths=paths, **plan(paths, quick=False))
+            checks.syntax(paths, ROOT)
         elif action == "test" and not paths:
             checks.make(ROOT, "test")
         else:
