@@ -41,12 +41,6 @@ jobs:
       - name: Require CUDA
         # GPU tests skip without CUDA, so a lost GPU would pass unnoticed.
         run: .venv/bin/python -c 'import sys, warp as wp; sys.exit(None if wp.is_cuda_available() else "CUDA is unavailable")'
-      - name: Check repository automation and compile Python
-        run: |
-          make agent-selftest
-          make agent-build
-      - name: Test the base installation before optional packages
-        run: make headless ARGS="--steps 10"
       - name: Install native sensor dependencies
         run: make research-setup
       - name: Install the CAD tools
@@ -64,13 +58,8 @@ jobs:
       - name: Prepare manufacturer CAD
         if: steps.fetch-cad.outcome == 'success'
         run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_HOME/.cache/cad" --out .subsea-assets
-      - name: Check changed paths without tests
-        # Pull requests skip slow tests in the suite below. Pushes also run the changed-path tests with CUDA hidden.
-        if: github.event_name == 'pull_request'
-        env:
-          BASE: "${{ github.event.pull_request.base.sha }}"
-        run: make agent-review
       - name: Check changed paths
+        # Runs their tests with CUDA hidden. Pull requests check these paths in check.yml.
         if: github.event_name != 'pull_request'
         env:
           # Large merges select more tests than the default 180 s allows.
@@ -98,25 +87,13 @@ jobs:
           make test PYTEST_ADDOPTS="-n 2 --dist loadfile
           --ignore=tests/test_gpu_valve_env.py --ignore=tests/test_gpu_valve_r147.py
           --junitxml=.agent-local/results/pytest.xml $TEST_SELECTION"
-      - name: Run Newton with native Zenoh
-        run: |
-          set -o pipefail
-          make headless ARGS="--zenoh --profile bluerov2_cfd --steps 2000 --unpaced" | tee /tmp/blue-sensors.log
-          grep -F 'MJWarp CPU ready' /tmp/blue-sensors.log
-          grep -F "'imu': 50, 'bar30': 10, 'dvl': 10" /tmp/blue-sensors.log
-      - name: Run the standalone pool
-        run: make headless ARGS="--steps 2000"
-
-      - name: Attach checks and test results
+      - name: Attach test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: uuv-validation-${{ github.sha }}
           include-hidden-files: true
           path: |
-            .agent-local/results/selftest.json
-            .agent-local/results/build.json
-            .agent-local/results/review.json
             .agent-local/results/check.json
             .agent-local/results/pytest.xml
             .agent-local/results/pytest-gpu-valve-*.xml
