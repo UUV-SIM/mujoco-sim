@@ -63,7 +63,7 @@ jobs:
         if: steps.fetch-cad.outcome == 'success'
         run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_HOME/.cache/cad" --out .subsea-assets
       - name: Check changed paths without tests
-        # The full suite below runs the same tests.
+        # The full suite below runs these tests with CUDA visible. Pushes also run them with CUDA hidden.
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
