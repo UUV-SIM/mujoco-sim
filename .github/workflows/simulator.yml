@@ -88,7 +88,7 @@ jobs:
         run: |
           set -o pipefail
           make headless ARGS="--zenoh --profile bluerov2_cfd --steps 2000 --unpaced" | tee /tmp/blue-sensors.log
-          grep -F 'Newton SolverMuJoCo CPU' /tmp/blue-sensors.log
+          grep -F 'MJWarp CPU ready' /tmp/blue-sensors.log
           grep -F "'imu': 50, 'bar30': 10, 'dvl': 10" /tmp/blue-sensors.log
       - name: Run the standalone pool
         run: make headless ARGS="--steps 2000"
