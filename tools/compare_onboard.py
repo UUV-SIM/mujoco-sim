@@ -33,10 +33,10 @@ def compare(baseline, candidate):
                 or len(a["windows"]) != 3 or len(b["windows"]) != 3):
             raise ValueError("Input, profile file or duration changed")
         for record in (a, b):
-            run = {key: record.get(key) for key in ("engine", "versions", "config_sha256")}
+            run = {key: record.get(key) for key in ("engine", "device", "cuda_graph", "versions", "config_sha256")}
             run["timesteps_s"] = [w.get("timestep_s") for w in record["windows"]]
             if metadata is not None and run != metadata:
-                raise ValueError("Engine, version or physics timestep changed")
+                raise ValueError("Engine, device, graph, version or physics timestep changed")
             metadata = run
         key = a["source"]["source_sha256"]["rc-out"]
         if key in seen:

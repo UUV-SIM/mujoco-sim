@@ -14,6 +14,7 @@ def coast(scenario, dt, *, duration=1.0):
     """Subdivide only this offline model for a sensitivity check before solver import."""
     sys.path.insert(0, str(PLANT))
     from sim.runtime import model_runtime_setup as runtime
+    from sim.runtime.physics_step_guard import solver_contacts
 
     if dt not in (DT, DT/2) or scenario not in ("rest", "decay", "entry", "floor"):
         raise ValueError("Expected a passive CAD scenario at the reference or half step")
@@ -46,7 +47,7 @@ def coast(scenario, dt, *, duration=1.0):
                 break
             plant.last_wall["value"] = time.monotonic()
             steps.run_step(False, publish_ros=False)
-            contact += int(d.ncon > 0)
+            contact += int(solver_contacts(steps.step_runtime.mujoco, d) > 0)
         if abs(d.time - start - duration) > 1.e-8 or not np.isfinite(states).all():
             raise ValueError("Invalid passive trace")
     stats = dict(dt_s=dt, duration_s=duration, contact_steps=contact, initial_j=energy[0],

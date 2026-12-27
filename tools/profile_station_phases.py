@@ -30,11 +30,12 @@ PYTHON_PHASES = {
     ("simulation_step_runtime.py", "run_step"): "physics_tick",
     ("newton_mujoco_step.py", "mj_step"): "newton_adapter",
     ("solver_mujoco.py", "step"): "newton_solver",
-    ("newton_mujoco_step.py", "_apply_mjc_control"): "newton_apply_control",
+    ("newton_cuda_step.py", "mj_step"): "newton_adapter",
     ("solver_mujoco.py", "_apply_mjc_control"): "newton_apply_control",
     ("solver_mujoco.py", "_update_mjc_data"): "newton_to_mujoco_state",
     ("solver_mujoco.py", "_update_newton_state"): "mujoco_to_newton_state",
     ("context.py", "launch"): "warp_launch",
+    ("context.py", "capture_launch"): "warp_graph_launch",
     ("thruster_actuator_forces.py", "update_thruster_forces"): "thruster_update",
     ("underwater_hydrostatic_runtime.py", "apply_hydrostatic_wrench"): "hydrostatics",
     ("underwater_hydrodynamics_custom.py", "apply_custom_hydrodynamics"): "hydrodynamics",
@@ -118,7 +119,7 @@ class PhaseProfiler:
                         threading.setprofile(None)
                 if phase == "newton_adapter":
                     self._record("newton_adapter_excluding_solver", wall - solver_wall, cpu - solver_cpu)
-                elif phase == "newton_solver":
+                elif phase in ("newton_solver", "warp_graph_launch"):
                     parent = frame.f_back
                     while parent is not None:
                         p = state.active.get(id(parent))
@@ -169,7 +170,10 @@ class PhaseProfiler:
             "notes": ["Inclusive timings overlap and must not be summed.",
                       "Only the first max_samples_per_phase calls contribute to percentiles; maxima cover all calls.",
                       "Wall minus thread CPU includes blocking, preemption and profiler overhead, not just scheduling.",
-                      "The adapter-excluding-solver interval also includes checks and state refresh.",
+                      "The adapter-excluding-solver interval omits solver calls and captured graph replays. "
+                      "It still includes checks and state refresh. Resident graphs also hold motor, hull and mirror work. "
+                      "On CUDA launches are asynchronous, so the stream wait remains in this interval.",
+                      "Solver sub-phases are seen only on eager and capture ticks, not on graph replays.",
                       "The station GUI runs in another process, so its drawing is not measured here.",
                       "Profiling begins on the first physics tick and does not trace pre-existing worker threads.",
                       "Missing phases were not observed and do not establish zero cost."],

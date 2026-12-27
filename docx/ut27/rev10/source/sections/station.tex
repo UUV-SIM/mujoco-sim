@@ -1,0 +1,40 @@
+\section{ArduSub Feedback and Timing}
+\subsection{Station workload and timing}
+To test whether the station kept pace with ArduSub 4.7.3, we ran Standard in MANUAL with the IMU, Bar30 and DVL on a Ryzen 9 9950X3D and RTX 5080. Each headless condition ran once with 2~s of warmup and 15~s armed by wall clock. Surge reversed every 1.5~s of simulated time.
+
+For $K$ steps of $h=0.5$~ms in wall time $T$, the real-time factor is $\mathrm{RTF}=Kh/T$. Raising firmware speed and runner cadence from $1.0\times$ to $1.5\times$ cut the step budget from 500 to 333.33~$\mu$s. An overrun occurs when computation exceeds the budget. The grid measures the same budget from the scheduled start, so a short step can still finish late.
+
+At the two targets, Warp CPU reached RTFs of 0.787 and 0.789 and Warp CUDA reached 1.000 and 1.123, respectively. All four runs ended disarmed without sequence gaps. Table~\ref{tab:station} gives sensor counts and 99th percentile (P99) step times (experiments.pdf, Table~S19(b)). At $1.0\times$, Warp CUDA kept pace overall, but 20.07\% of steps exceeded the compute budget and 49.02\% finished late.
+
+\begin{table}[tb]
+\caption{Headless ArduSub 4.7.3 timing and sensor delivery by target speed.}
+\label{tab:station}\centering\PrintTable
+\setlength{\tabcolsep}{0pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Warp CPU}} & \multicolumn{2}{c}{\textbf{Warp CUDA}}\\
+\cmidrule(l{6pt}r{1pt}){2-3}\cmidrule(l{6pt}){4-5}
+\makebox[\dimexpr\columnwidth-148pt\relax][l]{\textbf{Measurement}} & \makebox[37pt][r]{$1.0\times$} & \makebox[37pt][r]{$1.5\times$} & \makebox[37pt][r]{$1.0\times$} & \makebox[37pt][r]{$1.5\times$}\\\midrule
+P99 time (ms) &0.785&0.782&0.635&0.627\\
+Over budget (\%) &100&100&20.07&100\\
+Late on grid (\%) &100&100&49.02&100\\
+\midrule
+Steps &23,602&23,689&30,031&33,707\\
+IMU samples &590&592&751&843\\
+Bar30 samples &118&118&150&169\\
+Valid DVL samples &118&118&150&169\\
+IMU per wall second &39.33&39.42&50.02&56.18\\
+DVL per wall second &7.87&7.86&9.99&11.26\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Disturbance rejection in depth and heading}
+With the pilot command centered, we compared MANUAL and ALT\_HOLD on Warp CUDA using ArduSub 4.7.3. We tested each mode once per condition, applying a 0.5~s heave or yaw pulse at 5~s or no disturbance (Fig.~\ref{fig:control}).
+\begin{figure}[!t]
+\centering\includegraphics{control.pdf}
+\caption{Warp CUDA motion relative to the 2~s pre-pulse mean, positive downward or clockwise. Lines show 100~ms means. Shading marks pulses and return bands.}
+\label{fig:control}
+\end{figure}
+
+ALT\_HOLD reduced peak depth deviation from 43.14 to 2.03~cm, keeping depth within $\pm5$~cm throughout. Heading still left its $3\dg$ band, although peak error fell from $22.21\dg$ to $6.74\dg$. It returned 1.32~s after pulse removal and stayed in band for at least 2~s. Neither MANUAL response recovered within 10~s.

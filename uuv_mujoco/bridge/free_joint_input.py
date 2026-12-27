@@ -13,7 +13,7 @@ class FreeJointInput:
     def __init__(self, owner):
         model, hull = owner.model, owner._base_id
         if not (owner._imu_sensor_model_enabled and owner._bar30_sensor_model_enabled):
-            raise ValueError("Native operation requires the modeled IMU and Bar30")
+            raise ValueError("Rigid-body observation requires the modeled IMU and Bar30")
         sites = (owner._imu_site_id, owner._dvl_site_id if owner._dvl_sensor_model_enabled else owner._imu_site_id, owner._bar30_site_id)
         if hull < 0 or model.body_jntnum[hull] != 1:
             raise ValueError("Modeled sensors require a free base_link")

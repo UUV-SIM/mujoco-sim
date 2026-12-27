@@ -1,0 +1,39 @@
+\section{Platform Architecture}
+\subsection{From vehicle assembly to a common wrench}
+The loader checks motor order and joint transmissions because swapping motors can reverse a moment. Heavy adds two vertical thrusters to Standard's four horizontal and two vertical units (Table~\ref{tab:profiles}).
+\wideplot[.975]{physics}{physics}{(a) Standard from above in body axes. Floats hide four horizontal propellers. (b) Jaw forces as the hull turns a passive handle.}
+\begin{table}[tb]
+\caption{Inputs and dynamics before the valve load substitution}
+\label{tab:profiles}\centering\PrintTable
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lllr@{}}
+\toprule
+\textbf{Input} & \textbf{Thrusters} & \textbf{Propulsion and loads} & \textbf{Step (ms)}\\\midrule
+ArduSub PWM & Standard, 6 & T200, wet fraction & 0.5\\
+Nominal thrust & Standard, 6 & Immersed hull & 0.5\\
+Motor requests & Heavy, 8 & T200, two drag laws & 0.5\\
+Valve servo & Standard, 6 & Direct thrust, drag & 2.0\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+We resolve thruster and jaw moments about $G$ (Fig.~\ref{fig:physics}). Let $R$ map forward--left--up body axes to world axes and $\mathbf r_G$ run from body origin $O$ to $G$ in body coordinates. From the MuJoCo velocity at $O$ and body angular velocity $\vect\omega$, the Newton adapter computes
+\begin{equation}
+\mathbf v_G^w=\mathbf v_O^w+(R\vect\omega)\times R\mathbf r_G.
+\label{eq:offset}
+\end{equation}
+Both devices rotate the wrench at $G$ to world axes. MuJoCo Warp resolves jaw contact and integrates motion. Valve transfer keeps the CUDA solver fixed while the host or a Warp kernel evaluates calibrated loads.
+
+\subsection{Pilot commands and firmware feedback}
+After checking command ownership, age and heartbeat, the station forwards valid requests through MAVSDK and MAVLink to a separate ArduSub process. After arming, the VECTORED mixer maps surge, sway, heave and yaw to six pulse-width modulation (PWM) values in motor order.
+
+The plant holds binary PWM commands between UDP packets. Every five 0.5~ms steps, asynchronous JSON returns inertial and north--east--down navigation data (nominally 400~Hz). ArduSub infers pressure from depth.
+
+\subsection{Sensor and communication interfaces}
+A 100~Hz service schedules the inertial measurement unit (IMU) at 50~Hz and the Bar30 pressure sensor and A50 Doppler velocity log (DVL) at 10~Hz. Zenoh sends time-stamped samples to clients including a ROS~2 adapter~\cite{ros}. A separate display channel carries ground-truth pose.
+
+The IMU includes centripetal and tangential acceleration at its mount and subtracts gravity once. The Bar30 samples pressure at its moving port. The DVL tests four beams in forward--right--down axes and returns null velocity and altitude on loss of bottom lock (see methods.pdf, p.~3, for display geometry).
+
+\wideplot{sensors}{sensors}{Pipeline sensor demonstration. (a) Simulated bow image (nominal underwater optics). (b) Ping360 sweep and detail. (c) Separate ECHO pose replay. (d) Hull motion. (e,f) Dots mark samples within 10~ms of exposure (dashes).}
+Standard approached a valve in still water for 5.98~s without SITL (Fig.~\ref{fig:sensors}). A 5~Hz bow RGB camera applied range-dependent optics to $960\times540$ pixels. The DVL retained bottom lock for all 60 captures. One 400-profile Ping360 sweep spanned 5.21~s, nearly the entire approach.
+
+To isolate the handle echo, we replayed the 5.400~s camera pose with Sonoptix ECHO tilted $20\dg$ down. Its 192 beams span $\pm60\dg$ with 384 slant-range bins from 0.2 to 2~m. Amber shows log-compressed relative intensity. Omitting the handle from ray queries weakened the echo near $+8\dg$ and 0.84~m.

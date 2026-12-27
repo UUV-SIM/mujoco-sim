@@ -37,6 +37,25 @@ def _store_beams(row, sample):
                    beam_dropout=[beam.dropout_reason for beam in sample.beams])
 
 
+def measurement_values(stream, sample, payload=None):
+    """Return IMU, Bar30 or DVL fields, updating the supplied payload in place if provided."""
+    if payload is None:
+        payload = {}
+    if stream == "imu":
+        payload.update(gyro_rad_s=list(map(float, sample.angular_velocity_rad_s)),
+                       accel_m_s2=list(map(float, sample.linear_acceleration_mps2)))
+    elif stream == "bar30":
+        payload["pressure_pa"] = float(sample.measured_pressure_pa)
+    else:
+        velocity = sample.measured_velocity_frd_mps
+        valid = bool(sample.velocity_valid and velocity is not None
+                     and len(velocity) == 3 and np.isfinite(velocity).all())
+        alt = sample.altitude_estimate_m
+        payload.update(valid=valid, velocity_frd_m_s=list(map(float, velocity)) if valid else None,
+                       altitude_m=float(alt) if valid and alt is not None and math.isfinite(alt) else None)
+    return payload
+
+
 def _measurement_rows(owner, state):
     for stream, packets in (
         ("imu", state.imu_sensor_deliveries),
@@ -46,24 +65,14 @@ def _measurement_rows(owner, state):
         for packet in packets:
             sample = packet.sample
             payload = dict(capture_s=float(packet.capture_time_s), arrival_s=float(packet.arrival_time_s))
-            if stream == "imu":
-                payload.update(gyro_rad_s=list(map(float, sample.angular_velocity_rad_s)),
-                               accel_m_s2=list(map(float, sample.linear_acceleration_mps2)))
-            elif stream == "bar30":
-                payload["pressure_pa"] = float(sample.measured_pressure_pa)
-            else:
-                velocity = sample.measured_velocity_frd_mps
-                valid = bool(sample.velocity_valid and velocity is not None
-                             and len(velocity) == 3 and np.isfinite(velocity).all())
-                alt = sample.altitude_estimate_m
-                payload.update(valid=valid, velocity_frd_m_s=list(map(float, velocity)) if valid else None,
-                               altitude_m=float(alt) if valid and alt is not None and math.isfinite(alt) else None)
+            measurement_values(stream, sample, payload)
             yield stream, payload, sample
 
 
 class SensorPublisher:
     """Local TCP peer. No router, DDS, ROS installation or multicast required."""
 
+    mounted = None
     _overlap_ping = False
     _ping_worker = None
 
@@ -86,6 +95,7 @@ class SensorPublisher:
         self.clock = clock_for(owner)
         self.count = dict.fromkeys(("imu", "bar30", "dvl", "ping360"), 0)
         self.count.update(dict.fromkeys(("clock", "battery", "ack/ping360", "tool", "echo", "runtime"), 0))
+        self.named_samples = {}
         self._assembly = None
         self._pending_ping = None
         self._pending_snapshot = None
@@ -109,11 +119,19 @@ class SensorPublisher:
                     key = echo_key(run)
                     self._echo_query = self.session.declare_queryable(
                         key, lambda query: self._assembly.reply_echo(query, key))
+            if getattr(setup, "sensor_mounts", ()):
+                from .mounted_sensors import MountedSensors
+                self.mounted = MountedSensors(owner, setup, getattr(setup, "seed", 0), self._send)
+                self.named_samples = self.mounted.latest
+                for mount in self.mounted.mounts:
+                    self.count["sensor_" + mount.id] = 0
             self.pub = {k: self.session.declare_publisher("uuv/bluerov2/" + k) for k in self.count}
             self._config_sub = self.session.declare_subscriber(
                 "uuv/bluerov2/config/ping360", self._inbox.receive)
         except Exception:
             try:
+                if self.mounted is not None:
+                    self.mounted.close()
                 if self._assembly is not None:
                     self._assembly.close()
             finally:
@@ -130,12 +148,27 @@ class SensorPublisher:
         self._ping_worker = PingWorker(owner.model, self._send_ping)
         print("[zenoh] threaded Ping360 enabled", flush=True)
 
+    def reset_named(self):
+        """Discard pending captures and live named samples while preserving topic sequence counters."""
+        self._pending_snapshot = self._pending_ping = None
+        if self._assembly is not None:
+            self._assembly.reset(0.)
+        if getattr(self, "live", None) is not None:
+            for key in self.count:
+                if key.startswith("sensor_"):
+                    self.live.plant.measurements.pop(key, None)
+
     def _send(self, stream, payload):
         payload["seq"] = self.count[stream]
         raw = _encode(payload).encode()
         # A local monotonic timestamp travels outside the public sensor schema.
         self.pub[stream].put(raw, attachment=struct.pack("!Q", time.monotonic_ns()))
         self.count[stream] += 1
+        if self.mounted is not None:
+            if stream in ("echo", "ping360"):
+                self.mounted.delivered(stream, payload)
+            elif stream.startswith("sensor_") and getattr(self, "live", None) is not None:
+                self.live.plant.measurements[stream] = payload
         if getattr(self, "live", None) is not None and stream in ("imu", "dvl", "bar30", "ping360"):
             self.live.plant.measurements[stream] = dict(
                 payload, delivered_s=max(payload["arrival_s"], self.clock.sim_ns * 1.e-9))
@@ -194,6 +227,8 @@ class SensorPublisher:
         if general_due:
             self._publish_header(owner, ack)
         for stream, payload, sample in _measurement_rows(owner, state):
+            if self.mounted is not None:
+                self.mounted.delivered(stream, payload, sample)
             payload["lost"] = getattr(owner, f"_{stream}_sensor_missed_capture_count", 0)
             self._send(stream, payload)
             if stream == "dvl" and getattr(self, "live", None) is not None:
@@ -251,6 +286,8 @@ class SensorPublisher:
             self._flush_snapshot()
             self._flush_ping()
         finally:
+            if self.mounted is not None:
+                self.mounted.close()
             if getattr(self, "_assembly", None) is not None:
                 self._assembly.close()
             self.session.close()

@@ -1,0 +1,32 @@
+\heading{9}{Turns with initial yaw error}
+The same 512 initial positions appear at each speed, with 128 starts in each combination of current direction and $\pm8\degc$ yaw. At zero speed the vehicle retains its yaw error. The horizontal rule separates the five higher speeds.
+
+\begingroup\setup{1.08}\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}l*{12}{r}@{}}
+\ttop
+&\multicolumn{3}{c}{\colh{Script}}&\multicolumn{3}{c}{\colh{PPO90}}&\multicolumn{3}{c}{\colh{Script + PI}}&\multicolumn{3}{c}{\colh{PPO90 + PI}}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(l){11-13}
+\colh{Speed (m/s)}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}\\
+\midrule
+\csname @@input\endcsname heldout-fixed8.tex
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S13.}{Four fixed references. Each set of three counts sums to 512 assigned turns. S denotes strict success, U an unsafe termination and T a timeout. The script and PPO90 in the first two groups have no added PI feedback.}
+
+\begingroup\setup{1.08}\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}l*{12}{r}@{}}
+\ttop
+&\multicolumn{3}{c}{\colh{Run 1}}&\multicolumn{3}{c}{\colh{Run 2}}&\multicolumn{3}{c}{\colh{Run 3}}&\multicolumn{3}{c}{\colh{Three-run mean (\%)}}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(l){11-13}
+\colh{Speed (m/s)}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}\\
+\midrule
+\csname @@input\endcsname heldout-residual8.tex
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S14.}{PPO90 with PI and a learned residual. The three selected checkpoints used updates 200, 220 and 220, respectively. Each run uses the same 512 starts at each speed. The final columns give rates rounded separately.}
+
+The original controllers had identical success counts but differed in how they failed. At 0.200~m/s, the script recorded 343 unsafe outcomes and PPO90 recorded 344. Both timed out on the remaining starts. At 0.400~m/s, the three residual policies still recorded 368 unsafe outcomes and 24 timeouts in 1,536 assignments.
+
+\lead{Intermediate speeds.}At 0.325 and 0.375~m/s, the residual policies completed 1,532 and 1,359 of 1,536 turns, respectively. Both speeds entered checkpoint selection through validation. Their fresh starts were held out, but the speeds themselves were visible during selection.

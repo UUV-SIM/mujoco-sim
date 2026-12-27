@@ -1,6 +1,6 @@
 # BlueROV2 communication and validation
 
-The live station uses one simulator, physics clock and managed ArduSub SITL. Manual input, six-second guidance and scored full missions share the pilot and sensor stream. An optional ROS 2 adapter consumes this session without owning the simulation. `make sim` is the primary station entry point. `make blue`, `make viser` and `make subsea` select viewer or loadout presets through the same launcher. `--engine legacy` selects the CPU direct-force model, while `--trace PATH` explicitly selects recording playback. Playback has recorded state and timing without live control.
+The live station uses one simulator, physics clock and managed ArduSub SITL. Manual input, six-second guidance and scored full missions share the pilot and sensor stream. An optional ROS 2 adapter consumes this session without owning the simulation. `make sim` is the primary station entry point. `make blue`, `make viser` and `make subsea` select viewer or loadout presets through the same launcher. `--controller direct-force` selects the original force and lag model on either device, while `--trace PATH` explicitly selects recording playback. Playback has recorded state and timing without live control.
 
 ## Start a session
 
@@ -45,7 +45,7 @@ The default endpoint is `tcp/127.0.0.1:7448`. Prefix each key with `uuv/bluerov2
 | `ping360` | Device cycle, about 100 Hz by default    | Angle from 0 to 399 grad and echo intensity by range bin                                                                                |
 | `echo`    | Simulation, 5 Hz by default when mounted | Fan image, validity, capture and wave-return times, delivery time and loss count                                                        |
 | `tool`    | Simulation, 20 Hz when mounted           | Joint positions and targets, jaw command, contact and enable state                                                                      |
-| `runtime` | Live station, up to 10 Hz                | Solver, device, setup and run identity, full mission stage, target, score and recorder state                                            |
+| `runtime` | Live station, up to 10 Hz                | Solver, device, controller, setup and run identity, full mission stage, target, score and recorder state                                |
 | `battery` | Simulation, 1 Hz                         | Voltage (V), discharge current (A), power (W), accumulated Ah and Wh, charge fraction, validity and voltage source                      |
 | `vehicle` | Host, about 5 Hz                         | MAVSDK HEARTBEAT from managed SITL, including connection, system ID, arming state, mode and manual input status                         |
 
@@ -106,7 +106,7 @@ The simulator caught up after delays. The proposed p99 goal of 0.5 ms was missed
 | Native MuJoCo 4.1.0 on the new revision      |                                      9,625.4 |
 | Newton 1.9.0 SolverMuJoCo with MuJoCo 4.1.0  |                                      3,096.5 |
 
-Use `make headless ARGS="--zenoh --profile bluerov2_cfd --steps 20000 --unpaced"` and select `--engine mujoco` for the native reference. The timings exclude model loading and use no SITL or viewer. The initial revision and the upgraded revision differ in code as well as packages. The measurements do not isolate the cost of the MuJoCo version change.
+Use `make headless ARGS="--zenoh --profile bluerov2_cfd --steps 20000 --unpaced"` for a current SolverMuJoCo run. The native baselines above are historical. The timings exclude model loading and use no SITL or viewer. The initial revision and the upgraded revision differ in code as well as packages. The measurements do not isolate the cost of the MuJoCo version change.
 
 ### Reproduction
 
@@ -134,7 +134,7 @@ In a virtual desktop with no hardware WebGL, the instrument panel can still run.
 
 ## Viser
 
-Run `make setup` and `make blue-setup` once. Build ArduSub in `thirdparty/ardupilot`, or set `ARDUPILOT_ROOT` to another built checkout. Use `make blue` for the local station or `make motion-check` for the terminal tests. Both commands select SolverMuJoCo by default. Add `ARGS="--engine newton"` to reproduce the original semi-implicit path. The terminal test `make motion-check` keeps the `bluerov2_cfd` profile and runs in a separate process on its own ports.
+Run `make setup` and `make blue-setup` once. Build ArduSub in `thirdparty/ardupilot`, or set `ARDUPILOT_ROOT` to another built checkout. Use `make blue` for the local station or `make motion-check` for the terminal tests. Both commands use Newton SolverMuJoCo. The terminal test `make motion-check` keeps the `bluerov2_cfd` profile and runs in a separate process on its own ports.
 
 The station commands in the table below start with an unladen Standard CAD vehicle in still water. Newton SolverMuJoCo selects `bluerov2_r147_live` on CPU and CUDA in all eight maps. Changing the viewer preserves the profile. See [profile selection](migration.md#standard-vehicle-profile-selection) for other configurations and explicit overrides.
 
@@ -162,16 +162,17 @@ One connected station window owns pilot input. Other windows can observe and req
 
 In **Viser 3D** or **Instruments**, wait for **Ready** and **Disarmed**. Open **Configure** in the header. Changing the map keeps your other choices. **Cancel** discards the edits.
 
-![Full mission, solver, vehicle, instruments and map selection](validation/live-setup.png)
+[Archived setup screen with the earlier solver menu](validation/live-setup.png)
 
-| Field       | Choices                                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------------------- |
-| Vehicle     | BlueROV2 Standard, BlueROV2 Heavy or Scout survey AUV                                                   |
-| Manipulator | None, Newton gripper or four-axis arm with Newton. Scout has no tool mount or lateral thruster.         |
-| Sonar       | None, Ping360 scan telemetry or ECHO imaging sonar. The live ECHO tab shows the forward fan.            |
-| DVL         | Installed or None. Removing it also removes bottom-track readings, speed and altitude.                  |
-| Map         | Pool, Pipeline, Aquaculture, Harbor, Offshore wind, Wreck, Reef or Cave                                 |
-| Run options | Select **Solver**, **Full mission** and **Seed**. A full inspection requires Pipeline, an arm and ECHO. |
+| Field                           | Choices                                                                                                               |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Vehicle                         | BlueROV2 Standard, BlueROV2 Heavy or Scout survey AUV                                                                 |
+| Manipulator                     | None, Newton gripper or four-axis arm with Newton. Scout has no tool mount or lateral thruster.                       |
+| Sonar                           | None, Ping360 scan telemetry or ECHO imaging sonar. The live ECHO tab shows the forward fan.                          |
+| DVL                             | Installed or None. Removing it also removes bottom-track readings, speed and altitude.                                |
+| [Sensor mounts](#sensor-mounts) | Add devices, override a factory pose or reuse a JSON layout.                                                          |
+| Map                             | Pool, Pipeline, Aquaculture, Harbor, Offshore wind, Wreck, Reef or Cave                                               |
+| Run options                     | Select **Device** (CPU or CUDA), **Full mission** and **Seed**. A full inspection requires Pipeline, an arm and ECHO. |
 
 **Apply setup** starts a fresh local ArduSub session, resets the pose and clears the plots. Wait for **Ready** before taking control. The current simulation stays available if the replacement fails to initialize. A **Reset** action restarts the same loadout. Both actions stage a fresh disarmed run and clear old camera frames. All connected windows follow the same vehicle. The simulator alternates between the web station ports above and SITL instance 76, SDK UDP 14643, JSON UDP 9108 and 9109, and Zenoh TCP 7551. The browser address stays the same.
 
@@ -183,7 +184,80 @@ The common solver advances physics at 2 kHz and updates thruster demand at 100 H
 
 ![Heavy arm in a live pipeline run with a yaw target of eight degrees and the jaw control held](validation/station-heavy-tool.png)
 
-For finite survey runs, valve trials and recorded replay, use [Subsea missions](subsea.md). `make subsea` selects the Heavy pipeline station preset. The shared headless route is `make sim ARGS="--headless --out ../runs/survey"` and uses the selected assembly without a live station or ArduSub. The CPU force and lag model is available through `--engine legacy`.
+For finite survey runs, valve trials and recorded replay, use [Subsea missions](subsea.md). `make subsea` selects the Heavy pipeline station preset. The shared headless route is `make sim ARGS="--headless --out ../runs/survey"` and uses the selected assembly without a live station or ArduSub. Use `--controller direct-force` on either device for the original trim, drag and motor lag.
+
+### Sensor mounts
+
+In **Configure**, expand **Sensor mounts** and select **Add sensor**. Enter a unique ID, choose **Type** and **Role**, then edit the hull position in metres and the device-to-hull rotation. The selector above the ID switches between devices. **Auxiliary** adds a measurement. **Primary override** moves an existing instrument. Enable its DVL or sonar first. A primary ECHO pose takes precedence over the factory tilt. **Delete** removes the selected entry. Removing a primary override restores the factory pose.
+
+The station validates the draft before **Apply setup**. Fix any error shown below the quaternion fields. **Save JSON** downloads the validated list to your browser. **Load JSON** reads a local file into the draft. Only the list goes to the station. Applying changes still requires an idle, disarmed pilot. **Reset** keeps the active layout and starts fresh sample histories. Open **Details** and scroll to **Mounted sensors** for each ID's validity, capture time, sequence, frame, readings and available images. A missing or expired reading shows a waiting message.
+
+For example, save the following as `layout.json` to move the main pressure sensor below the origin and add a second pressure sensor on the port side.
+
+```json
+[
+  {"id":"keel","kind":"bar30","role":"primary","position_m":[0,0,-0.12],"quaternion_wxyz":[1,0,0,0]},
+  {"id":"port","kind":"bar30","role":"auxiliary","position_m":[0,0.18,0.08],"quaternion_wxyz":[1,0,0,0]}
+]
+```
+
+Choose the station or a finite CPU survey. Use a new output directory for each survey.
+
+```bash
+make sim ARGS="--sensor-layout layout.json"
+make sim ARGS="--headless --vehicle scout --simple --no-sonar --profile bluerov2_cfd --sensor-layout layout.json --out ../runs/mounted"
+make sim ARGS="--trace ../runs/mounted"
+```
+
+Use a UTF-8 JSON list up to 64 KiB. The normalized list must fit in 48 KiB of compact JSON. Use letters A–Z or a–z, digits, hyphens and underscores in IDs. The default role is `auxiliary`. Each kind can have at most one `primary`. An empty list uses the factory setup. Layout changes affect measurement poses and scene identity. They add no mass, collision shapes, controller or independent simulation clock. Extra devices add processing cost. Camera samples require a working MuJoCo rendering backend. For CPU-only offscreen capture with OSMesa installed, prefix the command with `MUJOCO_GL=osmesa LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=1`.
+
+Position axes are forward, left and up in the hull frame. Supply a unit quaternion in W, X, Y, Z order. Identity aligns the device and hull axes. An `imu` reports along its device axes. A `bar30` reads pressure at the device origin. A `dvl` looks along local +Z, so use `[0,1,0,0]` to point down. A `ping360` scans the local XY plane. An `echo` looks along +X. A `camera` looks along −Z with +Y up. A primary `imu` or `dvl` override keeps the original topic names and reports in device axes. Motion tests rotate these readings into hull axes. Station readouts and the ROS 2 adapter do not. See the [Python and wire interfaces](api/python.md#sensor-layouts).
+
+#### Mounted optical RGB
+
+Save this layout as `bow.json` to use the Standard vehicle's forward camera pose and a 960 × 540 optical image.
+
+```json
+[
+  {
+    "id": "bow",
+    "kind": "camera",
+    "role": "primary",
+    "position_m": [0.255, 0, 0.064],
+    "quaternion_wxyz": [0.541675220494727, 0.45451947758263217, -0.45451947758263217, -0.5416752204947269],
+    "camera_mode": "optical-hd",
+    "camera_water": "coastal"
+  }
+]
+```
+
+Run the finite simulator with a working offscreen GL backend and the [manufacturer models](subsea.md#manufacturer-models).
+
+```bash
+make sim ARGS="--headless --vehicle standard --world pipeline --tool none --sonar ping360 --sensor-layout bow.json --out ../runs/bow"
+```
+
+For the local station, use a built ArduSub SITL and the same layout. On a Linux host with EGL, launch the instrument panel without opening a separate viewer.
+
+```bash
+MUJOCO_GL=egl make sim ARGS="--vehicle standard --world pipeline --tool none --sonar ping360 --viewer none --sensor-layout bow.json"
+```
+
+Open the printed loopback URL, wait for **Ready**, then open **Details** and find **bow** under **Mounted sensors**. The vehicle can stay disarmed. Live optical cameras show the last delivered photo separately from the current measurement. The preview's water and lamp controls apply only to the preview.
+
+While **Details** is visible, the station subscribes to the read-only `/photos` WebSocket. It sends the existing JPEG once per eligible exposure per connection, without waiting for the next instrument panel update. It accepts no commands and holds no control lease. Up to eight observers can subscribe. A slow connection can miss frames or close. Lightweight cameras, imaging sonar and replay retain their existing image paths.
+
+The caption identifies the mount, sequence, capture time, epoch and sensor generation. Hover for the run, setup generation and compiled frame. The photo is always labeled historical and display-only, even during the brief interval when the measurement is still available. The browser removes it at 550 ms of estimated capture age, using the later of simulation and advancing elapsed time, even if simulation time stalls. Closing or hiding the panel, losing the connection, or changing the source clears it. A visible photo never supplies a missing measurement. The current-frame endpoint `/mounted.jpg` still rejects expired or mismatched camera frames at request time.
+
+| `camera_mode`     | Pixels    | Image formation                                   |
+| ----------------- | --------- | ------------------------------------------------- |
+| `light` (default) | 320 × 180 | Existing fixed 1.5 m water prior and lens model   |
+| `optical`         | 320 × 180 | Shared optical renderer for a lighter live stream |
+| `optical-hd`      | 960 × 540 | Shared optical renderer for detailed capture      |
+
+Both optical modes use compiled pose and field of view, shadows, surface materials, available lamp sites, depth-dependent attenuation and scatter, suspended particles and one vignette. Choose `coastal` (default), `clear` or `dark` for `camera_water`. The renderer samples the water level at the camera and assumes a locally horizontal surface. Water depth affects illumination and attenuation while coating textures stay fixed in world coordinates. Seeded electronics follow the optical pass. These are simulated raster images with approximate optics and uncalibrated noise.
+
+All mounts share one worker and one pending capture at 5 Hz. The earliest delivery is 20 ms after capture in simulation time. The live observer skips busy slots. Both publication and station image requests expire a camera frame at exactly 200 ms after capture on the simulation clock, even if it was delivered earlier. Try one `optical` camera if HD misses deliveries. Finite missions wait at the modeled delivery tick, so HD can increase wall time without changing the simulation clock.
 
 ### Manual and mission handover
 
@@ -366,9 +440,9 @@ A separate Jazzy integration test received all eight ROS topics. All seven nativ
 ### Sustained local control and latency
 
 For an isolated sustained trial, run
-`STATION_DYNAMIC=1 bash tools/qualify_station.sh NEW_DIRECTORY mujoco 60 bluerov2_cfd`
+`STATION_DYNAMIC=1 bash tools/qualify_station.sh NEW_DIRECTORY newton-mujoco 60 bluerov2_cfd`
 from a committed checkout with a built ArduSub. Use
-`newton-mujoco` for the second CPU path. This mode refreshes changing
+`STATION_DEVICE=cuda` for GPU execution. This mode refreshes changing
 four-axis inputs, measures the commanded interval, confirms neutral PWM
 and disarms the local simulated vehicle. Keep its results separate from
 the eight manual and ten automatic checks. The propulsion waveform can

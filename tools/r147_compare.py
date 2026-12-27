@@ -38,7 +38,7 @@ def load(root, mode, profile, device, key):
     trace = path / "trajectory.npz"
     hz = 80 if mode == "nominal" else 100
     expected = dict(key=key, mode=mode, profile=profile, device=device, samples=300, ticks=60000, dt=DT,
-                    contacts=0, actual="cpu" if device == "cpu" else "cuda:0", cpu_solver=device == "cpu",
+                    contacts=0, actual="cpu" if device == "cpu" else "cuda:0", cpu_solver=False,
                     command_hz=hz, trajectory_sha256=sha(trace))
     if any(row[k] != v for k, v in expected.items()):
         raise ValueError(f"Invalid replay identity at {path}")

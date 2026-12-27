@@ -10,6 +10,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from ..station_sensors import matches_sample, streams
 from .scene import SceneConfig, build
 
 _DVL_REASONS = ("unavailable", "ok", "no_return", "self", "moving", "dry")
@@ -50,6 +51,7 @@ class Recorder:
         self.contacts = []
         self.pings = []
         self.measurement_rows = []
+        self._mounted_sequences = {}
         self.config = self.digest = None
         self.finished = False
         if self.save_echo:
@@ -66,7 +68,7 @@ class Recorder:
             raise RuntimeError('Recording is already finished')
         p, d = mission.plant, mission.plant.data
         if self.config is None:
-            self.config, self.digest = asdict(p.config), p.scene.digest
+            self.config, self.digest = p.config.wire(), p.scene.digest
             self.runtime = getattr(p, "identity", None)
         elif p.scene.digest != self.digest:
             raise ValueError('Scene changed during recording')
@@ -82,7 +84,16 @@ class Recorder:
         reasons = dvl[2] if dvl is not None else ['unavailable']*4
         self.contacts.append(list(p.contact_forces()))
         measured = getattr(p, "measurements", {})
-        self.measurement_rows.append({name: dict(packet) for name, packet in measured.items()})
+        # A camera frame can span many recorder ticks. Replay already holds
+        # each channel until its next delivery. Keep legacy rows unchanged.
+        row = {}
+        for name, packet in measured.items():
+            if name.startswith("sensor_"):
+                if self._mounted_sequences.get(name) == packet["seq"]:
+                    continue
+                self._mounted_sequences[name] = packet["seq"]
+            row[name] = dict(packet)
+        self.measurement_rows.append(row)
         self.rows.append({"time": time, "qpos": d.qpos.copy(), "qvel": d.qvel.copy(), "ctrl": d.ctrl.copy(),
                               "demand": p.demand.copy(), "arm_target": p.arm.target.copy(), "pwm": p.arm.pwm,
                               "enabled": p.enabled, "hold_s": getattr(mission, "hold_s", 0.),
@@ -167,6 +178,10 @@ class Replay:
                                      or info["scene_sha256"] != self.manifest["scene_sha256"]
                                      or info["dt_s"] != config.dt):
                 raise ValueError("Scene profile or runtime digest mismatch")
+            if info is not None and config.sensor_mounts:
+                setup = info.get("setup")
+                if not isinstance(setup, dict) or setup.get("sensor_mounts") != config.wire()["sensor_mounts"]:
+                    raise ValueError("Recorded sensor layout differs from the runtime setup")
             self.scene = build(config, profile=profile)
             if self.scene.digest != self.manifest['scene_sha256']:
                 raise ValueError('Scene digest mismatch')
@@ -206,12 +221,16 @@ class Replay:
                 allowed = {"imu", "bar30", "dvl"}
                 if config.ping360:
                     allowed.add("ping360")
+                mounted = streams(config.sensor_mounts)
+                allowed.update(mounted)
                 for row in measurements:
                     if not isinstance(row, dict):
                         raise ValueError("Invalid measurement row")
                     for name, packet in row.items():
                         if name not in allowed or not isinstance(packet, dict):
                             raise ValueError("Invalid measurement packet")
+                        if name in mounted and not matches_sample(mounted[name], packet):
+                            raise ValueError("Invalid mounted sensor packet")
                         stamps = [packet.get(k) for k in ("capture_s", "arrival_s", "delivered_s")]
                         if (type(packet.get("seq")) is not int or packet["seq"] < 0
                                 or any(type(x) not in (int, float) or not np.isfinite(x) for x in stamps)

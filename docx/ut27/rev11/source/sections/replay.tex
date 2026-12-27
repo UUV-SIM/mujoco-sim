@@ -1,0 +1,66 @@
+\section{Calibrating and Replaying Vehicle Motion}
+\subsection{From motor output to nominal thrust}
+To compare fluid models, we applied the same nominal wrench at $G$ to both vehicles. We reconstructed thrust from DFKI BlueROV2 data~\cite{tracking,data} (v3, CC BY 4.0). After one second of motor history, each 80~Hz input drove 25 unpaced 0.5~ms steps.
+
+For each platform we evaluated 27 proposals for 11 parameters on six 3~s segments from random and circular drives. A robust objective combined attitude, pressure depth, horizontal position and yaw rate. We froze both fits before replaying the serpentine development drive.
+
+At a water density of 1,007.38~kg/m$^3$, UUV-SIM used a 10.012~kg Standard with gain $s=1.236$, angular damping $(3.00,2.67,2.22)$~N\,m\,s/rad and buoyancy $L=96.94$~N. We dropped three linear drag terms and derived $\mathbf r_B=(5.70,0,45.20)$~mm from 62 sealed volumes. Stonefish~\ReportValue{StonefishVersion}{1.5} modeled 42 exterior parts and added mass. The unfitted model used neutral trim and a 20~mm vertical arm. Fitting varied drag, buoyancy and trim.
+
+\begin{table}[!tb]
+\caption{Standard RMSE with equal release weights. Full horizons include free drift. NR marks interruption.}
+\label{tab:standard}\centering\PrintTable\renewcommand{\arraystretch}{1.085}
+\setlength{\tabcolsep}{0pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ &\multicolumn{2}{c}{\textbf{UUV-SIM (calibrated)}}&\multicolumn{2}{c}{\textbf{Stonefish 1.5}}\\
+\cmidrule(l{6pt}r{1pt}){2-3}\cmidrule(l{6pt}){4-5}
+\makebox[\dimexpr\columnwidth-198pt\relax][l]{\textbf{Quantity}} & \makebox[53pt][r]{\textbf{Warp CPU}} & \makebox[57pt][r]{\textbf{Warp CUDA}} & \makebox[43pt][r]{\textbf{Fitted}} & \makebox[45pt][r]{\textbf{Unfitted}}\\\midrule
+\PanelTitle{Fixed pre-exit windows, twelve releases}
+Surge (m/s) &0.04890&0.04890&0.06495&0.13784\\
+Sway (m/s) &0.04916&0.04916&0.05291&0.05168\\
+Depth (cm) &39.46&39.46&51.06&107.53\\
+Roll (deg) &11.30&11.30&10.69&34.57\\
+Pitch (deg) &7.52&7.52&10.42&15.82\\
+Yaw (deg) &25.74&25.74&36.40&36.33\\
+\midrule
+\PanelTitle{Twelve 30~s releases}
+Surge (m/s) &0.05866&0.05866&0.06736&0.13684\\
+Sway (m/s) &0.05251&0.05251&0.05813&0.05460\\
+Depth (cm) &67.90&67.90&86.66&115.45\\
+Roll (deg) &13.08&13.08&12.60&39.38\\
+Pitch (deg) &7.97&7.97&12.18&18.11\\
+Yaw (deg) &74.36&74.36&97.12&136.59\\
+\midrule
+\PanelTitle{One 383.4~s trajectory}
+Surge (m/s) &0.05917&0.05917&0.06784&NR\\
+Sway (m/s) &0.05594&0.05594&0.05883&NR\\
+Depth (cm) &586.00&586.00&1044.45&NR\\
+Roll (deg) &13.38&13.38&12.98&NR\\
+Pitch (deg) &7.96&7.96&12.84&NR\\
+Yaw (deg) &113.43&113.43&762.69&NR\\
+\bottomrule
+\end{tabular}
+\end{table}
+\subsection{Short forecasts and accumulated drift}
+To separate drift from short-term error, we initialized twelve 30~s forecasts from measurements at 0~s and every 30~s from 40 to 340~s. Continuous runs began at 0~s and lasted up to 383.4~s. Only continuous UUV-SIM runs started 32~m deeper to preserve immersion. We restored tank coordinates for exit tests and allowed free drift after tank exit.
+\wideplot[.95]{motion}{motion}{Cumulative RMSE over twelve releases. Open circles mark Warp CUDA on the nearly coincident Warp CPU curve. Shading begins at the first predicted tank exit across releases (6.547~s).}
+\wideplot[.95]{accuracy}{accuracy}{Continuous replay on a logarithmic time axis. Shading starts at the first predicted exit (13.2795~s). The unfitted Stonefish trace ends at 174.2~s.}
+
+For $N$ equally weighted releases, cumulative root-mean-square error (RMSE) at horizon $H$ uses residuals $e_{rk}$ at valid 10~Hz times $\mathcal V_r(H)$ from 0.1~s onward,
+\begin{equation}
+ E(H)=\sqrt{\frac1N\sum_{r=1}^N
+ \frac{\sum_{k\in\mathcal V_r(H)}e_{rk}^2}{|\mathcal V_r(H)|}}.
+\end{equation}
+Scores cover surge and sway at $G$ in body axes, relative pressure depth, wrapped roll and pitch errors and accumulated yaw from release. Finite reference velocities must bracket the score time within 12.1~ms. We retained 3,281 of 3,600 paired observations for the short forecasts and 3,502 of 3,834 for complete continuous runs.
+
+
+% Queue the two-column figure before the page containing Section VII.
+\wideplot[.94]{throughput}{speed}{Standard replay. (a) Single-world rates with host readback at every step. (b,c) Aggregate throughput and per-world speed on Warp CUDA.}
+\subsection{Effect of forecast horizon}
+On both devices, UUV-SIM had lower depth RMSE than fitted Stonefish on two starts at 5~s and eleven at 30~s (Fig.~\ref{fig:motion}). Ending each release before any predicted exit retained 2,846 samples and 2,608 velocity pairs. UUV-SIM had lower pooled RMSE on five channels both before exit and at 30~s (Table~\ref{tab:standard}).
+
+Fitted Stonefish predicted roll more accurately on seven of twelve starts at 30~s (supplementary experiments, p.~2). Its lateral buoyancy offset of 3.09~mm versus zero in UUV-SIM (supplementary long replay, p.~1) produces a roll moment even when level. This could improve the predicted equilibrium angle, though the fit cannot isolate that effect.
+
+After the 220~s release, both UUV-SIM trajectories left the tank at 11.417~s. Yaw RMSE grew from $9.4\dg$ over the shared 10.8~s window to $239\dg$ at 30~s, accounting for 86\% of pooled squared yaw error at 30~s.
+
+In continuous replay, fitted Stonefish left the tank first (Fig.~\ref{fig:accuracy}). The immersion guard stopped unfitted Stonefish at 174.6~s. A separate restart shifted it 32~m deeper (supplementary experiments, Fig.~S1). Both Warp devices crossed at 24.8545~s and agreed to the precision in Table~\ref{tab:standard}. Peak sampled body-origin separations were 0.321~mm in short forecasts and 0.621~mm over 383.4~s. With prolonged free drift, depth RMSE grew from 0.68~m at 30~s to 5.86~m over 383.4~s while surge RMSE stayed near 0.059~m/s.

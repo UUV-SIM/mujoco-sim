@@ -63,15 +63,39 @@ def create_runner_physics_setup(
         to_float_array=to_float_array,
         log=log,
     )
-    if "r147" in sim_profile or str(getattr(args, "profile", "")).startswith("bluerov2_r147"):
+    coupled = "r147" in sim_profile or str(getattr(args, "profile", "")).startswith("bluerov2_r147")
+    if coupled:
         from physics.r147 import LIVE_PROFILE, bind
         if sim_profile.get("r147") != args.profile:
             raise ValueError("R147 requires an explicit, unambiguous study profile")
+        setup = None
         if args.profile == LIVE_PROFILE:
-            if getattr(args, "setup", None) is None:
+            setup = getattr(args, "setup", None)
+            if setup is None:
                 raise ValueError("Live R147 requires a validated station assembly")
-            args.setup.resolve_profile(args.profile, args.engine, args.device)
-        bind(args.profile, physics.underwater_wrench_runtime)
+            setup.resolve_profile(args.profile, args.engine, args.device)
+        bind(args.profile, physics.underwater_wrench_runtime, setup=setup)
+    wrench = physics.underwater_wrench_runtime
+    site = wrench.hydrostatic.cob_site_id
+    # Profiles can move a marker compiled at the body origin. Refresh the
+    # first load's lever arm in every runner, including recorded-PWM replay.
+    if site >= 0:
+        frames = mujoco_module.mjtSameFrame
+        if np_module.any(wrench.model.site_pos[site]) and wrench.model.site_sameframe[site] == frames.mjSAMEFRAME_BODY:
+            wrench.model.site_sameframe[site] = frames.mjSAMEFRAME_NONE
+        mujoco_module.mj_fwdPosition(initial_setup.model, initial_setup.data)
+        mujoco_module.mj_fwdVelocity(initial_setup.model, initial_setup.data)
+    if coupled or (getattr(args, "setup", None) is not None and args.setup.direct_force_dt is None):
+        from physics.hull_dynamics import bind_hull
+
+        bind_hull(wrench)
+    elif fluid_setup.use_custom_hydrodynamics:
+        # Standalone Newton profiles keep mutable coefficients and skip bind_hull.
+        from physics.hull import check_added_mass_feedback
+
+        added = wrench.hydrodynamics.added_mass_diag
+        if np_module.any(added):
+            check_added_mass_feedback(wrench.model, wrench.base_id, added)
     return RunnerPhysicsSetup(
         model_io=model_io,
         physics=physics,

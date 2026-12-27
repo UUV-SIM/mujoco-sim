@@ -1,0 +1,48 @@
+\section{Introduction}
+A controller, a slow thruster or hull drag can cause a depth error. Changing vehicle models between tests obscures the cause.
+
+UUV-SIM holds geometry, body axes and wrench conventions fixed across firmware tests, replay and policy training (Fig.~\ref{fig:platform}).
+\wideplot{platform}{platform}{The station returns JSON state to ArduSub and sends sensor data over Zenoh. Heavy replay drives eight T200 models. Standard replay and the GPU valve servo bypass them. The servo also drives the jaw.}
+\wideplot[.91]{gallery}{gallery}{Standard, Heavy, Scout and Standard with R3 above eight scenes.}
+\begin{enumerate}
+\item Our ArduSub software-in-the-loop (SITL) station supports timed sensors, optional ROS~2 access, four vehicles and eight scenes (Fig.~\ref{fig:gallery}). We measure speed and step timing on Warp CPU and CUDA.
+\item With \UseValue{FacetCount} facets, \UseValue{RayCount} wake rays and thruster inflow, the calibrated model lowered 30~s RMSE on five signals relative to fitted Stonefish~\UseValue{StonefishVersion}.
+\item Replay reached 8,192 GPU worlds. A valve policy trained in \UseValue{WorldCount} worlds completed 128/128 turns after transfer to calibrated loads.
+\end{enumerate}
+Our code is at \mbox{%
+  \def\ProjectURL{https://github.com/UUV-SIM/mujoco-sim}%
+  \pdfstartlink attr{/Border [0 0 0]} user{/Subtype /Link /A << /S /URI /URI (\ProjectURL) >>}%
+  \ProjectURL\pdfendlink}.
+Supplementary material is available in the public repository.
+
+\section{Related Work and Design Rationale}
+BlueROV firmware tests require timely feedback from one vehicle~\cite{ng}. Stonefish supports mesh loads and learning~\cite{grimaldi}. Table~\ref{tab:platforms} distinguishes GPU perception in OceanSim from running many vehicles in parallel.
+
+For valve manipulation, drag affects approach speed and jaw reactions redirect the vehicle. Training with proximal policy optimization (PPO)~\cite{ppo} calls for many parallel contact trials. To compare hull models across these trials, we must keep contact geometry and the feedback law fixed.
+\begin{table*}[t]
+\caption{Comparison of underwater robotics platforms. An em dash indicates a capability not reported by the cited sources. GPU~batching refers to parallel physics.}
+\label{tab:platforms}\centering\PrintTable\fontsize{8}{9.6}\selectfont
+\setlength{\fboxsep}{0pt}
+% The six widths are shared by every row, including the full-width gray band.
+\newcommand{\RowHeight}{15.4pt}
+\newcommand{\PlatformRow}[6]{\makebox[\textwidth][l]{\hspace{4pt}%
+  \makebox[85pt][l]{#1}\makebox[70pt][l]{#2}\makebox[78pt][l]{#3}%
+  \makebox[69pt][c]{#4}\makebox[61pt][c]{#5}\hspace{6pt}%
+  \parbox[c][\RowHeight][c]{\dimexpr\textwidth-377pt\relax}{\raggedright #6}}}
+\begin{tabular}{@{}l@{}}
+\toprule
+{\renewcommand{\RowHeight}{12.5pt}\bfseries\PlatformRow{Platform}{Physics / contact}{Fluid model}{GPU batching}{ArduSub SITL}{Sensors \& perception}}\\
+\midrule
+\PlatformRow{UUV Simulator~\cite{uuv,uuvdocs}}{Gazebo}{Fossen model}{---}{---}{DVL, camera, imaging sonar}\\
+\PlatformRow{Stonefish~\cite{sf,grimaldi,plugin}}{Bullet collision}{Mesh loads}{---}{ROS~2 plugin}{IMU, DVL, event camera, imaging sonar}\\
+\PlatformRow{HoloOcean~\cite{holo}}{UE4 / PhysX}{Buoyancy, fins}{---}{---}{IMU, DVL, camera, octree sonar}\\
+\PlatformRow{OceanSim~\cite{ocean}}{Isaac Sim}{Fossen (external)}{---}{---}{DVL, GPU RGB, ray-traced sonar}\\
+\specialrule{.36pt}{1.3pt}{0pt}
+\colorbox[gray]{.95}{\bfseries\PlatformRow{UUV-SIM (ours)}{MuJoCo Warp}{Facets, inflow, wakes}{4,096 PPO worlds}{CPU or CUDA}{IMU, DVL, bow RGB, Ping360, ECHO}}\\
+\specialrule{.78pt}{0pt}{0pt}
+\end{tabular}\par
+\vspace{4.5pt}
+\noindent\makebox[\textwidth][l]{\hspace{4pt}\fontsize{7.6}{9}\selectfont Examples include Gazebo worlds in UUV Simulator, Stonefish scenes with optical cameras, OceanSim’s DVL tank twin and eight UUV-SIM maps.}
+\end{table*}
+
+Newton's SolverMuJoCo uses MuJoCo Warp for joints and contact on CPU and CUDA~\cite{mj,newton,warp}. The MuJoCo 3.3.6~\cite{mj} ellipsoid model approximates the wetted shape of each participating geom. On an open frame, facets give each panel a normal and a moment arm about the dry mass center $G$. We trace jets to the panels they strike, compute buoyancy separately and disable built-in fluid forces to avoid double counting.

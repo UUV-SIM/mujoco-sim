@@ -1,0 +1,11 @@
+\section{Discussion and Conclusion}
+A common wrench convention lets us change hull loads while preserving the firmware or contact loop. The timing metric depends on the task. Warp CUDA matched wall time at 2~kHz despite 49.02\% grid lateness. Replay across 8,192 worlds delivered 53.5 simulated seconds per wall second in aggregate.
+
+For Standard, the calibrated model had lower 30~s RMSE than fitted Stonefish on five of six channels, whereas Stonefish predicted roll more accurately. Despite free drift, continuous depth RMSE fell by 43.9\%. Fitted Heavy damping reduced displacement RMSE by about 5.4~cm at both strides. PPO90 trained in 4,096 worlds and completed all 128 nominal turns under calibrated hull loads. Longer turns and changes in grasp continuity show why completion alone can mask differences in contact behavior.
+
+Replay omitted tether and suction forces. The valve policy used privileged state and direct thrust. Before vehicle tests, we plan to evaluate delayed camera and sonar feedback with measured actuator dynamics.
+
+\section*{Acknowledgment}
+Vehicle renders use the Centrale Nantes BlueROV2 model (Apache 2.0)~\cite{hull} and public Blue Robotics display models~\cite{br}, including the Newton Subsea Gripper R3~\cite{r3}, R1 mount, Heavy kit, Lumen R3 and T200 components. The Heavy view includes a Sonoptix ECHO model.
+
+OpenAI Codex assisted with writing code for data analysis and figure generation. All code, numerical analyses, and figures were independently verified by the authors.

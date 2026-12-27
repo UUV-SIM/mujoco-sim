@@ -11,9 +11,11 @@ import hashlib
 import json
 from pathlib import Path
 import warnings
+from xml.etree.ElementTree import Element
 
 import numpy as np
 
+from .hull import cross_momentum
 from .rigid_math import _cross
 from .thruster_mapping import BLUEROV2_SERVO_MAP
 
@@ -27,8 +29,13 @@ MANIFEST = "8388d60694a56daedb88a9449aa6b0558665d46d2e0dec7257834eee9c816b31"
 RHO = 1007.3812179939846
 MASS, GRAVITY = 10.012, 9.81
 COM, INERTIA = (0., 0., .011), (.099, .178, .269)
+_FACTORY_BAR30 = (-.15, .04, .0925)
 DISK = 2. * RHO * np.pi * (.0381**2 - .020**2)
 CD, CF = .9, .008
+# Reserve exponent headroom for the disk ratio and its squared Newton terms.
+SQRT_MIN_NORMAL = float(np.sqrt(np.finfo(float).tiny))
+# q - x = 1/q² is below half a binary64 ulp of x from 2**18 onward.
+DISK_ASYMPTOTE = 2.**18
 
 
 def _fixed(value):
@@ -119,19 +126,27 @@ class Parameters:
                    _basis(), _fixed(arm), lift, scale, _fixed(damping), rho)
 
 
-def cross_momentum(matrix, velocity):
-    p = matrix @ velocity
-    u, w = velocity[:3], velocity[3:]
-    return np.concatenate((_cross(w, p[:3]), _cross(u, p[:3]) + _cross(w, p[3:])))
-
-
 def disk_thrust(static, axial, disk=DISK):
     """Constant ideal power on the wet annulus for positive advance only."""
-    x = np.maximum(0., np.sign(static) * axial) * np.sqrt(disk / np.where(static == 0., 1., np.abs(static)))
+    static = np.asarray(static, dtype=np.float64)
+    advance = np.maximum(0., np.sign(static) * axial)
+    magnitude = np.where(static == 0., 1., np.abs(static))
+    small = magnitude < SQRT_MIN_NORMAL
+    if small.any():
+        # Split the roots only on decaying channels. Squaring a large x can
+        # overflow even when the final signed thrust rounds to zero.
+        x = advance * np.sqrt(disk / np.where(small, 1., magnitude))
+        x /= np.sqrt(np.where(small, magnitude, 1.))
+        large = small & (x >= DISK_ASYMPTOTE) & np.isfinite(x)
+        return static / np.where(large, x, _disk_ratio(np.where(large, 0., x)))
+    return static / _disk_ratio(advance * np.sqrt(disk / magnitude))
+
+
+def _disk_ratio(x):
     q = 1. + x
     for _ in range(7):
         q -= (q*q*(q-x) - 1.) / (q*(3.*q - 2.*x))
-    return static / q
+    return q
 
 
 def surface_integral(facets, v, scale, rho=RHO):
@@ -174,6 +189,13 @@ class Loads:
         rows, thrust = p.rays[mask], incident[mask]
         speed = rows[:, 9] * np.sqrt(thrust)
         before = rows[:, 2:8] @ v
+        if speed.min(initial=1.) < SQRT_MIN_NORMAL:
+            # Scale both velocities by the jet speed before its square underflows.
+            # Outside [-1, 1] the intercepted fraction already saturates at 0 or 1.
+            tiny = (speed < SQRT_MIN_NORMAL) & np.isfinite(before)
+            jet = speed[tiny]
+            before[tiny] = np.clip(before[tiny], -jet, jet) / jet
+            speed[tiny] = 1.
         change = np.maximum(before + speed, 0.)**2 - np.maximum(before, 0.)**2
         intercepted = np.clip(.45 * change / speed**2, 0., 1.) * thrust * rows[:, 8]
         wake = -intercepted @ rows[:, 2:8]
@@ -280,7 +302,37 @@ def check_transmissions(m):
         raise ValueError("R147 requires the registered Standard transmission and inertia axes")
 
 
-def bind(name, runtime):
+def check_factory_bar30(base: Element) -> None:
+    """Check the original Standard XML site before a layout can mask a source change."""
+    sites = base.findall(".//site[@name='bar30_site']")
+    if (base.tag != "body" or base.get("name") != "base_link" or len(sites) != 1
+            or sites[0] not in base or "fromto" in sites[0].attrib):
+        raise ValueError("R147 requires one factory bar30_site directly on base_link")
+    position = tuple(map(float, sites[0].get("pos", "").split()))
+    if position != _FACTORY_BAR30:
+        raise ValueError("R147 factory bar30_site position changed")
+
+
+def _check_bar30(model, name, setup):
+    """Only a declared Live primary can move the observation point on the hull."""
+    expected = _FACTORY_BAR30
+    if name == LIVE_PROFILE:
+        primary = [mount for mount in getattr(setup, "sensor_mounts", ())
+                   if mount.kind == "bar30" and mount.role == "primary"]
+        if len(primary) > 1:
+            raise ValueError("R147 Live requires a unique primary Bar30")
+        if primary:
+            expected = primary[0].position_m
+    try:
+        site = model.site("bar30_site")
+    except KeyError as exc:
+        raise ValueError("R147 requires bar30_site") from exc
+    if (model.site_bodyid[site.id] != 1 or model.body(1).name != "base_link"
+            or not np.isfinite(site.pos).all() or not np.array_equal(site.pos, expected)):
+        raise ValueError("R147 bar30_site must match the registered position on base_link")
+
+
+def bind(name, runtime, *, setup=None):
     """Reject an unregistered scene or a second owner before either solver starts."""
     from sim.runtime.thruster_actuator_params import global_thruster_update_params
     from .cpu_fluid import _check_model
@@ -301,13 +353,14 @@ def bind(name, runtime):
             or np.any(h.linear_damping_diag) or np.any(h.quadratic_damping_diag)):
         raise ValueError("R147 requires the registered Standard six in still water with a single fluid owner")
     check_transmissions(m)
+    _check_bar30(m, name, setup)
     axes = m.actuator_gear[:, :3]
     locations = np.array([m.site("thr_" + n).pos for n in BLUEROV2_SERVO_MAP])
     basis = np.c_[axes, np.cross(locations - COM, axes)]
     sealed = RHO * GRAVITY * hull.volume * (hull.center - COM)
     reference = Parameters.for_profile("bluerov2_r147")
     for value, expected in ((m.body_ipos[1], COM), (m.body_inertia[1], INERTIA),
-                            (m.site("bar30_site").pos, (-.15, .04, .0925)), (basis, p.basis),
+                            (basis, p.basis),
                             (locations, SITES),
                             (sealed, reference.arm * reference.lift)):
         if not np.allclose(value, expected, rtol=0., atol=1.e-10):

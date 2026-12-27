@@ -11,7 +11,7 @@ from sim.scheduling import attach
 
 @pytest.fixture(params=["phased", "balanced"])
 def phased(simulator, request):
-    sim = simulator("--engine", "mujoco", "--profile", "bluerov2_cad")
+    sim = simulator("--engine", "newton-mujoco", "--profile", "bluerov2_cad")
     owner = SensorRuntime(sim.model, lambda *_: None, sensor_hz=100.)
     owner.enable_sitl = True
     wire = owner.native_sensors = SensorPublisher.__new__(SensorPublisher)

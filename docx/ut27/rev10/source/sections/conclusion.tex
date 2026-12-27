@@ -1,0 +1,13 @@
+\section{Discussion and Conclusion}
+UUV-SIM keeps vehicle geometry, body axes and the wrench convention fixed across firmware tests, tank replay and parallel learning. At a 2~kHz physics target, headless ArduSub simulation on Warp CUDA reached a mean RTF of 1.000, yet 49.02\% of steps finished late. In the simulated heave test, switching from MANUAL to ALT\_HOLD reduced peak depth deviation from 43.14 to 2.03~cm.
+
+Across twelve 30~s forecasts for Standard, the calibrated model yielded lower RMSE than fitted Stonefish on five of six channels. Stonefish predicted roll more accurately. Over the continuous replay, depth RMSE was 43.9\% lower in UUV-SIM even as free drift accumulated. In separate Heavy trials, fitted damping reduced pooled displacement RMSE by about 5.4~cm at both sampling strides.
+
+Batched replay delivered 53.5 simulated seconds per wall second across 8,192 worlds. We trained the valve policy in 4,096 worlds with simple drag. When we replaced it with calibrated hull loads, the contact solver and servo stayed fixed. PPO90 completed all 128 nominal turns without retraining.
+
+Replay excluded tether and suction forces, and the valve policy used privileged state and direct thrust commands. Before testing transfer to a real vehicle, we plan to evaluate closed-loop control with delayed camera and sonar feedback and measured actuator dynamics.
+
+\section*{Acknowledgment}
+Vehicle renders use the Centrale Nantes BlueROV2 model (Apache 2.0)~\cite{hull} and public Blue Robotics display models~\cite{br}, including the Newton Subsea Gripper R3~\cite{r3}, R1 mount, Heavy kit, Lumen R3 and T200 components. The Heavy view includes a Sonoptix ECHO model.
+
+OpenAI Codex assisted with writing code for data analysis and figure generation. All code, numerical analyses, and figures were independently verified by the authors.

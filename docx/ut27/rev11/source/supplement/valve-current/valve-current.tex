@@ -1,0 +1,66 @@
+\documentclass[11pt,a4paper]{article}
+\pdfinfoomitdate=1
+\pdftrailerid{}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,graphicx,amsmath,booktabs,xcolor,colortbl,fancyhdr}
+\usepackage[left=15mm,right=15mm,top=22mm,bottom=21mm,headheight=15pt,headsep=6mm,footskip=10mm]{geometry}
+\usepackage[hidelinks,pdfauthor={UUV-SIM},pdftitle={UUV-SIM valve benchmark, validation and held-out tests}]{hyperref}
+\definecolor{sea}{HTML}{075B65}
+\definecolor{ink}{HTML}{172D40}
+\definecolor{ruleink}{HTML}{67848D}
+\definecolor{tint}{HTML}{EDF5F4}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\bfseries\color{sea}UUV-SIM\quad /\quad VALVE CONTROL}
+\fancyhead[R]{\small\sffamily\color{ink}\running}
+\fancyfoot[L]{\small\sffamily\color{sea}Supplementary methods and results\qquad\color{ruleink}UUV-SIM study companion}
+\fancyfoot[R]{\small\sffamily\bfseries\thepage\enspace /\enspace \pageref*{endpage}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.7pt}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\newcommand{\running}{Exploratory pilot}
+\newcommand{\heading}[2]{\pdfbookmark[1]{#2}{section#1}{\sffamily\bfseries\fontsize{20}{23}\selectfont\color{sea}#1\quad\color{ink}#2\par}\vspace{.7mm}}
+\newcommand{\sub}[1]{\par\vspace{1.15mm}{\large\sffamily\bfseries\color{sea}#1\par}\nopagebreak}
+\newcommand{\lead}[1]{\textsf{\textbf{\color{sea}#1}}\enspace}
+\newcommand{\captext}[2]{\par{\small\lead{#1}#2\par}}
+\newcommand{\colh}[1]{{\color{sea}\bfseries #1}}
+\newcommand{\setup}[1]{\small\renewcommand{\arraystretch}{#1}%
+\arrayrulecolor{ruleink}\setlength{\heavyrulewidth}{.85pt}\setlength{\lightrulewidth}{.42pt}%
+\setlength{\aboverulesep}{2.5pt}\setlength{\belowrulesep}{2.7pt}}
+\newcommand{\ttop}{\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}}
+\newcommand{\tbot}{\arrayrulecolor{ink}\bottomrule}
+\newcommand{\degc}{^{\circ}}
+\begin{document}
+\color{ink}
+\input{pilot}
+\clearpage
+\input{feedback}
+\clearpage
+\renewcommand{\running}{Residual control}
+\input{learning}
+\clearpage
+\renewcommand{\running}{Matched comparisons}
+\input{paired}
+\clearpage
+\renewcommand{\running}{Still-water pulse tests}
+\input{earlier}
+\clearpage
+\renewcommand{\running}{Fixed validation}
+\input{validation}
+\clearpage
+\renewcommand{\running}{Computation and failure modes}
+\input{resources}
+\clearpage
+\renewcommand{\running}{Held-out comparisons}
+\input{comparison}
+\clearpage
+\renewcommand{\running}{Held-out results with yaw}
+\input{counts-yaw}
+\clearpage
+\renewcommand{\running}{Held-out results without yaw}
+\input{counts-zero}
+\clearpage
+\renewcommand{\running}{Safety and execution}
+\input{hazards}
+\label{endpage}
+\end{document}

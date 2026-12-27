@@ -1,0 +1,315 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,graphicx,amsmath,booktabs,xcolor,fancyhdr}
+\usepackage[left=20mm,right=20mm,top=23mm,bottom=22mm,headheight=15pt,headsep=7mm,footskip=11mm]{geometry}
+\usepackage[expansion=false]{microtype}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={UUV-SIM experimental details and numerical sensitivity},pdfauthor={UUV-SIM}}
+\definecolor{sea}{HTML}{075B65}
+\definecolor{ink}{HTML}{172D40}
+\usepackage{colortbl}
+% Full-width booktabs rules and quiet serif headings for numerical comparisons.
+\definecolor{ruleink}{HTML}{67848D}
+\newcommand{\Column}[1]{{\color{sea}\bfseries #1}}
+\newcommand{\PrepareTable}[1]{%
+ \setlength{\heavyrulewidth}{.85pt}\setlength{\lightrulewidth}{.42pt}%
+ \setlength{\aboverulesep}{2.5pt}\setlength{\belowrulesep}{2.7pt}%
+ \renewcommand{\arraystretch}{#1}\arrayrulecolor{ruleink}}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\bfseries\color{sea}UUV-SIM\quad /\quad EXPERIMENTAL DETAILS}
+\fancyhead[R]{\small\sffamily\color{ink}Separate tests\enspace $\cdot$\enspace Native CPU and Warp CUDA}
+\fancyfoot[L]{\small\sffamily\color{sea}Vehicle simulation\quad /\quad Supplementary methods and results}
+\fancyfoot[R]{\small\sffamily\bfseries\thepage\enspace /\enspace 9}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.5pt}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\renewcommand{\arraystretch}{1.075}
+\newcommand{\heading}[2]{{\sffamily\bfseries\fontsize{20}{23}\selectfont\color{sea}#1\quad\color{ink}#2\par}\vspace{1mm}}
+\newcommand{\sub}[1]{\par\vspace{1.5mm}{\large\sffamily\bfseries\color{sea}#1\par}\nopagebreak}
+\newcommand{\lead}[1]{\textsf{\textbf{\color{sea}#1}}\enspace}
+\begin{document}
+\color{ink}
+\heading{1}{Depth translation and immersion}
+The original unfitted Stonefish 1.5 run stopped when the center of mass reached a depth of 0.499981~m at 174.6315~s. To study the effect of the immersion guard, we restarted from release with the vehicle 32~m deeper. Both runs used zero fit adjustment. The common input packet contained 30,672 nominal wrench updates at 80~Hz. With 25 steps per update, the original run reached only the 13,971st update before stopping. The translated run retained the 0.5~m guard for all 766,800 steps.
+
+\includegraphics[width=\linewidth]{sensitivity/sensitivity.pdf}\par
+{\small\lead{Fig. S1.}Cumulative error for the original and translated unfitted runs on matching axes. The original curve ends at the last complete sample. All 2,092 subsequent entries remain unavailable. Each translated curve starts at 0.1~s. The four original configurations share 13.2~s before any predicted tank exit (long-replay.pdf, p.~3).\par}
+
+\sub{Effect of maintaining immersion}
+At each boundary test and sample we restored tank height as $z=32~\mathrm{m}-d$, where $d$ is computational depth. The translated run reached the same first exit at 174.6315~s. Its restored center crossed $z=0$ at 188.432~s and ended at $+14.3694$~m. Computational depth stayed above 17.617~m. This trajectory describes a fully immersed numerical extrapolation beyond the tank.
+
+{\small
+\begingroup\PrepareTable{1.22}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Through} & \Column{Pairs / times} & \Column{Surge} & \Column{Sway} & \Column{Depth} & \Column{Roll} & \Column{Pitch} & \Column{Yaw}\\
+s & & m/s & m/s & cm & deg & deg & deg\\\midrule
+13.2 & 127 / 132 & 0.09704 & 0.01625 & 9.15 & 22.11 & 10.08 & 27.55\\
+174.2 & 1,518 / 1,742 & 0.11419 & 0.03848 & 295.58 & 39.07 & 14.21 & 248.34\\
+383.4 & 3,502 / 3,834 & 0.13869 & 0.05880 & 805.55 & 42.76 & 18.19 & 900.08\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup\par}
+{\small\lead{Table S1.}Translated run only. RMSE uses all complete samples for depth and orientation and paired finite observations for both velocity axes. The original unfitted full-window result remains NR.\par}
+
+\sub{Numerical agreement on the overlap}
+Across 1,744 matched rows including release and the first step, peak position and orientation differences reached $12.123~\mu$m and $3.164~\mu$rad. Both exceeded the $10^{-8}$ equivalence threshold in SI units. The peak cumulative RMSE differences also exceeded $10^{-6}$ in the table units for depth, roll, pitch and yaw. The two runs remain distinct even where the rounded scores agree.
+
+\vfill
+{\small\sffamily\lead{Data credit}J.~Khanmeh, B.~Wehbe, E.~Simetti and G.~Indiveri (2025), \href{https://doi.org/10.5281/zenodo.17360027}{DFKI BlueROV2 v3}, \href{https://creativecommons.org/licenses/by/4.0/}{CC BY 4.0}.\\
+We transformed frames, restored height and computed cumulative errors from a previously studied drive.\par}
+
+\newpage
+\heading{2}{Firmware and motion experiments}
+\sub{Pilot signal and station timing}
+In these experiments CPU denotes native MuJoCo and GPU denotes MuJoCo Warp on CUDA. The station used Newton 1.9.0, Warp 1.20.1, MuJoCo and MuJoCo Warp 4.1.0. Each arm used a 14.8~V Standard in still fresh water and at least 5~s of warmup per run.
+
+For the ArduSub 4.8.0-dev timing series, the scripted pilot sent requests at up to 20~Hz in armed MANUAL mode. Surge, sway, heave and yaw followed sinusoids in simulation time with the parameters below. The first CPU baseline trace contains 584 commands and 584 panel updates. Concurrent inputs and asynchronous host callbacks prevent identification of a single command-to-sensor delay.
+
+\begingroup\PrepareTable{1.19}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Pilot input} & \Column{Surge} & \Column{Sway} & \Column{Heave} & \Column{Yaw}\\\midrule
+Amplitude & 0.25 & 0.15 & 0.08 & 0.12\\
+Period (s) & 17 & 23 & 29 & 31\\
+Phase (rad) & 0.4 & 1.2 & 2.0 & 2.8\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup\par
+\lead{Timing conditions.}MANUAL exercises mixing without depth or heading regulation. The GPU remained installed for CPU tests. Launches shared one host without scheduler isolation. Device order varied for the first three loads. Viewer tests ran last with capture overhead. Five logged display errors after disarming. Three preliminary launches were excluded, one because of a pre-arm naming failure.
+
+\sub{Reference frames and observation masks}
+The adapter converts MuJoCo's scalar-first quaternion to Newton's scalar-last convention. The Standard center of mass lies 11~mm above the body origin. The Bar30 port lies at $(-0.15,0.04,0.0925)$~m from that origin. Relative depth uses the rotated port location, positive down from release. Velocity interpolation requires two finite reference samples bracketing the time within 12.1~ms. Roll and pitch residuals wrap to $[-180^\circ,180^\circ)$. Accumulated yaw retains full turns.
+
+\lead{Translated yaw.}The translated unfitted run reached $1,369.639^\circ$ accumulated yaw. Absolute pitch reached $88.636^\circ$, near the Euler singularity. The largest heading increment was $0.551^\circ$ at 2~kHz and $88.174^\circ$ at 10~Hz. The two winding estimates agreed within $10^{-7}$ degrees at each saved endpoint. This checks the turn count under the selected convention.
+
+\lead{Forecast variation.}The twelve restarted forecasts and the single continuous replay use different initializations. At 10~s the median depth RMSE was 25.84~cm on each UUV-SIM device and 14.30~cm on unfitted Stonefish. UUV-SIM had lower pooled RMSE on all axes at 10~s but higher errors on seven releases each for depth and sway and six for yaw. At 30~s fitted Stonefish gave lower roll RMSE on seven starts. See long-replay.pdf (pp.~2--3) for the exit masks and the incomplete 174.3~s record.
+
+\sub{Sensitivity to display geometry}
+The Standard assembly matched the reference design and 29 prepared assets. Of 23 replay files, 22 matched the reference exactly. The remaining change affected custom gravity, while this test used $(0,0,-9.81)$~m/s$^2$. Only visual lamp geometries differed in the scene. They have zero mass and cannot make contact.
+
+Over one second, all 2,000 CPU poses and 12 sampled rows including fluid terms matched the reference exactly. No contacts occurred. This check covers neither long-duration motion nor CUDA execution.
+
+\lead{Single-vehicle cost.}With per-step host readback and checks, Native CPU and Warp CUDA delivered medians of 4,512 and 2,441 steps/s. Each ran three trials of 2,000 warmup and 10,000 timed steps without firmware, graphics or sensors.
+\newpage
+\heading{3}{Sampling, training and contact}
+\sub{Heavy window selection}
+For a 50~Hz drive of length $N$, we used every start $i$ from $\lfloor4N/5\rfloor$ through $N-101$. With 20 preceding commands, 100 forecast commands and one endpoint, adjacent windows share almost all their inputs. Across the three drives, settings and devices, lag-one correlations of position error magnitude ranged from 0.974 to 0.997. The 30,152 starts include inactive and interpolated windows. Among the 19,358 starts that passed stricter tracking and continuity checks, fitting reduced displacement RMSE from 26.30 to 22.07~cm.
+
+\lead{Disjoint rows within an offset.}We grouped starts by $(i-\lfloor4N/5\rfloor)\bmod 121$. Within each drive and offset, windows use disjoint rows. Offsets share rows with each other. Each offset pooled 247--250 starts. Fitting reduced all four pooled errors at every offset on both devices, with a displacement reduction of 4.10--6.48~cm. On the stabilized drive, angular rate error rose at 98 of 121 offsets and fell at 23.
+
+\sub{GPU batch timing}
+Over 30,000 readbacks per device, one CPU step and 18 GPU steps exceeded 0.5~ms. The 99th percentiles were 0.269 and 0.454~ms, respectively. The 5~s batch series used 2,000 warmup and 10,000 timed steps. The shorter 0.5~s series used 200 warmup and 1,000 timed steps. We report three-run medians except for single trials at 128--512 worlds in the longer series and at one and 1,024--4,096 worlds in the shorter series. The longer series reused a CUDA context through 64 worlds. Other trials used fresh processes. Different segments and synchronization schedules affect these timings.
+
+\sub{Valve training}
+The actor and critic each had two 64-unit tanh layers. Adam rates were 0.0003 and 0.0009, with initial Gaussian standard deviation 0.35, clipping ratio 0.2, discount 0.995 and advantage decay 0.95. Each update used six shuffled epochs, minibatches up to 65,536 and separate gradient norm limits of 0.5. We masked finished slots and bootstrapped only timeouts.
+
+\lead{Rewards and commands.}PPO rewarded progress minus 0.01 per action, with a bonus of 5 for success or a penalty of 5 for a fault. Filtered grip $g$ set gripper PWM to $\operatorname{round}(1500-400g)~\mu$s. The script aligned, gripped, waited for bilateral contact, rolled to at least $87^\circ$, opened and withdrew.
+
+\lead{Training outcomes.}Across 160 updates in 35.65~min, 655,360 episodes yielded 535,590 successes, 119,689 timeouts, 72 collisions and nine overloads. Every tenth update from 30 onward scored 32/32 on the fixed validation starts, even as stochastic rollout 30 achieved 58.7\%. Update 90 corresponds to 368,640 episodes. Warm scripted feedback on 4,096 distinct starts reached 21,711 actions/s of up to 100 ticks each, excluding setup, reset and readout.
+
+\lead{Training image.}Figure~10 shows action 20 in batch 80 under policy 79. In world 3930 the shaft angle was $28.51^\circ$ and gaps to the R3 display surfaces were 0.33 and 0.31~mm. The display piston follows the left jaw. Segmented shapes determine contact.
+
+\lead{Paired contact outcomes.}In the first evaluation PPO finished sooner in 124 pairs, with a median saving of one action. It retreated less far in every pair. Both controllers maintained uninterrupted contact on 104 starts. PPO alone passed 11, the script alone passed 12 and neither passed one. In the interrupted trials the longest gap lasted a single 2~ms physics step. The primary rule allows 0.10~s gaps.
+
+\sub{A threshold that changes the control sequence}
+In a separate matched scripted trial, CPU and GPU piston strokes differed by $3.71~\mu$m and fell on opposite sides of the 12.5~mm clearance threshold. GPU withdrawal began one 200~ms command later. Hull positions differed by less than 1.87~mm through contact and by up to 63.19~mm during withdrawal. The discrete withdrawal decision amplified the small stroke difference.
+
+
+\newpage
+\heading{4}{Pilot commands and closed-loop control}
+\noindent
+\begin{minipage}[t]{0.505\linewidth}
+\vspace{0pt}\includegraphics[width=\linewidth]{../figures/trace.pdf}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.462\linewidth}\vspace{0pt}
+\lead{Fig. S2.}The first CPU baseline used ArduSub V4.8.0-dev in MANUAL. Host timestamps mark surge input before transmission, arrival of front-left motor PWM and the DVL callback. Lines connect samples within each stream.
+
+The six baseline intervals each contained 583--585 armed updates and 300 valid DVL callbacks. Front-left PWM ranged from 1,464 to 1,545~$\mu$s. All 24 station launches returned to $1,500~\mu$s and disarmed after 217--249 PWM changes.
+
+For step $k$ starting at index zero, the original deadline is $t_0+(k+1)h$, where $t_0$ is the first release and $h=0.5$~ms. Computation time includes interruptions during the step and excludes pacing sleep and trace writes.
+\end{minipage}\par
+\sub{Separate disturbance trials with ArduSub 4.7.3}
+In still water, the unladen Standard used the station's calibrated hull model, a 14.8~V battery model, six T200 thrusters and a 2~kHz Newton solver. The pilot published neutral commands at 20~Hz. After 5~s, a 0.5~s bias affected 50 consecutive motor updates at 100~Hz. We added 0.25 to both vertical outputs for heave or $(0.20,-0.20,-0.20,0.20)$ in horizontal servo order for yaw. References were the final 2~s pre-event mean depth and circular mean heading. Positive errors indicate deeper or clockwise motion.
+
+{\small
+\begingroup\PrepareTable{1.17}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rllrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Cell} & \Column{Device} & \Column{Mode} & \Column{Peak} & \Column{IAE} & \Column{Final RMSE} & \Column{Return}\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\textbf{Heave pulse}\hspace{1em}Depth in meters}\\
+2 & CPU & MANUAL & 0.4314 & 3.027 & 0.4149 & Censored\\
+5 & CPU & ALT\_HOLD & 0.0198 & 0.063 & 0.0066 & Inside band\\
+8 & GPU & MANUAL & 0.4314 & 3.027 & 0.4149 & Censored\\
+11 & GPU & ALT\_HOLD & 0.0203 & 0.064 & 0.0068 & Inside band\\
+\midrule
+\multicolumn{7}{@{}l@{}}{\textbf{Yaw pulse}\hspace{1em}Heading in degrees}\\
+3 & CPU & MANUAL & 22.213 & 220.181 & 22.213 & Censored\\
+6 & CPU & ALT\_HOLD & 6.753 & 23.206 & 1.382 & 1.298\phantom{0}~s\\
+9 & GPU & MANUAL & 22.213 & 220.182 & 22.213 & Censored\\
+12 & GPU & ALT\_HOLD & 6.739 & 23.207 & 1.383 & 1.3175~s\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup\par}
+{\small\lead{Table S2.}One start per cell. Peak absolute error includes the pulse. Integrated absolute error (IAE) spans 10~s after removal in m\,s or degree seconds. Terminal RMSE spans the last 2~s. Scores use simulated state at 2~kHz. Figure~6 uses all 100~ms bin means for the GPU conditions, including the unforced controls.\par}
+
+\sub{A return requires an excursion}
+After an excursion outside $\pm5$~cm or $\pm3^\circ$, return time marks the first sample followed by 4,000 more consecutive samples in band. No qualifying interval within the observation window yields a censored result. ALT\_HOLD depth stayed inside the band throughout, so no recovery interval was required. On both devices the received heading estimate met the return criterion at 1.351~s. The four zero-bias trials (cells 1, 4, 7 and 10) drifted by at most 0.672~cm and $0.000066^\circ$. We applied no drift subtraction.
+
+\newpage
+\heading{5}{Setpoint tracking and reference frames}
+ArduSub 4.7.3 received a $15^\circ$ clockwise step or a 30~cm dive request in ALT\_HOLD. We measured settling from the first request using the same 2~s dwell and tolerance bands as for disturbance rejection. Vehicle motion uses the pre-event baseline plus the requested change. Firmware estimates use the transmitted target.
+
+\includegraphics[width=\linewidth]{control/tracking.pdf}\par
+{\small\lead{Fig. S3.}Signed simulated error relative to the new target, including before the request. Lines show CPU means over 100~ms bins. Circles show every fifth GPU bin. Shaded bands span the settling tolerances. The dive curves come from the separate corrected-reference checks.\par}
+
+\sub{Commanded depth depends on the reference origin}
+Cells 13 and 15 formed a target of 0.33~m from a home-relative depth near 0.03~m. ArduSub interpreted it relative to the estimator origin, where the vehicle was already about 1.87~m deep. The command therefore requested about 1.54~m of ascent. We excluded both starts from the dive comparison. Cell numbers identify runs in the study records.
+
+For two new starts, cells 17 and 18, we used the estimator origin for both command and estimate. The onboard logs confirmed a target change from 1.87 to 2.17~m. The heading trials used the original protocol and moved the desired heading from about $90^\circ$ to $105^\circ$.
+
+{\small
+\begingroup\PrepareTable{1.20}%
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rllrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Cell} & \Column{Device} & \Column{Step} & \Column{State (s)} & \Column{Estimate (s)} & \Column{IAE} & \Column{Final RMSE}\\
+\midrule
+17 & CPU & 0.30~m & 0.667\phantom{0} & 0.8085 & 0.2120 & 0.00742~m\\
+18 & GPU & 0.30~m & 0.658\phantom{0} & 0.779\phantom{0} & 0.2172 & 0.00696~m\\
+\addlinespace[3pt]
+14 & CPU & $15^\circ$ & 1.1975 & 1.206\phantom{0} & 28.595\phantom{0} & $1.495^\circ$\\
+16 & GPU & $15^\circ$ & 1.214\phantom{0} & 1.251\phantom{0} & 28.610\phantom{0} & $1.492^\circ$\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup\par}
+{\small\lead{Table S3.}Settling times of simulated vehicle state and received firmware estimate. The last two columns use vehicle state with the units and scoring intervals in Table S2, starting at the request.\par}
+
+\sub{Launch coverage and timing}
+We excluded one CPU launch that disarmed before measurement because the fluid library was unavailable. The 16 planned starts and two additional depth checks recorded 552,549 ticks. All 19 launches disarmed. Seven unexpected parameter responses occurred during setup on each measured start. The frame and motor assignments were confirmed before arming.
+
+Measured runs had no contacts, clipped demands, missing estimates or station sequence gaps. Real-time factors ranged from 0.99436 to 1.00002 with outward rounding. The 95th percentile absolute tick jitter ranged from 0.072 to 0.168~ms and the maximum was 1.856~ms. Table~S2 reports pulse responses and Fig.~6 shows the binned CUDA traces.
+
+\newpage
+\heading{6}{Transfer with host-evaluated hull loads}
+We ran the same deterministic PPO policy once per model on each of 128 previously tested starts. Both conditions used a GPU actor and GPU contact solver, 2~ms physics steps and a 50~Hz servo. The original drag compensation, gripper trim and motor lag remained active. Initial observations and first commands matched across the two models. Later commands used each vehicle's own feedback.
+
+\includegraphics[width=\linewidth]{transfer/paired.pdf}\par
+{\small\lead{Fig. S4.}Paired GPU results. (a) Rows identify grasp continuity under the fresh baseline and columns identify continuity under transfer. (b) Simulated duration changed in 0.2~s increments. (c) Each point represents one start. The dashed line marks equal peak loads. Points may overlap.\par}
+
+\sub{Contact continuity and peak load}
+All 128 starts succeeded under each model with the 0.10~s gap tolerance. The longest gap was one 2~ms step. Uninterrupted grasps fell from 118 to 115. Transfer took longer in 119 pairs and tied in nine. Mean duration rose by 0.4125~s (rounded means 8.836 and 9.248~s). Mean peak load fell from 188.59 to 182.24~N, with increases on 55 starts. Changes ranged from $-55.92$ to $+40.49$~N.
+
+\lead{Execution cost.}The baseline used a captured CUDA graph. Transfer used an uncaptured GPU solver and synchronous host evaluation of 960,000 hull wrenches including padding. One PPO batch took 3.275~s to collect under the baseline and 153.790~s under transfer, excluding setup. The $46.96\times$ ratio includes load computation, transfers, synchronization and graph execution. The experimental assembly reused the station's bare-hull calculation outside its normal unladen 0.5~ms configuration. Gripper wet loads were approximate and omitted coupled payload added mass.
+
+\sub{Variation between the two baseline runs}
+The first evaluation had 115 uninterrupted grasps. The fresh baseline gained ten and lost seven. Initial observations and commands matched. After one action, 41 starts differed in at least one observation component by up to $5.961\times10^{-7}$. The two executions differed in graph preparation, run order and synchronization, among other details. The records cannot isolate a cause. The initial and transfer runs differed in gap status on 22 starts.
+
+\sub{Controls and CPU checks}
+Scripted control succeeded on every GPU start under each model, with 115 and 118 uninterrupted grasps. All 256 zero-command episodes timed out. Four CPU starts per model (indices 0, 32, 64 and 96) matched GPU task completion. At index 96 the baseline CPU episode ended 0.2~s sooner. The transfer GPU run had a 2~ms gap while its CPU counterpart had none. No collision or overload occurred in the 776 episodes. Figure~S4 shows the paired policy results.
+
+\newpage
+\heading{7}{Evaluating calibrated loads on the GPU}
+We repeated the frozen policy evaluation on the same 128 starts, with the calibrated hull calculation on the Newton CUDA stream. The solver advanced contacts at 2~ms and each policy instance acted on its own state. In each calibrated batch, 591,900 active steps and 368,100 padded steps accounted for all $128\times75\times100$ steps. The solver continued to evaluate the hull after each episode ended, masking subsequent rewards.
+
+\includegraphics[width=\linewidth]{gpu/gpu.pdf}\par
+{\small\lead{Fig. S5.}(a) Median wall times for the first and warm collections, two processes per method. The last column spans all four observed counts of uninterrupted grasps out of 128. (b) A separate diagnostic run shows seven successive samples around the peak for start 21 (zero-based). The dashed line is the maximum over that start in the archived host run.\par}
+
+\sub{What the times measure}
+After a two-world preparation, each process collected a first batch including CUDA graph capture and a second batch reusing that graph after reset. Timing includes policy inference, the first-action check, recording, synchronization every 15 decisions and a final device wait. It excludes assembly, reset, scoring and training. Each median is the midpoint of two observations on one RTX~5080.
+
+The single archived host collection took 153.790~s. Dividing by the warm medians gives ratios of $13.22\times$ and $23.64\times$ for double and mixed precision, respectively. The comparison includes implementation and graph changes. A separate double-precision GPU collection without capture took 78.55~s. Under matched graph execution, mixed precision reduced collection time by a factor of 1.79 relative to double precision.
+
+\sub{Where precision changes}
+The device computes one twist per world, keeps all 59,004 facets and 155 wake rays, then replaces the bare-hull wrench while retaining gripper trim. The mixed option uses FP32 for local panel data and arithmetic. Each contribution enters an FP64 sum, with the transform, wakes, balance and trim also in FP64. The solver receives one final FP32 conversion. The captured step graphs contained no host nodes or host transfers. Setup, reset, orchestration and final readout still use the host.
+
+Any body-frame velocity component above 1.5~m/s or 5~rad/s in magnitude invalidates a mixed batch, including padding. This check rejected 122 of 128 stress states. Across 128 nominal states, maximum internal component differences from the CPU were $3.91\times10^{-5}$~N and $3.62\times10^{-6}$~N\,m. Agreement at a given state cannot bound force differences after feedback changes the trajectory.
+
+\sub{Task success and peak force}
+In every calibrated graph batch, all 128 turns met the 0.10~s contact rule and the full task criteria. Terminal steps matched the host run, with no unsafe event or timeout. The longest interruption was 2~ms. In a separate untimed double-precision trace, total normal load reached 372~N at 5.6~s on a start whose archived peak was 185~N. Of that total, 161~N fell outside the direction and position filters used to score the jaws. The turn succeeded without a gap or a 500~N overload. The cause of the transient remains unresolved.
+\clearpage
+\fancyhead[R]{\small\sffamily\color{ink}Historical timing\enspace $\cdot$\enspace Standard}
+\heading{8}{Timing before and after migration}
+\sub{Historical comparison at a fixed integration step}
+Native MuJoCo (Native CPU, revision 26f1a84) and the initial Warp CPU and CUDA builds ran Standard at 0.5~ms on a Ryzen 9 9950X3D and RTX 5080.
+
+\lead{Headless station.}Each ArduSub 4.7.3 condition ran once in Pool with 2~s of unarmed warmup and 15 wall seconds armed in MANUAL. The pilot alternated between $+0.22$ and $-0.22$ surge every 1.5~s of simulated time. At $1.5\times$, runner and firmware both requested faster operation.
+
+\lead{Time and delivery.}Steps count by start time. With the timing definitions of Section~V-A, historical Warp CUDA reached RTF 1.000 at $1.0\times$ with 47.56\% of steps late.
+
+\sub{Historical single-world replay without firmware}
+Three runs replayed the first release with six 80~Hz thrust inputs, 2,000 warmup and 10,000 timed steps. Compute covers input, integration, synchronization and host readback. Wall RTF also includes loop and sampling costs.
+
+{\small\begingroup\PrepareTable{1.17}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Solver} & \Column{Steps/s} & \Column{Compute RTF} & \Column{Wall RTF} & \Column{P99 (ms)} & \Column{Over 0.5 ms (\%)}\\\midrule
+Native CPU & 4,708 & 2.354 & 2.349 & 0.241 & 0.00\\
+Warp CPU & 1,789 & 0.895 & 0.894 & 0.579 & 100.00\\
+Warp CUDA & 2,321 & 1.161 & 1.160 & 0.469 & 0.09\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup\par}
+{\small\lead{Table S19(a).}Pre-fix medians by metric. The single-world and batch tests on pp.~2--3 were separate.\par}
+
+\lead{Warp timing.}After correcting RCOUT motor initialization and articulated contact, we repeated four station runs (Table~III) and six replays of 6~s each (Fig.~9(a), medians 1,799 and 2,321 steps/s). Batch, pulse and Pipeline tests used separate protocols (pp.~3--4 and Fig.~4).
+
+{\small\begingroup\PrepareTable{1.08}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Device} & \Column{Target} & \Column{P50} & \Column{P95} & \Column{P99} & \Column{P99.9} & \Column{Maximum}\\\midrule
+Warp CPU & $1.0\times$ & 0.609 & 0.762 & 0.785 & 1.081 & 1.164\\
+Warp CPU & $1.5\times$ & 0.607 & 0.760 & 0.782 & 1.073 & 1.137\\
+Warp CUDA & $1.0\times$ & 0.418 & 0.609 & 0.635 & 0.930 & 1.191\\
+Warp CUDA & $1.5\times$ & 0.415 & 0.599 & 0.627 & 0.915 & 1.209\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup\par}
+{\small\lead{Table S19(b).}Step computation time (ms) within each revised ArduSub 4.7.3 run in Table~III.\par}
+
+\sub{Cumulative station workloads}
+\includegraphics[width=\linewidth]{figures/station-history.pdf}\par
+{\small\lead{Fig. S7.}ArduSub 4.8.0-dev, three 60,000-step runs per row (24 total). Loads add Ping360, RGB with HTTP requests and the viewer in turn. Seven median RTFs rounded to 1.000. With the viewer, Warp CUDA reached 0.914 with all steps late. Both baselines missed the 2~kHz target of under 1\% overruns (2.9\% and 20.2\%, P99 of 0.52 and 0.68~ms).\par}
+
+\clearpage
+\fancyhead[R]{\small\sffamily\color{ink}Migration study\enspace $\cdot$\enspace Standard and Heavy}
+\heading{9}{Replay during solver migration}
+\sub{Standard with fixed hydrodynamic parameters}
+The three solver configurations shared thrust histories and fitted parameters. Figures~7 and~8 compare Warp CPU and Warp CUDA (Table~S20) with the Stonefish runs. Both the Standard and Heavy forecasts used the motor initialization and contact model of Table~S19(a).
+
+{\small\begingroup\PrepareTable{1.23}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Solver} & \Column{Surge} & \Column{Sway} & \Column{Depth} & \Column{Roll} & \Column{Pitch} & \Column{Yaw}\\
+ & m/s & m/s & cm & deg & deg & deg\\\midrule
+\multicolumn{7}{@{}l}{\textbf{Twelve releases, original pre-exit windows}}\\
+Native CPU & 0.04889687 & 0.04916437 & 39.45918 & 11.30103 & 7.52039 & 25.73586\\
+Warp CPU & 0.04889688 & 0.04916442 & 39.45691 & 11.30103 & 7.52038 & 25.73603\\
+Warp CUDA & 0.04889687 & 0.04916442 & 39.45691 & 11.30103 & 7.52038 & 25.73613\\
+\midrule\multicolumn{7}{@{}l}{\textbf{Twelve 30~s forecasts}}\\
+Native CPU & 0.05866429 & 0.05251125 & 67.90238 & 13.07545 & 7.96555 & 74.35652\\
+Warp CPU & 0.05866429 & 0.05251129 & 67.90026 & 13.07545 & 7.96554 & 74.35619\\
+Warp CUDA & 0.05866428 & 0.05251129 & 67.90026 & 13.07545 & 7.96554 & 74.35691\\
+\midrule\multicolumn{7}{@{}l}{\textbf{One continuous 383.4~s replay}}\\
+Native CPU & 0.05917275 & 0.05593582 & 586.48099 & 13.37689 & 7.95991 & 113.42914\\
+Warp CPU & 0.05917276 & 0.05593581 & 585.99830 & 13.37688 & 7.95990 & 113.42737\\
+Warp CUDA & 0.05917276 & 0.05593583 & 585.99829 & 13.37688 & 7.95990 & 113.42804\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup\par}
+{\small\lead{Table S20.}Equally weighted release RMSE at 10~Hz. The original four-model pre-exit mask retains 2,846 times and 2,608 velocity pairs. Full forecasts include free drift. Continuous tank exits occurred at 24.808~s on Native CPU and 24.8545~s on both Warp devices.\par}
+
+\lead{Paired states.}Peak Warp CPU--CUDA differences in body origin and attitude were 0.321~mm and $0.00377^\circ$ over short forecasts and 0.621~mm and $0.00462^\circ$ over 383.4~s. All 7,460 saved CUDA states matched the frozen CUDA reference. Against Native CPU, Warp CPU and CUDA origins differed by up to 0.367 and 0.349~mm over short forecasts and 10.355~mm each over the continuous run. Native CPU and Warp CUDA origins separated by over 5~mm after 38.7~s. Their mass centers differed by up to 10.4~mm.
+
+\sub{Two-second forecasts with the unladen Heavy}
+We compared two damping laws on each CPU solver at 16.244~V. The three drives contributed 91, 91 and 121 starts. Their forecast commands are disjoint but histories may overlap preceding forecasts. The stride-1 study used 30,152 overlapping starts instead of 303.
+
+{\small\begingroup\PrepareTable{1.22}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\arrayrulecolor{ink}\toprule\arrayrulecolor{ruleink}
+\Column{Damping} & \Column{Solver} & \Column{Position} & \Column{Attitude} & \Column{Velocity} & \Column{Rate}\\
+ & & cm & deg & cm/s & deg/s\\\midrule
+Base & Native CPU & 34.923847 & 43.323141 & 17.567811 & 36.667035\\
+Base & Warp CPU & 34.923864 & 43.323138 & 17.567816 & 36.667032\\
+Fitted & Native CPU & 29.499047 & 35.505984 & 16.005675 & 32.287260\\
+Fitted & Warp CPU & 29.499103 & 35.506034 & 16.005679 & 32.287255\\
+\arrayrulecolor{ink}\bottomrule
+\end{tabular*}\endgroup\par}
+{\small\lead{Table S21.}Pooled vector RMSE against measurements. The B and D profiles correspond to base and fitted damping. Velocities use the respective endpoint body frames.\par}
+
+\lead{Scope.}All 1,212 trials finished without contacts or guard stops. The maximum fitted position difference was 0.01041~cm. On the stabilized drive at stride 100, fitting raised Warp CPU angular rate RMSE from 31.39 to 31.68~deg/s. Table~V also reports separate Warp CUDA tests at stride~1. Compare damping laws within each stride.
+\end{document}

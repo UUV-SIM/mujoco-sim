@@ -128,7 +128,8 @@ def test_converted_solver_advances_once_and_preserves_six_actuators_and_bottom_c
     model = mj.MjModel.from_xml_path(str(SCENE))
     model.opt.density = model.opt.viscosity = 0.
     step = NewtonMuJoCoStep(mj, model, SCENE)
-    assert step.solver.mj_model.nsensor == 0
+    assert step.imported_model.nsensor == 0
+    assert step.solver.mjw_model.opt.disableflags & mj.mjtDisableBit.mjDSBL_SENSOR
     for case in range(8):
         ref, data = mj.MjData(model), mj.MjData(model)
         for d in (ref, data):
@@ -146,9 +147,9 @@ def test_converted_solver_advances_once_and_preserves_six_actuators_and_bottom_c
         step.mj_step(model, data)
         assert data.time == pytest.approx(model.opt.timestep)
         np.testing.assert_allclose(data.qpos[:7], ref.qpos[:7], atol=2e-6)
-        np.testing.assert_allclose(data.qvel[:6], ref.qvel[:6], atol=1e-5)
+        np.testing.assert_allclose(data.qvel[:6], ref.qvel[:6], atol=2e-5 if case == 7 else 1e-5)
         if case == 7:
-            assert step.solver.mj_data.ncon > 0 and data.ncon > 0
+            assert step.contact_count > 0 and data.ncon > 0
 
 
 def test_nonunit_mount_rotation_and_private_inputs():

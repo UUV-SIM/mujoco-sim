@@ -125,6 +125,7 @@ def test_build_with_custom_motor_and_independent_holdout(tmp_path):
     report = json.loads((output / "report.json").read_text())
     assert report["fit"]["train_trials"] == ["train"]
     selection = report["fit"]["native_selection"]
+    assert (selection["engine"], selection["device"]) == ("newton-mujoco", "cpu")
     assert selection["training_only"]
     assert selection["selected"] in selection["candidates"]
     assert all(set(entry["trials"]) == {"train"} for entry in selection["candidates"].values())
@@ -135,6 +136,7 @@ def test_build_with_custom_motor_and_independent_holdout(tmp_path):
     replays = output / "replays" / "holdout"
     candidate_run = replays / "candidate" / "run.json"
     metadata = json.loads(candidate_run.read_text())
+    assert (metadata["engine"], metadata["device"], metadata["cuda_graph"]) == ("newton-mujoco", "cpu", False)
     candidate_run.write_text(json.dumps({**metadata, "first_contact_s": 2.0}))
     scores, traces = evaluate(
         package / "trials/holdout/real.csv", [replays / "nominal", replays / "candidate"],

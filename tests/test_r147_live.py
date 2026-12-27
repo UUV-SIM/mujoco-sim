@@ -117,7 +117,7 @@ def _live_trace(device, graph):
         wrench = env["physics_setup"].physics.underwater_wrench_runtime
         data = rt.data
         assert wrench.cpu_fluid.params.name == LIVE_PROFILE
-        assert bool(getattr(rt.mujoco, "resident_cuda", False)) == (device == "cuda")
+        assert rt.mujoco.resident_loads
 
         def targets():
             for key, value in zip(sorted(rt.thr_target), [.12, -.25, .15, -.2, .1, -.08], strict=True):
@@ -135,18 +135,15 @@ def _live_trace(device, graph):
             data.qvel[:6] = [.15, -.12, .1, .25, -.1, .08]
             mj.mj_fwdPosition(rt.model, data)
             mj.mj_fwdVelocity(rt.model, data)
-            if device == "cuda":
-                rt.mujoco.plant.seed(data)
             advance_assembly(rt, targets)
             rows.append(np.r_[data.qpos[:7], data.qvel[:6], data.ctrl, data.xfrc_applied[1],
                               wrench.last_buoy_point, wrench.last_buoy_force[2]])
-        if device == "cuda":
-            plant = rt.mujoco.plant
-            assert plant.device.is_cuda and not plant.solver.use_mujoco_cpu
-            assert len(plant.graphs) == (2 if graph else 0)
-            plant.hull.currents.fill_(wp.vec3(.1, 0., 0.))
-            with pytest.raises(RuntimeError, match="still water"):
-                rt.mujoco.mj_step(rt.model, data)
+        plant = rt.mujoco.plant
+        assert plant.device.is_cuda == (device == "cuda") and not plant.solver.use_mujoco_cpu
+        assert len(plant.graphs) == (2 if graph or device == "cpu" else 0)
+        plant.hull.currents.fill_(wp.vec3(.1, 0., 0.))
+        with pytest.raises(RuntimeError, match="still water"):
+            rt.mujoco.mj_step(rt.model, data)
         result = np.array(rows)
         assert result[0, -1] > result[1, -1] > result[2, -1] > result[3, -1] == 0.
         assert result[-1, -1] == pytest.approx(result[0, -1])

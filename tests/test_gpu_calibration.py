@@ -25,6 +25,40 @@ def test_schedule_preserves_causal_pwm_and_voltage():
         gpu.schedule(rc, battery, -.01, ['a', 'b'], ['a', 'b'], [1., -1.], 1., duration=.1)
 
 
+def test_transient_voltage_at_motor_deadline(monkeypatch):
+    rc = np.full((3, 7), 1500.)
+    rc[:, 0] = [0., .012, .024]
+    rc[1, 1] = 1790
+    battery = np.array([[0., 14.6], [.012, 14.6], [.013, 14.6], [.014, 14.6], [.05, 14.6]])
+    streams = {'rc-out': rc, 'battery': battery}
+
+    def unexpected_setup(*args):
+        pytest.fail('Invalid voltage reached GPU setup')
+
+    monkeypatch.setattr(gpu, '_setup', unexpected_setup)
+    for voltage in (np.nan, np.inf, -np.inf, 9., 21.):
+        battery[2, 1] = voltage
+        with pytest.raises(ValueError, match='voltage'):
+            gpu.gpu_window(streams, 0., None, [{}], duration=.041)
+
+    for voltage in (10., 14.6, 20.):
+        battery[2, 1] = voltage
+        commands, elapsed, volts = gpu.schedule(rc, battery, 0., ['a'], ['a'], [1.], 1., duration=.041)
+        np.testing.assert_array_equal(np.flatnonzero(elapsed > 0), [0, 13, 25, 38])
+        np.testing.assert_allclose(commands[elapsed > 0, 0], [0., .725, 0., 0.])
+        assert volts[13] == pytest.approx(voltage)
+
+
+@pytest.mark.parametrize('stream, column', [('rc-out', 0), ('rc-out', 1), ('battery', 0)])
+def test_schedule_rejects_nonfinite_samples(stream, column):
+    rc = np.array([[0., 1500.], [.012, 1790.], [.024, 1500.]])
+    battery = np.array([[0., 14.6], [.013, 14.6], [.05, 14.6]])
+    streams = {'rc-out': rc, 'battery': battery}
+    streams[stream][1, column] = np.nan
+    with pytest.raises(ValueError, match='finite'):
+        gpu.schedule(rc, battery, 0., ['a'], ['a'], [1.], 1., duration=.041)
+
+
 def test_screen_grid_is_bounded_and_scoped():
     profiles = gpu.candidates()
     assert len(profiles) == 27
@@ -33,6 +67,29 @@ def test_screen_grid_is_bounded_and_scoped():
         original = 'prior_seeded' if name == gpu.BASELINE else name
         assert candidate == gpu.fit.grid()[original][0]
     assert set(gpu.cal.TRAINING).isdisjoint(gpu.cal.EVALUATION)
+
+
+def test_setup_seeds_rotating_com_in_each_world(tmp_path):
+    from scipy.spatial.transform import Rotation
+
+    profile = gpu.candidates()[gpu.BASELINE]
+    profile['hydro_pitch_moment_coeff'] = 0.
+    path = tmp_path / 'base.json'
+    path.write_text(json.dumps({'offline_candidate': profile}))
+    rpy = [.3, -.2, .4]
+    rates = [.7, -.45, .23]
+    replay = gpu.cal.replay
+    streams = {'attitude': np.array([[0., *rpy, *rates]]),
+               'pressure2': np.array([[0., replay.SURFACE_PA + replay.RHO * replay.G]])}
+    plant, _, _, _ = gpu._setup(streams, 0., path, 2, device='cpu')
+
+    # With one pressure sample the origin is stationary, but the COM moves.
+    rotation = Rotation.from_euler('xyz', rpy)
+    offset = plant.model.body('base_link').ipos
+    linear = rotation.apply(np.cross(rates, offset))
+    assert np.linalg.norm(linear) > 1.e-4
+    expected = np.r_[linear, rotation.apply(rates)]
+    np.testing.assert_allclose(plant.state.body_qd.numpy()[plant.ids], np.tile(expected, (2, 1)), atol=1.e-6)
 
 
 def test_actual_cuda_world_independence_with_recorded_pwm(tmp_path):

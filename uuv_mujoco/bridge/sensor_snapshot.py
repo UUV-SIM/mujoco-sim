@@ -49,6 +49,9 @@ def publish_snapshot(owner, data, sim_t, snapshot, *, general_due=True):
             journal.battery = time.perf_counter() - started
 
     native = getattr(owner, "native_sensors", None)
+    mounted = getattr(owner, "mounted_sensors", None)
+    if mounted is not None:
+        mounted.advance(data, general_due)
     if general_due and (publish_assembly := getattr(native, "publish_assembly", None)) is not None:
         publish_assembly(data)
     source = getattr(owner, "sensor_input", None)

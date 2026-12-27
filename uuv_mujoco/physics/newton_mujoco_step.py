@@ -1,8 +1,13 @@
-"""CPU Newton SolverMuJoCo bridge for a vehicle and optional free fixtures."""
+"""Shared Newton/MJWarp host-load adapter and validated scene import."""
 
+from copy import copy
 from pathlib import Path
 
+import mujoco
+import newton
+from newton.solvers import SolverMuJoCo
 import numpy as np
+import warp as wp
 
 from .rigid_math import _cross
 
@@ -33,7 +38,7 @@ def _write_free_joint(mj, rot, data, q, qd, qi, vi, com):
     qd[vi+3:vi+6] = omega
 
 
-def _validate_import(mj, source, converted, *, composed=False):
+def _validate_import(mj, source, converted, *, composed=False, proxy=False):
     """Reject incompatible inertias, actuator mappings and collision geometry."""
     def match(label, a, b):
         if a.shape != b.shape or not np.allclose(a, b, rtol=2e-5, atol=2e-6):
@@ -46,11 +51,17 @@ def _validate_import(mj, source, converted, *, composed=False):
             and cob not in source.actuator_trnid[sites, 0]
             and converted.site(cob).name.rsplit("/", 1)[-1].rsplit("_", 1)[0] == "cob_site"):
         converted.site_pos[cob] = source.site_pos[cob]
-    if (source.nbody < 2 or source.njnt < 1 or source.nu < 1
+    # Offline diagnostics also replay an actuator-free rigid body and a
+    # one-axis surge rig. Neither exception applies to simulator vehicles.
+    slide = (proxy and source.njnt == 1 and source.jnt_type[0] == mj.mjtJoint.mjJNT_SLIDE)
+    if (proxy and (source.nbody != 2 or source.njnt != 1 or source.neq or source.nmocap
+                   or np.any(source.actuator_trntype != mj.mjtTrn.mjTRN_SITE))):
+        raise ValueError("Expected a single rigid proxy with one free or slide joint")
+    if (source.nbody < 2 or source.njnt < 1 or (not proxy and source.nu < 1)
             or source.body_parentid[1] != 0
             or source.jnt_bodyid[0] != 1
             or source.jnt_qposadr[0] != 0 or source.jnt_dofadr[0] != 0
-            or source.jnt_type[0] != mj.mjtJoint.mjJNT_FREE
+            or (not slide and source.jnt_type[0] != mj.mjtJoint.mjJNT_FREE)
             or (not composed and np.count_nonzero(source.jnt_type == mj.mjtJoint.mjJNT_FREE) != 1)
             or (not composed and np.any(source.actuator_trntype != mj.mjtTrn.mjTRN_SITE))
             or converted.nq != source.nq or converted.nv != source.nv or converted.nu != source.nu
@@ -116,252 +127,265 @@ def _validate_import(mj, source, converted, *, composed=False):
     match("gravity", source.opt.gravity, converted.opt.gravity)
 
 
-def _site_solver_type(base):
-    """Specialize the fixed-state CPU path of the pinned Newton 1.9 solver."""
-    class DirectSiteSolver(base):
-        _direct = None
-        _state_cache = None
+def _builder(newton, model):
+    """Keep Newton's default vertical axis, including zero-gravity diagnostics."""
+    gravity = model.opt.gravity
+    if np.array_equal(gravity, [0., 0., -9.81]):
+        return newton.ModelBuilder()
+    return newton.ModelBuilder(gravity=tuple(map(float, gravity)))
 
-        def bind_direct(self, state, control, forces, commands):
-            # Verify the actual Newton mapping with distinct float32 inputs.
-            # No integration takes place, and all probe loads are then cleared.
-            data = self.mj_data
-            forces[:] = np.arange(1, forces.size + 1).reshape(forces.shape)
-            commands[:] = np.arange(1, commands.size + 1)
-            try:
-                super()._apply_mjc_control(self.model, state, control, data)
-                if (np.array_equal(data.ctrl, commands)
-                        and np.array_equal(data.xfrc_applied[1:], forces)
-                        and not data.xfrc_applied[0].any() and not data.qfrc_applied.any()):
-                    self._direct = state, control, forces, commands, control.joint_f.numpy()
-            finally:
-                forces.fill(0)
-                commands.fill(0)
-                data.xfrc_applied.fill(0)
-                data.qfrc_applied.fill(0)
-                data.ctrl.fill(0)
 
-        def bind_state_cache(self, state_in, state_out):
-            """Prepare fixed-buffer Newton 1.9 conversion and kinematics launches."""
-            import warp as wp
+def _bind_root_inertia(mj, builder, model):
+    """Transfer component calibration applied after XML compilation into Newton."""
+    # The source model owns the actual mass matrix. Coordinate conversion
+    # must use that same root COM when mapping a twist to the joint origin.
+    if not builder.body_label or not builder.body_label[0].endswith("/" + model.body(1).name):
+        raise ValueError("Expected the same root before applying mass calibration")
+    rotation = _rotation(mj, model.body_iquat[1])
+    tensor = (rotation * model.body_inertia[1]) @ rotation.T
+    builder.body_mass[0] = float(model.body_mass[1])
+    builder.body_com[0] = wp.vec3(*model.body_ipos[1])
+    builder.body_inertia[0] = wp.mat33(*tensor.ravel())
 
-            if wp.__version__ != "1.20.1":
-                return
-            from newton._src.solvers.mujoco.solver_mujoco import (
-                convert_mj_coords_to_warp_kernel,
-                convert_warp_coords_to_mj_kernel,
-            )
-            from newton._src.sim.articulation import eval_articulation_fk
-            from newton._src.sim.enums import BodyFlags
 
-            model = self.model
-            data = self.mj_data
-            if (self._direct is None or not model.device.is_cpu
-                    or wp._src.context.runtime.tape is not None
-                    or wp._src.context._get_apic_capture_for_device(model.device) is not None
-                    or model.world_count != 1 or model.requires_grad or model.articulation_count == 0
-                    or self._particle_qpos_adr.shape[0] or self._jnt_mocap is not None
-                    or self._mocap_geoms is not None or self._mocap_twist is not None
-                    or self._total_unmapped_joint_coords != 0
-                    or self.mj_q_start.shape[0] != model.joint_count
-                    or model.joint_coord_count != len(data.qpos)
-                    or model.joint_dof_count != len(data.qvel)):
-                return
-            if any(getattr(array, "requires_grad", False) for array in
-                   (state_in.joint_q, state_in.joint_qd, state_out.joint_q, state_out.joint_qd,
-                    state_out.body_q, state_out.body_qd)):
-                return
-            qpos = wp.empty((1, len(data.qpos)), dtype=wp.float32, device=model.device)
-            qvel = wp.empty((1, len(data.qvel)), dtype=wp.float32, device=model.device)
-            attrs = getattr(model, "mujoco", None)
-            dof_ref = getattr(attrs, "dof_ref", None) if attrs is not None else None
-            push_inputs = [state_in.joint_q, state_in.joint_qd, None, model.joint_count,
-                           model.joint_type, model.joint_q_start, model.joint_qd_start,
-                           model.joint_dof_dim, model.joint_child, model.joint_X_p, model.joint_X_c,
-                           model.joint_axis, model.body_com, dof_ref, self.mj_q_start, self.mj_qd_start,
-                           None, True]
-            pull_inputs = [qpos, qvel, model.joint_count, model.joint_type, model.joint_q_start,
-                           model.joint_qd_start, model.joint_dof_dim, model.joint_child,
-                           model.joint_X_p, model.joint_X_c, model.body_com, dof_ref, model.body_flags,
-                           state_in.joint_q, state_in.joint_qd, self.mj_q_start, self.mj_qd_start]
-            push = wp.launch(convert_warp_coords_to_mj_kernel, dim=(1, model.joint_count),
-                             inputs=push_inputs, outputs=[qpos, qvel, None, None, None, None],
-                             device=model.device, record_cmd=True)
-            pull = wp.launch(convert_mj_coords_to_warp_kernel, dim=(1, model.joint_count),
-                             inputs=pull_inputs, outputs=[state_out.joint_q, state_out.joint_qd],
-                             device=model.device, record_cmd=True)
-            fk = wp.launch(
-                eval_articulation_fk, dim=model.articulation_count,
-                inputs=[model.articulation_start, model.articulation_end, model._fk_joint_order,
-                        model.articulation_count, None, None, model.joint_articulation,
-                        state_out.joint_q, state_out.joint_qd, model.joint_q_start, model.joint_qd_start,
-                        model.joint_type, model.joint_parent, model.joint_child, model.joint_X_p,
-                        model.joint_X_c, model.joint_axis, model.joint_dof_dim, model.body_com,
-                        model.body_flags, BodyFlags.ALL, None],
-                outputs=[state_out.body_q, state_out.body_qd], device=model.device,
-                block_dim=16 if model.max_joints_per_articulation <= 4 else 8, record_cmd=True,
-            )
-            arrays = (model.joint_type, model.joint_q_start, model.joint_qd_start, model.joint_dof_dim,
-                      model.joint_child, model.joint_X_p, model.joint_X_c, model.joint_axis, model.body_com,
-                      dof_ref, model.body_flags, self.mj_q_start, self.mj_qd_start,
-                      state_in.joint_q, state_in.joint_qd, state_out.joint_q, state_out.joint_qd,
-                      state_out.body_q, state_out.body_qd, model.articulation_start, model.articulation_end,
-                      model._fk_joint_order, model.joint_articulation, model.joint_parent)
-            self._state_cache = (state_in, state_out, data, arrays, qpos, qvel,
-                                 qpos.numpy()[0], qvel.numpy()[0], push, pull, fk,
-                                 model.articulation_count, model.max_joints_per_articulation)
+def _cuda_device(requested="cuda:0"):
+    try:
+        device = wp.get_device(requested)
+    except (RuntimeError, ValueError, IndexError) as exc:
+        raise RuntimeError("CUDA unavailable. Check the NVIDIA driver and visible devices or select --device cpu") from exc
+    if not device.is_cuda:
+        raise RuntimeError("CUDA requested but Warp selected a non-CUDA device")
+    return device
 
-        def _state_cache_valid(self, model, data):
-            """Recheck bound arguments and opt out for autodiff or unsupported modes."""
-            import warp as wp
 
-            cache = self._state_cache
-            if (cache is None or model is not self.model or data is not cache[2]
-                    or self._direct is None or self._direct[4].any()
-                    or not self.use_mujoco_cpu or not model.device.is_cpu
-                    or model.world_count != 1 or model.requires_grad
-                    or model.articulation_count != cache[11]
-                    or model.max_joints_per_articulation != cache[12]
-                    or self._total_unmapped_joint_coords != 0
-                    or self.mj_q_start.shape[0] != model.joint_count
-                    or model.joint_coord_count != len(data.qpos)
-                    or model.joint_dof_count != len(data.qvel)
-                    or self._particle_qpos_adr.shape[0] or self._jnt_mocap is not None
-                    or self._mocap_geoms is not None or self._mocap_twist is not None
-                    or wp._src.context.runtime.tape is not None
-                    or wp._src.context._get_apic_capture_for_device(model.device) is not None):
-                return False
-            a, b = cache[0], cache[1]
-            attrs = getattr(model, "mujoco", None)
-            dof_ref = getattr(attrs, "dof_ref", None) if attrs is not None else None
-            current = (model.joint_type, model.joint_q_start, model.joint_qd_start, model.joint_dof_dim,
-                       model.joint_child, model.joint_X_p, model.joint_X_c, model.joint_axis, model.body_com,
-                       dof_ref, model.body_flags, self.mj_q_start, self.mj_qd_start,
-                       a.joint_q, a.joint_qd, b.joint_q, b.joint_qd, b.body_q, b.body_qd,
-                       model.articulation_start, model.articulation_end, model._fk_joint_order,
-                       model.joint_articulation, model.joint_parent)
-            return (all(left is right for left, right in zip(current, cache[3], strict=True))
-                    and not any(getattr(array, "requires_grad", False) for array in current if array is not None))
+def _warp_device(requested):
+    if requested == "cpu":
+        return wp.get_device("cpu")
+    if requested == "cuda":
+        return _cuda_device()
+    raise ValueError("Choose device cpu or cuda")
 
-        def _update_mjc_data(self, mj_data, model, state=None, world_mask=None, write_state=True):
-            cache = self._state_cache
-            if (cache is None or state is not cache[0] or world_mask is not None or not write_state
-                    or not self._state_cache_valid(model, mj_data)):
-                return super()._update_mjc_data(mj_data, model, state, world_mask, write_state)
-            cache[8].launch()
-            mj_data.qpos[:] = cache[6]
-            mj_data.qvel[:] = cache[7]
 
-        def _update_newton_state(self, model, state, mj_data, state_prev, observables=None):
-            cache = self._state_cache
-            if (cache is None or state is not cache[1] or state_prev is not cache[0] or observables is not None
-                    or not self._state_cache_valid(model, mj_data)):
-                return super()._update_newton_state(model, state, mj_data, state_prev, observables)
-            cache[6][:] = mj_data.qpos
-            cache[7][:] = mj_data.qvel
-            cache[9].launch()
-            cache[10].launch()
+def _plane_sparse(model):
+    # MJWarp 4.1's auto-dense Jacobian can produce a nonfinite constraint
+    # acceleration on simultaneous box/cylinder impacts on a plane. Choose the
+    # sparse representation before stepping, preserving the contact law.
+    return (model.opt.jacobian == mujoco.mjtJacobian.mjJAC_AUTO
+            and np.any(model.geom_type == mujoco.mjtGeom.mjGEOM_PLANE))
 
-        def _apply_mjc_control(self, model, state, control, mj_data):
-            # Only our fixed state/control pair uses direct sites and Cartesian
-            # COM loads. Keep upstream handling for all other Newton inputs.
-            direct = self._direct
-            if (direct is None or model is not self.model or mj_data is not self.mj_data
-                    or state is not direct[0] or control is not direct[1] or direct[4].any()):
-                return super()._apply_mjc_control(model, state, control, mj_data)
-            mj_data.xfrc_applied[0].fill(0)
-            mj_data.xfrc_applied[1:] = direct[2]
-            mj_data.ctrl[:] = direct[3]
-            mj_data.qfrc_applied.fill(0)
 
-    return DirectSiteSolver
+def _bind_assembly(solver, model, worlds, device):
+    """Keep Newton's checked coordinate maps and the exact source collisions."""
+    import mujoco_warp as mjw
+
+    if model.nmocap or np.any(solver.mj_model.eq_active0[model.neq:]):
+        raise ValueError("Composed Newton requires inactive generated welds and no mocap")
+    solver._kinematic_weld_eq = None
+    solver.mj_model = model
+    if _plane_sparse(model) or model.nsensor:
+        model = copy(model)
+        if _plane_sparse(model):
+            model.opt.jacobian = mujoco.mjtJacobian.mjJAC_SPARSE
+        # Raw diagnostic scenes may still include XML sensors. The runner
+        # supplies mounted samples from the state independently.
+        model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_SENSOR
+    with wp.ScopedDevice(device):
+        brakes = {key: worlds for key in ("jnt_stiffness", "qpos_spring", "dof_damping")}
+        solver.mjw_model = mjw.put_model(model, batch_sizes=brakes)
+        # On a fixed box floor MJWarp 4.1's generic convex manifold can
+        # follow the tilted incident box instead of the supporting face.
+        # Select its analytic box-box narrow phase on the device only.
+        collidable = (model.geom_contype != 0) | (model.geom_conaffinity != 0)
+        boxes = collidable & (model.geom_type == mujoco.mjtGeom.mjGEOM_BOX)
+        fixed = model.body_weldid[model.geom_bodyid] == 0
+        if np.any(boxes & fixed):
+            opt = solver.mjw_model.opt
+            if np.any(boxes & ~fixed):
+                opt.disableflags |= int(mujoco.mjtDisableBit.mjDSBL_NATIVECCD)
+            # Cylinder-box still uses GJK/EPA. A micron of depth error
+            # permits a much larger tangential offset on a curved surface,
+            # producing spurious roll under symmetric impact.
+            cylinders = collidable & (model.geom_type == mujoco.mjtGeom.mjGEOM_CYLINDER)
+            if np.any(cylinders & ~fixed):
+                opt.ccd_tolerance.fill_(min(model.opt.ccd_tolerance, 1.e-8))
+        solver.mjw_data = mjw.make_data(model, nworld=worlds, nconmax=256, njmax=512)
+    if not solver.mjw_model.opt.run_collision_detection:
+        raise RuntimeError("Assembly requires MJWarp collision detection")
 
 
 class NewtonMuJoCoStep:
-    """Integrate in Newton once. The source scene provides geometry and mount metadata."""
+    """Run a single MJWarp world with host-evaluated controls and Cartesian loads.
 
+    This adapter uses neither WarpT200 nor a resident hull. Its input state,
+    including externally imposed poses and arm brakes, is refreshed every tick.
+    """
+
+    newton_mujoco = True
+    resident_loads = False
     _tick_time = None
 
-    def __init__(self, mj, model, scene, *, composed=False):
+    def __init__(self, mj, model, scene, *, composed=False, proxy=False, device="cpu", graph=False):
         if not mj.__version__.startswith("4.1."):
             raise RuntimeError("Run make setup to install MuJoCo 4.1 for newton-mujoco")
-        import newton
-        from newton.solvers import SolverMuJoCo
-
-        if model.opt.density or model.opt.viscosity:
-            raise ValueError("Select custom hydrodynamics with native drag disabled")
-        self.mj, self.model = mj, model
-        self.composed = composed
-        builder = newton.ModelBuilder()
+        self.mj, self.model, self.graph = mj, model, graph
+        self.device = device = _warp_device(device)
+        self.capture_enabled = device.is_cpu or graph
+        self.dt = float(model.opt.timestep)
+        template = _builder(newton, model)
+        SolverMuJoCo.register_custom_attributes(template)
+        template.add_mjcf(str(Path(scene).resolve()), ctrl_direct=True)
+        if not proxy:
+            _bind_root_inertia(mj, template, model)
+        builder = _builder(newton, model)
         SolverMuJoCo.register_custom_attributes(builder)
-        builder.add_mjcf(str(Path(scene).resolve()), ctrl_direct=True)
-        hull_name = model.body(1).name if model.nbody > 1 else ""
-        if not hull_name or not builder.body_label or not builder.body_label[0].endswith("/" + hull_name):
-            raise ValueError("The first Newton body must match the named root vehicle body")
-        rigid = builder.finalize(device="cpu")
-        solver_type = _site_solver_type(SolverMuJoCo) if newton.__version__ == "1.9.0" else SolverMuJoCo
-        self.solver = solver_type(
-            rigid, use_mujoco_cpu=True, use_mujoco_contacts=True,
-            integrator="implicit", density=0., viscosity=0.,
-        )
-        converted = self.solver.mj_model
-        _validate_import(mj, model, converted, composed=composed)
-        if composed:
-            if model.nmocap or np.any(converted.eq_active0[model.neq:]):
-                raise ValueError("Composed Newton requires inactive generated welds and no mocap")
-            self.solver._kinematic_weld_eq = None
-            self.solver.mj_model = model
-            self.solver.mj_data = mj.MjData(model)
-        self.contact_model = self.solver.mj_model
-        self.contact_data = self.solver.mj_data
-        self.warning_data = self.solver.mj_data
-        self.src, self.dst, self.ctrl = rigid.state(), rigid.state(), rigid.control()
-        self.q = self.src.joint_q.numpy()
-        self.qd = self.src.joint_qd.numpy()
-        self.forces = self.src.body_f.numpy()
-        self.control = self.ctrl.mujoco.ctrl.numpy().reshape(-1)
-        if solver_type is not SolverMuJoCo:
-            self.solver.bind_direct(self.src, self.ctrl, self.forces, self.control)
-            self.solver.bind_state_cache(self.src, self.dst)
-        if composed and (solver_type is SolverMuJoCo or self.solver._direct is None
-                         or self.solver._state_cache is None):
-            raise ValueError("Composed scenes require validated direct CPU state and control mappings")
+        builder.replicate(template, copy_count=1, separate_worlds=True)
+        rigid = self.rigid = builder.finalize(device=device)
+        self.solver = SolverMuJoCo(rigid, use_mujoco_cpu=False, use_mujoco_contacts=True,
+                                  integrator="implicit", density=0., viscosity=0.)
+        self.fluid = bool(model.opt.density or model.opt.viscosity)
+        self.composed = bool(composed or proxy or self.fluid)
+        self.imported_model = self.solver.mj_model
+        _validate_import(mj, model, self.imported_model, composed=self.composed, proxy=proxy)
+        # Fluid coefficients and wind may change every tick. Evaluate only
+        # the passive fluid term on the query model and disable it in MJWarp.
+        source = model
+        if self.fluid:
+            source = copy(model)
+            source.opt.density = source.opt.viscosity = 0.
+            self.jac = np.empty((model.nbody - 1, 6, model.nv))
+        _bind_assembly(self.solver, source, 1, device)
+        self.data = d = self.solver.mjw_data
+        if (self.solver.use_mujoco_cpu or d.nworld != 1 or rigid.body_count != model.nbody - 1
+                or any(a.device != device or a.shape != (1, width) for a, width in (
+                    (d.qpos, model.nq), (d.qvel, model.nv), (d.qacc, model.nv), (d.ctrl, model.nu)))):
+            raise RuntimeError("Expected a matching Newton MJWarp world for host loads")
+        self.rk4 = bool(self.solver.mjw_model.opt.integrator == mj.mjtIntegrator.mjINT_RK4)
+        self.src, self.dst, self.control = rigid.state(), rigid.state(), rigid.control()
         self.free_joints = _free_joints(mj, model)
+        # Keep CPU views on the same buffers as the captured graph. CUDA
+        # transfers use Warp assignment and read back only after the stream joins.
+        self._inputs = [self.src.joint_q, self.src.joint_qd, self.src.body_f]
+        if model.nu:
+            self._inputs.append(self.control.mujoco.ctrl)
+        self._brakes = ("qpos_spring", "jnt_stiffness", "dof_damping")
+        self._inputs.extend(getattr(self.solver.mjw_model, key) for key in self._brakes)
+        if model.neq:
+            self._inputs.append(d.eq_active)
+        self._outputs = (d.nacon, d.overflow, d.qpos, d.qvel, d.qacc)
+        if device.is_cpu:
+            self._inputs = tuple(array.numpy() for array in self._inputs)
+            self._outputs = tuple(array.numpy() for array in self._outputs)
         self.rot = np.empty(9)
-        print("[physics] Newton SolverMuJoCo CPU, custom loads, zero imported sensors", flush=True)
+        self.contact_count = 0
+        self.steps = 0
+        self.capture = None
+        self.last_time = None
+        backend = "CUDA" if device.is_cuda else "CPU"
+        print(f"[physics] Newton SolverMuJoCo {backend} ready device={device} graph={int(self.capture_enabled)} "
+              f"loads=host passive_fluid={int(self.fluid)} backend=MJWarp", flush=True)
 
     def __getattr__(self, name):
         return getattr(self.mj, name)
 
+    def contact_samples(self):
+        """Yield contacts from the latest MJWarp solve before the next step.
+
+        Each sample contains two geom IDs, the contact point, the contact
+        normal and the normal force in newtons. With no contacts, the
+        iterator is empty.
+        """
+        if self.contact_count:
+            from .warp_payload import contact_samples
+            yield from contact_samples(self, self.contact_count)
+
+    def _loads(self, model, data):
+        loads = data.xfrc_applied[1:]
+        if not self.fluid:
+            return loads
+        # A non-integrating passive evaluation preserves geom-specific drag
+        # and lift, excluding damping, springs and gravity compensation.
+        self.mj.mj_passive(model, data)
+        for body, jac in enumerate(self.jac, 1):
+            self.mj.mj_jacBodyCom(model, data, jac[:3], jac[3:], body)
+        mapping = self.jac.reshape(-1, model.nv).T
+        forces, _, rank, _ = np.linalg.lstsq(mapping, data.qfrc_fluid, rcond=None)
+        if rank != model.nv or not np.allclose(mapping @ forces, data.qfrc_fluid):
+            raise ValueError("Unable to represent the requested fluid loads at body COMs")
+        return loads + forces.reshape(-1, 6)
+
+    def _integrate(self):
+        newton.eval_fk(self.rigid, self.src.joint_q, self.src.joint_qd, self.src)
+        self.solver.step(self.src, self.dst, self.control, None, self.dt)
+
     def mj_step(self, model, data):
-        """Push free-joint state and world COM loads, then mirror the single integrated step."""
-        if model is not self.model or np.any(data.qfrc_applied):
-            raise ValueError("Newton needs the original scene and Cartesian loads only")
-        if self.composed and not self.solver._state_cache_valid(self.solver.model, self.solver.mj_data):
-            raise RuntimeError("Composed Newton direct state mapping became invalid")
-        dt = float(model.opt.timestep)
-        mj = self.mj
-        self.q[:] = data.qpos
-        self.qd[:] = data.qvel
+        """Advance the bound model by one fixed timestep and update data in place.
+
+        MJWarp uses the host state, controls and Cartesian loads. Supply body
+        loads through xfrc_applied and leave qfrc_applied zero. The adapter
+        refreshes host position and velocity queries at the new simulation time.
+        """
+        if model is not self.model or model.opt.timestep != self.dt or np.any(data.qfrc_applied):
+            raise ValueError("Expected unchanged scene, timestep and Cartesian loads")
+        q, v = data.qpos.copy(), data.qvel.copy()
         for qi, vi, com in self.free_joints:
-            _write_free_joint(mj, self.rot, data, self.q, self.qd, qi, vi, com)
-        self.forces[:] = data.xfrc_applied[1:]
-        self.control[:] = data.ctrl
-        result = self.solver.mj_data
-        result.time = data.time
-        self.solver.step(self.src, self.dst, self.ctrl, None, dt)
-        if abs(result.time - data.time - dt) > 1e-9:
-            raise RuntimeError("Newton clock discontinuity")
-        # Read CPU solver output before float32 conversion. Accumulate the local
-        # increment so a small translation at a distant world origin is retained.
-        data.qpos[:3] += result.qpos[:3] - self.q[:3]
-        data.qpos[3:] = result.qpos[3:]
-        data.qvel[:] = result.qvel
-        data.qacc[:] = result.qacc
-        data.time = result.time
+            _write_free_joint(self.mj, self.rot, data, q, v, qi, vi, com)
+        loads = self._loads(model, data)
+        if not all(np.isfinite(x).all() for x in (q, v, data.ctrl, loads, data.time)):
+            raise ValueError("Nonfinite MJWarp state, commands or forces")
+        inputs = [q, v, loads]
+        if model.nu:
+            inputs.append(data.ctrl)
+        inputs.extend(getattr(model, key)[None, :] for key in self._brakes)
+        if model.neq:
+            inputs.append(data.eq_active[None, :])
+        if self.device.is_cpu:
+            for dest, source in zip(self._inputs, inputs, strict=True):
+                dest[...] = source
+        else:
+            for dest, source in zip(self._inputs, inputs, strict=True):
+                dest.assign(source.astype(np.float32) if source.dtype == np.float64 else source)
+        d = self.data
+        if self.last_time != data.time:
+            d.qacc_warmstart.zero_()
+        d.time.fill_(float(data.time))
+        if self.capture_enabled and self.steps >= 2:
+            if self.capture is None:
+                with wp.ScopedCapture(device=self.device) as capture:
+                    self._integrate()
+                self.capture = capture.graph
+            wp.capture_launch(self.capture)
+        else:
+            self._integrate()
+        # Read the solved world before refreshing the query model. Never
+        # integrate a second time on the host or replay a failed launch.
+        if self.device.is_cuda:
+            wp.synchronize_stream(wp.get_stream(self.device))
+        outputs = self._outputs if self.device.is_cpu else (array.numpy() for array in self._outputs)
+        contacts, overflow, qpos, qvel, qacc = outputs
+        self.contact_count = int(contacts[0])
+        if overflow.any() or not 0 <= self.contact_count <= d.naconmax:
+            raise RuntimeError(f"Invalid MJWarp solver status {int(overflow[0])}, contacts {self.contact_count}")
+        position, velocity, acceleration = qpos[0], qvel[0], qacc[0]
+        if not all(np.isfinite(x).all() for x in (position, velocity, acceleration)):
+            raise RuntimeError("Nonfinite MJWarp output")
+        # MJWarp's Euler and implicit integrators move a translation by dt times
+        # the new velocity, in float32. Repeat that sum from the float64 host
+        # position to keep slow motion, for free bodies and the one-slide rig.
+        # RK4 moves by a weighted stage velocity, so it adds MJWarp's float32
+        # position difference to the host position. All other coordinates keep
+        # MJWarp's float32 values.
+        data.qpos[:] = position
+        translations = [(qi, vi, 3) for qi, vi, _ in self.free_joints] or [(0, 0, 1)]
+        for qi, vi, n in translations:
+            step = (position[qi:qi+n] - q[qi:qi+n].astype(np.float32) if self.rk4
+                    else self.dt * velocity[vi:vi+n])
+            data.qpos[qi:qi+n] = q[qi:qi+n] + step
+        data.qvel[:] = velocity
+        data.qacc[:] = acceleration
+        data.time += self.dt
         if self._tick_time is not None:
             data.time = self._tick_time(data.time)
-        # Update transforms, contact count and velocities for the existing loads,
-        # renderer and ray queries. No second acceleration solve or integration.
-        mj.mj_fwdPosition(model, data)
-        mj.mj_fwdVelocity(model, data)
+        self.last_time = data.time
+        self.steps += 1
+        self.mj.mj_fwdPosition(model, data)
+        self.mj.mj_fwdVelocity(model, data)

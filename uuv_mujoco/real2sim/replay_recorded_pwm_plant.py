@@ -1,4 +1,4 @@
-"""Shared helpers for recorded PWM replay using the simulator's native physics."""
+"""Shared helpers for recorded PWM replay using the simulator's Newton SolverMuJoCo runtime."""
 
 from __future__ import annotations
 
@@ -40,6 +40,10 @@ def create_runtime(args):
     sys.path.insert(0, str(RUNTIME))
     import run_uuv_mujoco as runner
 
+    from physics.engines import select_engine, _use_cuda_graph, warp_plant
+    engine = select_engine(args, replay=True)
+    device = getattr(args, "device", "cpu")
+    graph = _use_cuda_graph(engine, device, getattr(args, "cuda_graph", None))
     profile = runner.load_runner_profile_setup(
         args, env_get=os.environ.get, env_flag=runner._env_flag
     )
@@ -74,4 +78,6 @@ def create_runtime(args):
         args=args, mujoco_module=runner.mujoco, initial_setup=initial,
         control_setup=controls, physics_setup=physics, plant_replay_direct_rcout=True,
     )
+    driver = steps.step_runtime.mujoco
+    warp_plant(driver, device, graph)
     return runner, initial, controls, physics, steps, profile

@@ -226,6 +226,8 @@ def _advance_imu(
     if not bridge._imu_sensor_model_enabled:
         bridge._imu_sensor_new_deliveries = ()
         return imu_dvl
+    # Model errors in the physical device axes. Undo the mount for the FCU.
+    axes = getattr(bridge, "_mounted_imu_axes", bridge._bmj_to_flu)
     timing = bridge._imu_sensor_timing
     captures = _captures_for_current_state(
         timing,
@@ -235,12 +237,12 @@ def _advance_imu(
     )
     refresh = bridge._imu_bar30_scene_refresh_pending and not captures
     if (captures or refresh) and imu_dvl.gyro_bmj is not None and imu_dvl.acc_bmj is not None:
-        quat_ros = rotmat_to_quat_wxyz(base.base_rot_enu @ bridge._bmj_to_flu.T)
-        gyro_ros = bridge._bmj_to_flu @ np.asarray(imu_dvl.gyro_bmj, dtype=np.float64)
+        quat_ros = rotmat_to_quat_wxyz(base.base_rot_enu @ axes.T)
+        gyro_ros = axes @ np.asarray(imu_dvl.gyro_bmj, dtype=np.float64)
         # Keep the physical sensor model ahead of the legacy ROS-only output
         # scale/bias shim. Applying that shim here would also alter the SITL
         # FCU input and make a ROS presentation setting change plant behavior.
-        accel_ros = bridge._bmj_to_flu @ np.asarray(
+        accel_ros = axes @ np.asarray(
             imu_dvl.acc_bmj, dtype=np.float64
         )
         if refresh:
@@ -278,10 +280,10 @@ def _advance_imu(
     latest = bridge._imu_sensor_latest_capture
     if latest is None:
         return imu_dvl
-    measured_gyro_bmj = bridge._bmj_to_flu.T @ np.asarray(
+    measured_gyro_bmj = axes.T @ np.asarray(
         latest.angular_velocity_rad_s, dtype=np.float64
     )
-    measured_accel_bmj = bridge._bmj_to_flu.T @ np.asarray(
+    measured_accel_bmj = axes.T @ np.asarray(
         latest.linear_acceleration_mps2, dtype=np.float64
     )
     return replace(

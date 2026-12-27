@@ -126,3 +126,38 @@ def test_custom_renderer_uses_the_generated_scene_when_supported(tmp_path):
     assert view.pool_center[2] == pytest.approx(-4.)
     scene.write_text(scene.read_text().replace("pool_floor", "other_floor"))
     assert not validate_vectored(scene, spec)["pool_view"]
+
+
+@pytest.mark.parametrize("device,graph", [("cpu", False), ("cuda", True), ("cuda", False)])
+def test_saved_sitl_forwards_solver_device_and_graph_before_connecting(monkeypatch, tmp_path, device, graph):
+    from tools import vehicle_sitl
+
+    class Selected(Exception):
+        pass
+
+    def capture(*args, sim_args, **kwargs):
+        assert sim_args[sim_args.index("--engine") + 1] == "newton-mujoco"
+        assert sim_args[sim_args.index("--device") + 1] == device
+        assert ("--cuda-graph" in sim_args) is graph
+        assert ("--no-cuda-graph" in sim_args) is not graph
+        raise Selected
+
+    monkeypatch.setattr(vehicle_sitl, "simulation", capture)
+    monkeypatch.setattr(vehicle_sitl, "configuration", lambda output: dict(
+        scene="scene.xml", profile="custom", profile_file="profiles.json",
+        thruster_file="thruster.json", manifest="vehicle.json"))
+    monkeypatch.setattr("sys.argv", ["vehicle_sitl", str(tmp_path), "--ardupilot-root", str(tmp_path),
+                                   "--thruster-voltage", "14", "--device", device,
+                                   "--cuda-graph" if graph else "--no-cuda-graph"])
+    with pytest.raises(Selected):
+        vehicle_sitl.main()
+
+
+def test_saved_sitl_rejects_cpu_graph_before_reading_package(monkeypatch, tmp_path):
+    from tools import vehicle_sitl
+
+    monkeypatch.setattr(vehicle_sitl, "configuration", lambda output: pytest.fail("Read vehicle"))
+    monkeypatch.setattr("sys.argv", ["vehicle_sitl", str(tmp_path), "--ardupilot-root", str(tmp_path),
+                                   "--thruster-voltage", "14", "--device", "cpu", "--cuda-graph"])
+    with pytest.raises(SystemExit):
+        vehicle_sitl.main()

@@ -327,6 +327,8 @@ def setup_assemblies(setups, seeds, *, graph_steps=1, graph=True, profile=PROFIL
             or (commands is not None and len(commands) != len(setups))):
         raise ValueError("Expected one station setup, seed and optional schedule per world")
 
+    if any(s.direct_force_dt is not None for s in setups):
+        raise ValueError("Resident motor batches require the T200 controller")
     if observe is not None and not callable(observe):
         raise ValueError("Expected a measurement callback")
     built = []
@@ -364,7 +366,7 @@ def setup(worlds, seed, graph_steps=1, graph=True, profile=PROFILES[0], commands
     if profile not in PROFILES:
         raise ValueError("Expected a Standard batch profile")
     _, initial, _, setup_result, _, _ = load_plant([
-        "--engine", "mujoco", "--headless", "--profile", profile, "--thruster-loop-hz", "100",
+        "--engine", "newton-mujoco", "--headless", "--profile", profile, "--thruster-loop-hz", "100",
         *runtime_options("cycle")])
     scene = ROOT / "uuv_mujoco/scenes/bluerov2_research_pool_scene.xml"
     if profile == "bluerov2_cad":
@@ -452,7 +454,7 @@ def run(output, worlds, steps, seed=731, graph=True, graph_steps=1, reset_world=
     report = dict(created_utc=datetime.now(timezone.utc).isoformat(), commit=git("rev-parse", "HEAD"),
                   working_tree=git("status", "--short"), device=str(p.device), device_name=p.device.name,
                   versions={name: version(name) for name in ("mujoco", "newton", "warp-lang")},
-                  solver="Newton SolverMuJoCo with MJWarp", profile=profile, worlds=worlds, steps=steps,
+                  engine="newton-mujoco", solver="Newton SolverMuJoCo with MJWarp", profile=profile, worlds=worlds, steps=steps,
                   physics_dt_s=p.dt, motor_update_ticks=20, motor_dt_s=.01, seed=seed,
                   current_spread_mps=current_spread,
                   input="Per-world seeded random actuator-axis commands in [-0.35, 0.35] at 100 Hz",

@@ -6,13 +6,16 @@ import pytest
 from tools.followup_report import SENSORS, _station_summary
 
 
-def test_three_trial_median_does_not_mask_a_failed_repeat(tmp_path):
+@pytest.mark.parametrize("archived", [False, True])
+def test_three_trial_median_does_not_mask_a_failed_repeat(tmp_path, archived):
     rows = []
     for device, engines in (("cpu", ("mujoco", "newton-mujoco")), ("cuda", ("newton-mujoco",))):
         folder = tmp_path / device / "report"
         folder.mkdir(parents=True)
         rows.clear()
         for engine in engines:
+            if engine == "mujoco" and not archived:
+                continue
             for i in (1, 2, 3):
                 rows.append(dict(engine=engine, device=device, cuda_graph=device == "cuda", repeat=i,
                                  revision="a"*40, wall_s=600, trace_sha256=f"{engine}-{device}-{i}",
@@ -25,7 +28,7 @@ def test_three_trial_median_does_not_mask_a_failed_repeat(tmp_path):
         (folder / "station-trials.json").write_text(json.dumps(rows))
     paths = [("Current", tmp_path / "cpu", tmp_path / "cuda")]
     summary = list(_station_summary(paths))
-    assert len(summary) == 3
+    assert len(summary) == (3 if archived else 2)
     for row in summary:
         assert row["hz"] == 2000 and row["passes"] == 2
         assert row["steps"] == 3599999 and row["maximum_lateness_ms"] == 3

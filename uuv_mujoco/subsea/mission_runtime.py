@@ -4,7 +4,6 @@ from dataclasses import asdict, replace
 from time import perf_counter
 from uuid import uuid4
 
-import mujoco
 import numpy as np
 
 from .arm import Arm
@@ -12,7 +11,8 @@ from .mission import Mission
 from .plant import Allocation
 from .record import Recorder
 from ..assembly_runtime import advance_assembly, open_assembly
-from ..physics.hull import damping_coefficients
+from ..physics.engines import DEFAULT_ENGINE
+from ..physics.hull_dynamics import steady_drag
 
 
 class CommonMissionPlant(Allocation):
@@ -20,12 +20,13 @@ class CommonMissionPlant(Allocation):
 
     def __init__(self, args, initial, runtime, physics):
         scene, arm = args.assembly, args.arm
-        curve = physics.thruster_actuator_runtime.perf_cfg
-        if not curve.get("active") or not curve.get("direct"):
-            raise ValueError("T200 inverse curve unavailable")
-        forces = np.asarray(curve["force"])
-        order = np.argsort(forces)
-        self.forces, self.pwm_curve = forces[order], np.asarray(curve["pwm"])[order]
+        if not hasattr(runtime, "direct_forces"):
+            curve = physics.thruster_actuator_runtime.perf_cfg
+            if not curve.get("active") or not curve.get("direct"):
+                raise ValueError("T200 inverse curve unavailable")
+            forces = np.asarray(curve["force"])
+            order = np.argsort(forces)
+            self.forces, self.pwm_curve = forces[order], np.asarray(curve["pwm"])[order]
         self.wrench_runtime = physics.underwater_wrench_runtime
         self.identity = dict(args.runtime_info)
         self.identity.setdefault("run", uuid4().hex[:16])
@@ -38,8 +39,8 @@ class CommonMissionPlant(Allocation):
         if arm is None:
             self.arm.contact_samples = getattr(runtime.mujoco, "contact_samples", None)
             self.arm.contact_data = getattr(runtime.mujoco, "contact_data", None)
-            if runtime.mujoco is mujoco:
-                runtime.native_contact_data = self.arm.contact_data = mujoco.MjData(self.model)
+            if self.arm.contact_samples is None and self.arm.contact_data is None:
+                raise RuntimeError("SolverMuJoCo did not provide solved contacts")
 
     @property
     def tick(self):
@@ -56,15 +57,9 @@ class CommonMissionPlant(Allocation):
 
     def drag(self, body_velocity):
         """Use the active fully immersed steady drag law for controller feed-forward."""
-        if hasattr(self.runtime, "legacy"):
-            return self.runtime.legacy.drag(body_velocity)
-        v = np.asarray(body_velocity, dtype=float)
-        if self.identity["profile"].startswith("bluerov2_r147"):
-            model = self.wrench_runtime.cpu_fluid
-            return model.evaluate(np.eye(3), v, np.zeros(6), np.zeros(3))["wet"]
-        scale = np.ones(6)
-        linear, quadratic = damping_coefficients(self.wrench_runtime.hydrodynamics, v, scale, scale)
-        return -(linear + quadratic * np.abs(v)) * v
+        if hasattr(self.runtime, "direct_forces"):
+            return self.runtime.direct_forces.drag(body_velocity)
+        return steady_drag(self.wrench_runtime, np.asarray(body_velocity, dtype=float))
 
     def reset(self):
         raise RuntimeError("Start a new assembly run to reset physics, clocks and sensor history")
@@ -79,16 +74,16 @@ class CommonMissionPlant(Allocation):
             self.runtime.payload.stop()
         self.enabled = False
         self.demand.fill(0.)
-        if hasattr(self.runtime, "legacy"):
-            self.runtime.legacy.set_forces(self.demand)
+        if hasattr(self.runtime, "direct_forces"):
+            self.runtime.direct_forces.set_forces(self.demand)
         if not self.runtime.sitl_enabled:
             self.data.ctrl.fill(0.)
         for name in self.channels:
             self.runtime.thr_target[name] = 0.
 
     def _set_targets(self):
-        if hasattr(self.runtime, "legacy"):
-            self.runtime.legacy.set_forces(self.demand)
+        if hasattr(self.runtime, "direct_forces"):
+            self.runtime.direct_forces.set_forces(self.demand)
             return
         for name, force in zip(self.channels, self.demand, strict=True):
             pwm = np.interp(force, self.forces, self.pwm_curve)
@@ -114,13 +109,14 @@ class CommonMissionPlant(Allocation):
 
 
 @contextmanager
-def open_mission(config, *, engine, device, physics_profile, cuda_graph=None, echo=None):
+def open_mission(config, *, engine=DEFAULT_ENGINE, device, physics_profile, cuda_graph=None, echo=None,
+                 controller="t200"):
     """Use a fresh solver, per-vehicle actuator state and independent clock."""
     if not config.live_instruments:
         # Accept original SceneConfig inputs at this public API boundary.
-        config = replace(config, dt=config.dt if engine == "legacy" else .0005, live_instruments=True,
+        config = replace(config, dt=config.dt if controller == "direct-force" else .0005, live_instruments=True,
                          echo_mount_deg=int(config.echo_tilt_deg) if config.sonar else None)
-    with open_assembly(config, engine=engine, device=device, profile=physics_profile,
+    with open_assembly(config, engine=engine, device=device, profile=physics_profile, controller=controller,
                        cuda_graph=cuda_graph, echo=echo) as env:
         plant = CommonMissionPlant(env["args"], env["initial_setup"],
                                    env["step_setup"].step_runtime, env["physics_setup"].physics)
@@ -148,21 +144,22 @@ def open_mission(config, *, engine, device, physics_profile, cuda_graph=None, ec
 
 
 def execute_common(config, output, profile=None, *, save_echo=False, grip=True,
-                   engine="newton-mujoco", device="cpu", physics_profile="bluerov2_cfd", cuda_graph=None):
-    """Use one controller, recording and evaluation loop for all solver adapters."""
+                   engine=DEFAULT_ENGINE, device="cpu", physics_profile="bluerov2_cfd", cuda_graph=None,
+                   controller="t200"):
+    """Use one controller, recording and evaluation loop for both control modes."""
     before = perf_counter()
     with open_mission(config, engine=engine, device=device, physics_profile=physics_profile,
-                      cuda_graph=cuda_graph, echo=profile) as plant:
+                      cuda_graph=cuda_graph, echo=profile, controller=controller) as plant:
         mission = Mission(plant, profile, grip=grip)
         built = perf_counter()
         with Recorder(output, save_echo=save_echo) if output is not None else nullcontext() as record:
             result = mission.run(record)
             wall = perf_counter() - built
             info = plant.identity
-            result.update(engine=engine, device=device, device_actual=info["device_actual"],
+            result.update(engine=info["engine"], device=device, device_actual=info["device_actual"],
                           physics_dt_s=plant.config.dt, thruster_hz=100,
                           physics_profile=info["profile"],
-                          controller="direct force lag" if engine == "legacy" else "steady T200 inverse curve",
+                          controller=controller,
                           build_s=built-before, run_s=wall, unpaced_rtf=result["time_s"]/wall,
                           grasp_command=grip, echo=asdict(profile) if profile is not None else None,
                           runtime=info, steps=plant.tick, solver=dict(plant.runtime.contact_counts),

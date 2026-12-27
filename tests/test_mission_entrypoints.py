@@ -17,20 +17,33 @@ def options(action, *arguments):
 
 
 @pytest.mark.parametrize("action", ["run", "serve"])
-def test_subsea_shared_default_and_explicit_legacy(action):
+def test_subsea_default_and_explicit_direct_force(action):
     args = options(action, "--world", "pool", "--vehicle", "standard", "--offset", ".16", "--no-dvl")
     config, sonar = cli.resolve(args)
     assert config.live_instruments and not config.dvl and config.dt == .0005
     assert sonar.hz == 5. and sonar.bins == 384
     assert build(config).model.body("base_link").pos == pytest.approx([-3.25, .16, -2])
-    args = options(action, "--engine", "legacy", "--dt", ".002")
-    legacy, old_sonar = cli.resolve(args)
-    assert not legacy.live_instruments and legacy.dt == .002 and old_sonar.hz == 10.
+    args = options(action, "--controller", "direct-force")
+    direct, original_sonar = cli.resolve(args)
+    assert direct.live_instruments and direct.dt == (.002 if action == "run" else .0005)
+    assert original_sonar.hz == 10. and args.engine == "newton-mujoco"
+
+
+@pytest.mark.parametrize("engine", ["mujoco", "legacy", "newton"])
+def test_obsolete_solver_rejected_at_all_mission_boundaries(engine, tmp_path):
+    from uuv_mujoco.subsea import suite
+    for action in ("run", "serve"):
+        with pytest.raises(SystemExit):
+            options(action, "--engine", engine)
+    with pytest.raises(ValueError, match="Unsupported engine"):
+        Session(Setup().scene_config(), None, engine=engine)
+    with pytest.raises(ValueError, match="Unsupported engine"):
+        suite.matrix(tmp_path / "rejected", engine=engine)
+    assert not (tmp_path / "rejected").exists()
 
 
 @pytest.mark.parametrize("arguments", [
-    ["--engine", "mujoco", "--device", "cuda"], ["--dt", ".002"],
-    ["--engine", "legacy", "--device", "cuda"], ["--engine", "legacy", "--profile", "bluerov2_cad"],
+    ["--dt", ".002"], ["--controller", "direct-force", "--profile", "bluerov2_cad"],
     ["--no-sonar", "--hz", "4"], ["--no-sonar", "--echo-tilt", "20"],
 ])
 def test_incompatible_explicit_settings_are_rejected(arguments):
@@ -41,7 +54,7 @@ def test_incompatible_explicit_settings_are_rejected(arguments):
 def test_public_session_reset_and_steady_drag_use_active_profile(tmp_path):
     config = replace(Setup("standard", "none", "off", False, "pool").scene_config(),
                      start_offset=.11, hardware=False)
-    session = Session(config, None, engine="mujoco", device="cpu", physics_profile="bluerov2_cad")
+    session = Session(config, None, engine="newton-mujoco", device="cpu", physics_profile="bluerov2_cad")
     try:
         old = session.plant
         assert old.identity["device_actual"] == "cpu" and old.scene.profile == "bluerov2_cad"
@@ -76,7 +89,7 @@ def test_public_session_reset_and_steady_drag_use_active_profile(tmp_path):
 
 def test_scout_cannot_silently_consume_sway_or_unsupported_jaws():
     config = replace(Setup("scout", "none", "off", False, "pool").scene_config(), hardware=False)
-    session = Session(config, None, engine="mujoco")
+    session = Session(config, None, engine="newton-mujoco")
     try:
         session.manual()
         with pytest.raises(ValueError):
@@ -90,7 +103,7 @@ def test_scout_cannot_silently_consume_sway_or_unsupported_jaws():
 @pytest.mark.parametrize("sonar,dvl", [("off", False), ("off", True), ("ping360", True)])
 def test_shared_mission_instruments_are_causal_and_replayable(sonar, dvl, tmp_path):
     cfg = replace(Setup(sonar=sonar, dvl=dvl).scene_config(), hardware=False)
-    session = Session(cfg, None, engine="mujoco")
+    session = Session(cfg, None, engine="newton-mujoco")
     try:
         session.run()
         path = tmp_path / "recording"
@@ -134,7 +147,7 @@ def test_echo_distinguishes_propagation_and_actual_delivery():
     from uuv_mujoco.subsea.station import echo_packet
 
     cfg = replace(Setup(sonar="echo", echo_tilt_deg=20).scene_config(), hardware=False)
-    session = Session(cfg, EchoConfig.live(), engine="mujoco")
+    session = Session(cfg, EchoConfig.live(), engine="newton-mujoco")
     try:
         wire = echo_packet(session.ping, session.epoch, session.ping_delivery_s)
         size, = struct.unpack("<I", wire[:4])
@@ -188,18 +201,20 @@ def test_finite_mission_keeps_selected_echo_range_and_rate():
 
     cfg, echo = cli.resolve(options("run", "--vehicle", "standard", "--world", "pool",
                                     "--range", "42", "--hz", "3"))
-    with open_mission(replace(cfg, hardware=False), engine="mujoco", device="cpu",
+    with open_mission(replace(cfg, hardware=False), engine="newton-mujoco", device="cpu",
                       physics_profile="bluerov2_cfd", echo=echo) as plant:
         assert plant.identity["setup"] == Setup.from_scene(cfg, echo).wire()
 
 
-def test_legacy_matrix_identifies_its_solver(tmp_path, monkeypatch):
+def test_matrix_identifies_solver_and_controller(tmp_path, monkeypatch):
     from uuv_mujoco.subsea import suite
 
     monkeypatch.setattr(suite, "scenarios", lambda: [])
-    target = tmp_path / "legacy"
+    target = tmp_path / "direct-force"
     report = suite.matrix(target)
-    assert report["engine"] == json.loads((target / "protocol.json").read_text())["engine"] == "legacy"
+    protocol = json.loads((target / "protocol.json").read_text())
+    assert report["engine"] == protocol["engine"] == "newton-mujoco"
+    assert report["controller"] == protocol["controller"] == "direct-force"
 
 
 def test_station_isolated_endpoints(monkeypatch):
@@ -214,19 +229,24 @@ def test_station_isolated_endpoints(monkeypatch):
         station_endpoints()
 
 
-@pytest.mark.parametrize("engine,dt", [("legacy", .002), ("newton", .0005)])
-def test_compatibility_solver_uses_assembly_clock_and_records(engine, dt, tmp_path):
+@pytest.mark.parametrize("controller,dt", [("direct-force", .002), ("t200", .0005)])
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_controllers_use_assembly_clock_and_record(controller, dt, device, tmp_path):
+    if device == "cuda" and not pytest.importorskip("warp").is_cuda_available():
+        pytest.skip("Requires CUDA hardware")
     from uuv_mujoco import simulator
     from uuv_mujoco.subsea.mission_runtime import open_mission
     from uuv_mujoco.subsea.mission import Mission
 
-    args = simulator.parser().parse_args(["--engine", engine, "--headless"])
+    args = simulator.parser().parse_args(["--controller", controller, "--device", device, "--headless"])
     cfg = simulator.selection(args).scene_config()
-    path = tmp_path / engine
-    with open_mission(cfg, engine=engine, device="cpu", physics_profile=args.profile, echo=args.echo) as plant:
-        assert plant.identity["engine"] == engine
+    path = tmp_path / controller
+    with open_mission(cfg, controller=controller, device=device, physics_profile=args.profile, echo=args.echo) as plant:
+        assert plant.identity["engine"] == "newton-mujoco"
+        assert plant.identity["device_actual"].split(":")[0] == device
+        assert plant.identity["controller"] == controller
         assert plant.runtime.model is plant.model and plant.runtime.data is plant.data
-        assert hasattr(plant.runtime, "legacy") == (engine == "legacy")
+        assert hasattr(plant.runtime, "direct_forces") == (controller == "direct-force")
         mission = Mission(plant, args.echo)
         plant.enable()
         with Recorder(path) as record:

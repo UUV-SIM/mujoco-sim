@@ -10,7 +10,7 @@ def _run(simulator, staged, device=None, *, graph=None, mode=None, sparse=False,
     from bridge.zenoh_sensors import SensorPublisher
     from bridge.ping360_inbox import PingConfigInbox
 
-    sim = (simulator("--engine", "mujoco") if graph is None else
+    sim = (simulator("--engine", "newton-mujoco") if graph is None else
            simulator("--engine", "newton-mujoco", "--device", "cuda",
                      "--cuda-graph" if graph else "--no-cuda-graph"))
     owner = SensorRuntime(sim.model, lambda *_: None, sensor_hz=100.)

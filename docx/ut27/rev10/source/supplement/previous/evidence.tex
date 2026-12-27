@@ -1,0 +1,40 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,graphicx,xcolor,fancyhdr}
+\usepackage[left=15.05mm,right=15.05mm,top=21mm,bottom=20mm,headheight=15pt,headsep=6mm,footskip=10mm]{geometry}
+\usepackage[expansion=false]{microtype}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={What the replay errors and timings measure},pdfauthor={UUV-SIM}}
+\definecolor{sea}{HTML}{075B65}
+\definecolor{ink}{HTML}{172D40}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\bfseries\color{sea}UUV-SIM\quad /\quad REPLAY SUPPLEMENT}
+\fancyhead[R]{\small\sffamily\color{ink}Historical replay\enspace $\cdot$\enspace Native CPU and Warp CUDA}
+\fancyfoot[L]{\small\sffamily\color{sea}Offline replay of previously studied recordings}
+\fancyfoot[R]{\small\sffamily\bfseries\thepage\enspace /\enspace 1}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\newcommand{\lead}[1]{\textsf{\textbf{\color{sea}#1}}\enspace}
+\begin{document}
+\color{ink}
+{\sffamily\bfseries\fontsize{20}{23}\selectfont What the replay errors and timings measure\par}
+On one Standard recording, calibrated UUV-SIM (Newton) had lower pooled depth error at 10~s than unfitted Stonefish~1.5. Stonefish had lower error at seven of the twelve starts. Different trim and calibration budgets prevent attributing the difference to either solver.
+
+\vspace{1mm}
+\includegraphics[width=\linewidth]{comparison.pdf}\par
+\vspace{1mm}
+\small
+\lead{(a) How pooling changes the result.}We score relative depth at 10~Hz. Pooled root-mean-square error (RMSE) is the square root of the mean of 12 squared start RMSEs. The 280 and 340~s starts contribute 71.3\% of the Stonefish sum of squares. Medians were 25.84~cm for UUV-SIM and 14.30~cm for Stonefish. At zero offset the CPU narrowly led (5.957 vs 5.970~cm). CPU and GPU errors differed by less than 0.008~cm per start.
+
+\lead{(b) Where scoring stops.}Full windows include extrapolation after predicted tank exits on four starts per UUV-SIM device and one for Stonefish. Stopping each triplet before its first exit retains 3,008 of 3,600 sample times and 2,769 of 3,281 valid velocity pairs. GPU ratios round to the CPU values shown.
+
+\lead{(c) What the clocks include.}UUV-SIM (CPU and GPU) and Stonefish ran three times in balanced order on a Ryzen~9 9950X3D with an RTX~5080. Each repeat sums twelve 30~s replays. Loops include 2~kHz integration, checks and output. Newton logs 48 load fields and includes the flush, plus synchronization on GPU. Stonefish logs 18 fields and excludes the final audit flush. Job times add Newton assembly and teardown or Stonefish startup, exit and trace parsing. The Stonefish-to-Newton ratio of medians falls from 2.97 to 2.80 on CPU and from 1.88 to 1.81 on GPU. These times do not measure solver cost in isolation or control deadlines.
+
+\lead{(d) Why the offsets matter.}Only damping changed. We score endpoint error norms. Taking every 121st start keeps spans (20 warmup samples, 100 commands and one endpoint) disjoint within each drive and offset. Spans overlap across offsets. Across 30,152 starts, displacement RMSE fell from 34.61 to 29.21~cm. On the stabilized drive, angular rate RMSE rose from 43.62 to 44.11~deg/s. GPU counts match the CPU plot. Each offset samples 247--250 starts across the same three drives. The offsets are dependent.
+
+\vfill
+{\footnotesize\sffamily
+\lead{Standard data}We transformed tracking data from J.~Khanmeh, B.~Wehbe, E.~Simetti and G.~Indiveri (2025),\\
+\href{https://doi.org/10.5281/zenodo.17360027}{Zenodo v3, doi 10.5281/zenodo.17360027} (\href{https://creativecommons.org/licenses/by/4.0/}{CC BY 4.0}).\par
+\lead{Heavy data}Endpoint errors use \href{https://doi.org/10.1109/TFR.2026.3763310}{MIT--KTH Marinarium} recordings via \href{https://github.com/ViktorNfa/bluerov2_dynamics}{ViktorNfa/bluerov2\_dynamics}.\par}
+\end{document}

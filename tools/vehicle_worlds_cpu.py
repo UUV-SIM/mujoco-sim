@@ -1,7 +1,6 @@
-"""Serial native MuJoCo reference for independent GPU vehicle worlds.
+"""Serial Newton SolverMuJoCo CPU reference for independent GPU vehicle worlds.
 
-The physical model is evaluated per world using the existing CPU actuator and
-underwater wrench runtime. The shared Warp CPU command kernel generates exactly
+Each world uses the resident Warp T200, hull and MJWarp solver on CPU. The shared Warp CPU command kernel generates exactly
 the same seeded actuator-index inputs as the GPU experiment.
 """
 from __future__ import annotations
@@ -22,6 +21,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "uuv_mujoco"))
+from physics.engines import warp_plant  # noqa: E402
 from tools.vehicle_trial import load_plant, runtime_options  # noqa: E402
 from tools.vehicle_worlds import PROFILES, input_identity, seeded_inputs  # noqa: E402
 
@@ -32,21 +32,17 @@ def world_currents(worlds, seed, spread):
     return rng.uniform(-spread, spread, (worlds, 3)).astype(np.float32)
 
 
-def integration_tick(model, data, hydro):
-    hydro.apply(float(model.opt.timestep))
-    mujoco.mj_step(model, data)
-    # Match the production native step's refreshed query state.
-    mujoco.mj_fwdPosition(model, data)
-    mujoco.mj_fwdVelocity(model, data)
-
-
 def cpu_world(commands, current, steps, setup_log, profile=PROFILES[0]):
     """Run a complete single world without transport, rendering or sensors."""
     with redirect_stdout(setup_log):
-        _, initial, _, setup, _, _ = load_plant([
-            "--engine", "mujoco", "--headless", "--profile", profile,
+        _, initial, _, setup, runtime, _ = load_plant([
+            "--engine", "newton-mujoco", "--headless", "--profile", profile,
             "--thruster-loop-hz", "100", *runtime_options("cycle")])
     model, data = initial.model, initial.data
+    driver = runtime.step_runtime.mujoco
+    plant = warp_plant(driver, "cpu")
+    if not driver.resident_loads:
+        raise RuntimeError("Independent CPU worlds require resident motor and hull loads")
     physics = setup.physics
     actuator = physics.thruster_actuator_runtime
     hydro = physics.underwater_wrench_runtime
@@ -63,22 +59,25 @@ def cpu_world(commands, current, steps, setup_log, profile=PROFILES[0]):
     mujoco.mj_forward(model, data)
     # CUDA batch warmup uses two motor-not-due steps from the scene state.
     for _ in range(2):
-        integration_tick(model, data, hydro)
+        driver.prepare(data, False, 0.)
+        driver.mj_step(model, data)
     data.time = 0.
-    # GPU applies seeded current offsets after the neutral warmup.
-    current_config.base_velocity_world_mps[:] += current
-    base_current = current_config.base_velocity_world_mps.copy()
-    actuator.current_velocity_sampler = lambda position, timestamp: base_current
+    plant.ticks.zero_()
+    plant.data.time.zero_()
+    plant.steps = 0
+    # The resident hull and T200 kernels share this current buffer.
+    base_current = current_config.base_velocity_world_mps + current
+    plant.hull.currents.assign(np.asarray(base_current, dtype=np.float32).reshape(1, 3))
     started = time.perf_counter()
     contact_points = 0
     for tick in range(steps):
         if tick % 20 == 0:
             for name, value in zip(order, commands[tick // 20], strict=True):
                 actuator.target[name] = float(value)
-            actuator.update_forces(.01, base_id=base)
-        integration_tick(model, data, hydro)
+        driver.prepare(data, tick % 20 == 0, .01)
+        driver.mj_step(model, data)
         if profile == "bluerov2_cad":
-            contact_points += int(data.ncon)
+            contact_points += int(plant.frame.status[3])
     elapsed = time.perf_counter() - started
     if not np.isclose(data.time, steps * model.opt.timestep, atol=1.e-9, rtol=0.):
         raise RuntimeError("CPU simulation time did not advance by the requested number of steps")
@@ -93,7 +92,7 @@ def cpu_world(commands, current, steps, setup_log, profile=PROFILES[0]):
                   velocity=com_velocity, angular_velocity=angular_world,
                   rpm=rpm, force=force, target=target, current=base_current,
                   voltage=float(actuator.perf_cfg["selected_voltage"]),
-                  contact_count=int(data.ncon), ticks=steps)
+                  contact_count=int(plant.frame.status[3]), ticks=steps)
     if any(not np.isfinite(value).all() for value in (result["position"], quaternion, com_velocity,
                                                        angular_world, rpm, force, target)):
         raise RuntimeError("CPU reference produced a nonfinite state")
@@ -104,6 +103,9 @@ def cpu_world(commands, current, steps, setup_log, profile=PROFILES[0]):
 def compare_worlds(cpu_rows, gpu_dir, expected_metadata):
     """Compare final endpoints, keeping unsupported quantities explicitly absent."""
     metadata = json.loads((gpu_dir / "result.json").read_text())
+    if (metadata.get("engine", "newton-mujoco") != "newton-mujoco"
+            or ("device" in metadata and not str(metadata["device"]).startswith("cuda:"))):
+        raise ValueError("GPU comparison requires Newton SolverMuJoCo CUDA output")
     for key, expected in expected_metadata.items():
         if metadata.get(key) != expected:
             raise ValueError(f"GPU comparison mismatch in {key}")
@@ -206,7 +208,7 @@ def run(output, worlds, steps, seed, current_spread, gpu_dir=None, profile=PROFI
             writer.writerows(comparison)
     report = dict(created_utc=datetime.now(timezone.utc).isoformat(), commit=git("rev-parse", "HEAD"),
                   working_tree=git("status", "--short"), versions=software_versions,
-                  engine="native MuJoCo CPU", profile=profile, worlds=worlds, steps=steps, seed=seed,
+                  engine="newton-mujoco", device="cpu", solver="Newton SolverMuJoCo MJWarp CPU", profile=profile, worlds=worlds, steps=steps, seed=seed,
                   physics_dt_s=.0005, motor_dt_s=.01, motor_update_ticks=20, warmup_physics_steps=2,
                   current_spread_mps=current_spread, command_setup_s=command_setup_s,
                   summed_world_simulation_wall_s=simulation_wall_s,
@@ -221,7 +223,7 @@ def run(output, worlds, steps, seed, current_spread, gpu_dir=None, profile=PROFI
         inclusive = sum(row["wall_with_endpoint_s"] for row in rows)
         report.update(**identity, contact_points=[row["contact_points"] for row in rows],
                       wall_with_endpoints_s=inclusive, vehicle_steps_with_endpoints_s=worlds*steps/inclusive,
-                      limits=["Serial native physics without SITL, sensors or rendering.",
+                      limits=["Serial Newton CPU physics without SITL, sensors or rendering.",
                               "Both inputs precomputed. Inclusive timings end after endpoint extraction.",
                               "Contact totals count points over all ticks. Endpoints are not trajectory errors."])
     (output / "result.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")

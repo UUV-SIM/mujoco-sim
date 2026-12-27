@@ -1,0 +1,46 @@
+\section{Introduction}
+A depth error can arise from the controller, thruster response or hull drag. If switching tools changes the vehicle dynamics along with the controller, these effects are hard to separate.
+
+MuJoCo lets us vary hull loads without changing the joint or contact model. UUV-SIM keeps vehicle geometry, body axes and the wrench convention fixed across closed-loop firmware tests, tank replay and parallel contact trials (Fig.~\ref{fig:platform}). We make three contributions.
+\wideplot{platform}{platform}{The station returns JSON state to ArduSub and sends sensor data over Zenoh. Heavy replay drives eight T200 models. Standard replay and the GPU valve servo bypass them. The servo also drives the jaw.}
+\wideplot[.91]{gallery}{gallery}{Standard, Heavy, Scout and Standard with R3 above eight scenes.}
+\begin{enumerate}
+\item The ArduSub software-in-the-loop (SITL) station offers timed sensors and optional ROS~2 access for four vehicle configurations and eight environments (Fig.~\ref{fig:gallery}). We measure both simulation speed and step timing on Warp CPU and CUDA.
+\item The model couples \UseValue{FacetCount} hull facets and \UseValue{RayCount} wake rays to thruster inflow. After calibration, 30~s RMSE was lower than in fitted Stonefish~\UseValue{StonefishVersion} on five signals.
+\item GPU batching scaled replay to 8,192 worlds. A valve policy trained in \UseValue{WorldCount} worlds completed all 128 turns after zero-shot transfer to calibrated loads.
+\end{enumerate}
+Public code is at \mbox{%
+  \def\ProjectURL{https://github.com/UUV-SIM/mujoco-sim}%
+  \pdfstartlink attr{/Border [0 0 0]} user{/Subtype /Link /A << /S /URI /URI (\ProjectURL) >>}%
+  \ProjectURL\pdfendlink}.
+See experiments.pdf and valve-current.pdf for details.
+
+\section{Related Work and Design Rationale}
+BlueROV studies couple firmware to simulated dynamics~\cite{ng}. Stonefish supports mesh loads and learning~\cite{grimaldi}, while UUV Simulator implements Fossen dynamics in Gazebo. HoloOcean models octree sonar and OceanSim accelerates visual perception on GPUs (Table~\ref{tab:platforms}). Our valve trials with proximal policy optimization (PPO)~\cite{ppo} require both hull loads and contact between moving jaws and a hinged handle.
+\begin{table*}[t]
+\caption{Comparison of underwater robotics platforms. An em dash indicates a capability not reported by the cited sources. GPU~batching refers to parallel physics.}
+\label{tab:platforms}\centering\PrintTable\fontsize{8}{9.6}\selectfont
+\setlength{\fboxsep}{0pt}
+% The six widths are shared by every row, including the full-width gray band.
+\newcommand{\RowHeight}{15.4pt}
+\newcommand{\PlatformRow}[6]{\makebox[\textwidth][l]{\hspace{4pt}%
+  \makebox[85pt][l]{#1}\makebox[70pt][l]{#2}\makebox[78pt][l]{#3}%
+  \makebox[69pt][c]{#4}\makebox[61pt][c]{#5}\hspace{6pt}%
+  \parbox[c][\RowHeight][c]{\dimexpr\textwidth-377pt\relax}{\raggedright #6}}}
+\begin{tabular}{@{}l@{}}
+\toprule
+{\renewcommand{\RowHeight}{12.5pt}\bfseries\PlatformRow{Platform}{Physics / contact}{Fluid model}{GPU batching}{ArduSub SITL}{Sensors \& perception}}\\
+\midrule
+\PlatformRow{UUV Simulator~\cite{uuv,uuvdocs}}{Gazebo}{Fossen model}{---}{---}{DVL, camera, imaging sonar}\\
+\PlatformRow{Stonefish~\cite{sf,grimaldi,plugin}}{Bullet collision}{Mesh loads}{---}{ROS~2 plugin}{IMU, DVL, event camera, imaging sonar}\\
+\PlatformRow{HoloOcean~\cite{holo}}{UE4 / PhysX}{Buoyancy, fins}{---}{---}{IMU, DVL, camera, octree sonar}\\
+\PlatformRow{OceanSim~\cite{ocean}}{Isaac Sim}{Fossen (external)}{---}{---}{DVL, GPU RGB, ray-traced sonar}\\
+\specialrule{.36pt}{1.3pt}{0pt}
+\colorbox[gray]{.95}{\bfseries\PlatformRow{UUV-SIM (ours)}{MuJoCo Warp}{Facets, inflow, wakes}{4,096 PPO worlds}{CPU or CUDA}{IMU, DVL, bow RGB, Ping360, ECHO}}\\
+\specialrule{.78pt}{0pt}{0pt}
+\end{tabular}\par
+\vspace{4.5pt}
+\noindent\makebox[\textwidth][l]{\hspace{4pt}\fontsize{7.6}{9}\selectfont Examples include Gazebo worlds in UUV Simulator, Stonefish scenes with optical cameras, OceanSim’s DVL tank twin and eight UUV-SIM maps.}
+\end{table*}
+
+MuJoCo enforces joint constraints and resolves multibody contact. Our fluid model supplies external forces and moments about the dry mass center $G$. Newton's SolverMuJoCo exposes the same solver through MuJoCo Warp on CPU and CUDA~\cite{mj,newton,warp}. In valve trials we replace simple drag with calibrated loads while holding the solver, controller and starts fixed.

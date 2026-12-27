@@ -110,7 +110,8 @@ def build(source, output, *, jobs=2, evaluations=35, device="cpu", **options):
         from tools.vehicle_package import calibrate
         result = calibrate(source, output, info["kind"], jobs, evaluations, device=device, **options)
     result.update(version=1, name=output.name, vehicle=info["name"], source=str(source), kind=info["kind"],
-                  device=device, trials=info["holdout"], notes=info["warnings"], path=str(output))
+                  device=device, replay_engine="newton-mujoco", replay_device="cpu",
+                  trials=info["holdout"], notes=info["warnings"], path=str(output))
     write_json(output / "result.tmp", result)
     (output / "result.tmp").rename(output / "result.json")
     print("Saved", output / "result.json", flush=True)

@@ -41,7 +41,7 @@ def main():
     rtol = float(limits["rtol"])
     atol = np.array([limits["atol"]["force_n"]] * 3 + [limits["atol"]["moment_nm"]] * 3)
     with redirect_stdout(sys.stderr):
-        _, _, _, setup, _, _ = load_plant(["--headless", "--engine", "mujoco", "--profile", args.profile])
+        _, _, _, setup, _, _ = load_plant(["--headless", "--engine", "newton-mujoco", "--profile", args.profile])
         runtime = setup.physics.underwater_wrench_runtime
         hull = WarpVehicleHull(runtime, np.array([0], dtype=np.int32), args.device)
         reaction = wp.zeros(1, dtype=wp.vec3, device=args.device)

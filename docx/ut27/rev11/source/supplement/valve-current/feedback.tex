@@ -1,0 +1,24 @@
+\heading{2}{What lateral feedback changes}
+\lead{One shared correction.}At 5~Hz a proportional--integral (PI) loop reads the clipped lateral error $e$ in metres, target minus actual. It proposes $I'=I+0.2K_i e$ and limits both the integral and the total extra force $K_p e+I$ to $\pm25$~N. Integration pauses when the request exceeds that bound in the error direction, or after motor clipping unless the error unwinds the integral. Every 20~ms the servo rotates the held world-$Y$ request into body axes. The six motors retain their $\pm35$~N limits and 55~ms lag. At 0.40~m/s, drag on the stationary, level hull alone is about 24.4~N. The loop can offset persistent drift, but motor clipping can still limit the force delivered.
+
+\begingroup\setup{1.12}\setlength{\tabcolsep}{5pt}
+\newcolumntype{Q}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\begin{tabular}{Q{33pt}Q{62pt}Q{73pt}Q{61pt}Q{52pt}Q{56pt}Q{\dimexpr\linewidth-407pt\relax}}
+\ttop
+\colh{Rank}&\colh{$K_p$ (N/m)}&\colh{$K_i$ (N/(m\,s))}&\colh{Success}&\colh{Unsafe}&\colh{Timeout}&\colh{Successful time (s)}\\
+\midrule
+\csname @@input\endcsname grid-rows.tex
+\tbot
+\end{tabular}
+\endgroup
+\captext{Table S4.}{Script-only tuning. Each row counts 11 sustained levels including yaw alone, each on 128 starts. Rank by most successes, fewest unsafe outcomes, least summed time on successes, then lower $K_p$ and $K_i$. The shaded gains were frozen for both controllers. Time sums use 2~ms ticks.}
+\sub{Separating approach from post-grasp failure}
+Without PI, all 1,024 assignments per controller at sustained speeds of 0.07~m/s and above failed before alignment. The script had 595 unsafe outcomes and 429 alignment timeouts. PPO90 had 594 and 430. Across all 11 levels, adding PI raised successes from 384 to 1,306 for the script and from 384 to 1,322 for PPO90. Unsafe counts fell to 100 and 84. Both first fell below 90\% success at the sampled 0.35~m/s level. With PI, 18 assignments succeeded only with PPO90 and two only with the script.
+
+During the delayed rise, without PI, the script had 408 unsafe outcomes. PPO90 had 418 plus 18 timeouts during release, hold or retreat. At 0.35 and 0.40~m/s, all delayed-rise trials ended in overload. No ramp trial used PI.
+
+\lead{Why 156 cells reuse 128 starts.}The 44 original cells, 99 tuning cells and 13 additional comparisons reuse the same initial positions. Figure~S6 shows 64 cells, including 11 selected grid rows used once. The other 88 grid rows and four nominal controls complete the 19,968 assignments. Repetition and gain selection on these starts preclude interpreting the totals as independent test observations.
+\sub{Comparison with the interrupted pilot}
+The first run stopped in cell 17 at 0.25~m/s. We rejected the entire cell because the solver exceeded its iteration limit in a slot frozen after a collision. A fresh panel raised the outer ceiling from 40 to 120 and parked only slots already excluded by the task. The rerun cannot isolate either change. The 156 fresh cells completed without numerical rejection. The instrumented run took 603.58~s on one RTX~5080 with 128 parallel worlds. Its peak outer iteration count was 16.
+
+All 16 valid cells from the first run matched the new alignment and purchase counts. All 2,048 paired assignments agreed on success, unsafe status and timeout. Grasp timing differed in 99 cases and terminal duration in 36. One PPO90 failure at 0.20~m/s changed from overload to collision. Both records count 82 unsafe starts at that speed. We counted only the rerun.

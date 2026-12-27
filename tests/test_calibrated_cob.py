@@ -9,7 +9,7 @@ from physics.newton_mujoco_step import _validate_import
 
 def test_calibrated_cob_copied_without_relaxing_mount_checks(simulator):
     sim = simulator("--engine", "newton-mujoco", "--profile", "bluerov2_dfki_calibrated")
-    src, dst = sim.model, sim.steps.step_runtime.mujoco.solver.mj_model
+    src, dst = sim.model, sim.steps.step_runtime.mujoco.imported_model
     idx = src.site("cob_site").id
     assert src.site_pos[idx, 0] != 0.
     np.testing.assert_allclose(src.site_pos[idx], dst.site_pos[idx], atol=2e-6)

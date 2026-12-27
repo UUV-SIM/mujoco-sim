@@ -63,6 +63,11 @@ def reset_odometry(self, *, scene_reset: bool = False) -> None:
     reset_dvl_dead_reckoning(self)
     if scene_reset:
         discard_dvl_scene_velocity(self)
+        mounted = getattr(self, "mounted_sensors", None)
+        if mounted is not None:
+            from .ros2_imu_bar30_sensor_runtime import discard_imu_bar30_scene_samples
+            discard_imu_bar30_scene_samples(self)
+            mounted.reset()
     reset_dvl_device_emulator_report_schedule(self)
     vision = getattr(self, "_vision_sensor_pose_runtime", None)
     if vision is not None:

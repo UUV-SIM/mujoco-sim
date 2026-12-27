@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 
-from physics.engines import ENGINES
+from physics.engines import DEFAULT_ENGINE, ENGINES
 from .cli_common import env_float
 from .env import env_flag
 from sim.contracts.ground_truth import (
@@ -14,11 +14,8 @@ from sim.contracts.ground_truth import (
 
 
 def add_ros2_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--engine", choices=ENGINES, help=(
-        "Default: newton-mujoco for the standard pool with external loads. "
-        "Direct ROS, replay, other scenes and built-in fluid use mujoco. "
-        "Use newton for the legacy semi-implicit solver."
-    ))
+    parser.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE,
+                        help="Use Newton SolverMuJoCo with the selected device")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu",
                         help="Run physics on CPU or on the first visible CUDA device with Newton/MJWarp")
     parser.add_argument("--cuda-graph", action=argparse.BooleanOptionalAction, default=None,

@@ -2,18 +2,18 @@
 
 Examples::
 
-    python -m tools.heavy_stability --engine mujoco --seconds 0.5 --report report.json
+    python -m tools.heavy_stability --engine newton-mujoco --seconds 0.5 --report report.json
     python -m tools.heavy_stability --engine newton-mujoco --device cuda --scenario release
 
 Long duration scenarios are intentionally opt-in with ``--seconds``. This tool
 uses the assembly runtime directly and does not start firmware or network peers.
-Sample contacts are solver counts. Native MuJoCo without a saved contact
-snapshot reports only presence (0 or 1). Contact ticks count all solved steps
+Sample contacts are solver counts. Contact ticks count all solved steps
 with at least one contact.
 """
 from __future__ import annotations
 
 import argparse
+from copy import copy
 import json
 from pathlib import Path
 
@@ -78,9 +78,12 @@ def _channel_pulse(vehicle, channel, sign, *, engine, device, command, seconds):
         start = data.xpos[base].copy()
         for _ in range(steps):
             advance_assembly(runtime, lambda: None)
+        if getattr(runtime.mujoco, "resident_loads", False):
+            motor = copy(motor)
+            runtime.mujoco.plant.motors._read_diagnostics(motor)
         displacement = data.xpos[base] - start
         return {
-            "force_n": float(motor.last_static_force_n.get(channel, 0.)) * float(motor.last_immersion_scale.get(channel, 0.)),
+            "force_n": float(motor.last_static_force_n[channel]) * float(motor.last_immersion_scale[channel]),
             "body_force_n": motor.last_force_body.copy().tolist(),
             "body_site_torque_nm": motor.last_torque_body.copy().tolist(),
             "body_reaction_torque_nm": motor.last_reaction_torque_body.copy().tolist(),
@@ -92,7 +95,7 @@ def _channel_pulse(vehicle, channel, sign, *, engine, device, command, seconds):
         }
 
 
-def channel_audit(vehicle, *, engine="mujoco", device="cpu", command=.8, seconds=.05):
+def channel_audit(vehicle, *, engine="newton-mujoco", device="cpu", command=.8, seconds=.05):
     """Pulse each channel from fresh identical states and inspect force/moment."""
     channels = mapping(Setup(vehicle=vehicle, tool="none"))[2]
     entries = []
@@ -160,8 +163,6 @@ def _scenario(tool, scenario, axis, sign, seconds, engine, device, current):
         steps = int(round(seconds / .0005))
         peaks = np.zeros(6)
         peak_tilt = 0.
-        contact_data = getattr(runtime, "native_contact_data", None)
-        binary_contacts = runtime.mujoco is mujoco and contact_data is None
         samples = []
         settle_time = None
         band_started = None
@@ -169,8 +170,6 @@ def _scenario(tool, scenario, axis, sign, seconds, engine, device, current):
         end_speed = None
         for tick in range(steps):
             sample = tick % 200 == 0 or tick == steps - 1
-            if sample and binary_contacts:
-                before = runtime.contact_counts["contact_steps"]
             advance_assembly(runtime, lambda: None)
             pose = data.xpos[base].copy()
             vel = data.qvel[:6].copy()
@@ -179,8 +178,7 @@ def _scenario(tool, scenario, axis, sign, seconds, engine, device, current):
             peaks[3:] = np.maximum(peaks[3:], np.abs(euler - trim_euler))
             peak_tilt = max(peak_tilt, float(np.rad2deg(np.max(np.abs(euler[:2])))))
             if sample:
-                count = (runtime.contact_counts["contact_steps"] - before if binary_contacts else
-                         solver_contacts(runtime.mujoco, contact_data if contact_data is not None else data))
+                count = solver_contacts(runtime.mujoco, data)
                 samples.append({"time_s": float(data.time), "position_m": pose.tolist(),
                                 "rpy_deg": np.rad2deg(euler).tolist(), "velocity": vel.tolist(),
                                 "contacts": count,
@@ -237,7 +235,7 @@ def run(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--engine", choices=("mujoco", "newton-mujoco"), default="mujoco")
+    parser.add_argument("--engine", choices=("newton-mujoco",), default="newton-mujoco")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--tool", choices=("all", "none", "gripper", "arm"), default="all")
     parser.add_argument("--scenario", choices=("release", "perturb", "tilt"), default="release")

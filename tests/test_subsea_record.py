@@ -93,6 +93,7 @@ def test_recorder_reads_solver_contacts(tmp_path, monkeypatch):
 
     solved = SimpleNamespace(contact=[SimpleNamespace(geom1=1, geom2=2, pos=np.zeros(3), frame=np.eye(3).ravel())])
     mission.plant = Plant(mission.plant.scene)
+    mission.plant.arm.contact_samples = None  # Without Warp samples, read MuJoCo contacts.
     mission.plant.arm.contact_data = solved
     def contact_force(model, data, index, wrench):
         assert data is solved and index == 0

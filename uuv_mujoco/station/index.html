@@ -22,7 +22,7 @@
     <label>Sonar<select id="setupSonar"><option value="off">None</option><option value="echo">ECHO imaging sonar</option><option value="ping360">Ping360</option></select></label>
     <label>DVL<select id="setupDvl"><option value="true">Installed</option><option value="false">None</option></select></label>
     <label>Map<select id="setupWorld"><option value="pool">Pool</option><option value="pipeline">Pipeline</option><option value="farm">Aquaculture</option><option value="harbor">Harbor</option><option value="wind">Offshore wind</option><option value="wreck">Wreck</option><option value="reef">Reef</option><option value="cave">Cave</option></select></label>
-    <label>Solver<select id="setupSolver"><option value="newton-mujoco/cpu">Newton · CPU</option><option value="newton-mujoco/cuda">Newton · CUDA</option><option value="mujoco/cpu">MuJoCo · CPU</option><option value="newton/cpu">Newton stock · CPU</option><option value="legacy/cpu">Legacy · CPU</option></select></label>
+    <label>Device<select id="setupDevice"><option value="cpu">CPU</option><option value="cuda">CUDA</option></select></label>
     <label>Full mission<select id="setupFixture"><option value="survey">Survey</option><option value="lift">Pool lift</option><option value="valve">Pipeline valve</option><option value="inspection">Pipeline inspection</option></select></label>
     <label>Seed<input type="number" id="setupSeed" min="0" max="4294967295" step="1" value="0" required></label>
     <details id="currentSettings" hidden>
@@ -39,6 +39,30 @@
      <label>Rate · Hz<input id="echoHz" type="number" min="0" max="25" step="any" required></label>
     </div>
     <label id="echoRequest" hidden>ECHO tilt<select id="tiltChoice"><option value="5">5° down</option><option value="20">20° down</option></select></label>
+    <details id="mountEditor">
+     <summary>Sensor mounts · <span id="mountCount">Factory</span></summary>
+     <div class="mountActions">
+      <button id="addMount">Add sensor</button><button id="loadMounts">Load JSON</button>
+      <input type="file" id="mountFile" accept=".json,application/json" hidden>
+      <button id="saveMounts">Save JSON</button>
+     </div>
+     <div id="mountFields" hidden>
+      <div class="mountActions">
+       <select id="mountIndex" aria-label="Edit sensor"></select><button id="deleteMount">Delete</button>
+      </div>
+      <label>ID<input id="mountId" autocomplete="off" spellcheck="false"></label>
+      <label>Type<select id="mountKind">
+       <option value="imu">IMU</option><option value="bar30">Bar30</option><option value="dvl">DVL</option>
+       <option value="ping360">Ping360</option><option value="echo">ECHO</option><option value="camera">Camera</option>
+      </select></label>
+      <label>Role<select id="mountRole"><option value="auxiliary">Auxiliary</option><option value="primary">Primary override</option></select></label>
+      <small>Hull position · m (forward, left, up)</small>
+      <div class="setupNumbers" id="mountPosition"></div>
+      <small>Device to hull · unit quaternion</small>
+      <div class="setupNumbers" id="mountRotation"></div>
+     </div>
+     <p id="mountStatus" role="status"></p>
+    </details>
     <label id="jawRequest" hidden>Newton R3<select id="jawChoice"><option value="proxy">Contact proxy</option><option value="precise">Precise jaws</option></select></label>
     <p id="assetRequest"></p>
     <img id="mapPreview" alt="Selected environment preview">
@@ -77,6 +101,11 @@
      <dt>Map</dt><dd id="runMap"></dd>
      <dt>Observer</dt><dd id="runObserver"></dd>
     </dl>
+    <section id="mountReport" hidden>
+     <h3>Mounted sensors</h3>
+     <pre id="mountSamples"></pre>
+     <div id="mountImages"></div>
+    </section>
     <table id="quality"><caption>Sensor reports</caption><thead><tr><th>Source</th><th>Validity</th><th>Age</th><th>Delay</th><th>Lost</th></tr></thead><tbody id="sensorReports"></tbody></table>
     <p>Unknown fields have no current report. Age and delay are in milliseconds. Lost is the reported sample count.</p>
    </div>

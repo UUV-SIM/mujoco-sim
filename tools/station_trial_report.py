@@ -12,7 +12,7 @@ import numpy as np
 
 from tools.step_report import summarize
 
-ENGINES = ("newton-mujoco", "mujoco")
+REPORT_ENGINES = ("newton-mujoco", "mujoco")  # Archived reports may predate migration.
 
 
 def read(path):
@@ -159,7 +159,11 @@ def main():
     args = p.parse_args()
     if args.device == "cpu" and args.cuda_graph:
         p.error("Graph replay requires CUDA")
-    engines = ENGINES if args.device == "cpu" else ("newton-mujoco",)
+    engines = tuple(name for name in REPORT_ENGINES
+                    if (name == "newton-mujoco" or args.device == "cpu")
+                    and any(args.directory.glob(f"{name}-[0-9]*")))
+    if not engines:
+        p.error("No matching station trial directories")
     graph = args.device == "cuda" and args.cuda_graph is not False
     if args.repeats < 1 or args.seconds < 60:
         p.error("Need at least one repeat and 60 seconds")

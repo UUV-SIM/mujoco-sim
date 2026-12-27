@@ -1,0 +1,13 @@
+\heading{1}{Where the valve turn fails}
+The UUV-SIM valve benchmark uses direct thrust and privileged simulation state. The script and the original proximal policy optimization controller frozen at update~90 (PPO90) share an approach rule. At a decision boundary the axial target must be zero and the alignment error at most 2~mm. Sustained cross-flow can block this step before either controller can turn the handle.
+
+\includegraphics[width=\linewidth]{figures/current-pilot.pdf}
+\captext{Fig. S6.}{Strict success on the same 128 tuning starts per speed. Symbols mark assigned speeds. In (a) neither controller aligned at any sampled speed from 0.07 to 0.40~m/s. In (b) both secured every grasp, yet 408 scripted and 436 PPO90 turns subsequently failed. In (c) both use the lateral feedback selected on the script alone. Zero on the speed axis retains yaw. The separate zero-yaw, zero-flow controls all succeeded.}
+\sub{How flow reaches the tool}
+Each start keeps a 120--180~mm axial gap and lateral and vertical offsets of up to 18 and 15~mm around a point 55~mm below the shaft. Rotating the hull by $-8\degc$ or $+8\degc$ about world $Z$ moves the attached gripper without recentering its tip. Each yaw and current sign combination has 32 starts.
+
+At every 2~ms step, each body $b$ (hull or arm link) sees local relative velocity $R_b^\top(\mathbf v_b-\mathbf u)$, where $R_b$ maps body to world, $\mathbf v_b$ is its center-of-mass velocity and $\mathbf u$ is water velocity along world $Y$. The direct task uses linear and quadratic drag, separate from the 59,004-facet replay model. Neither controller observes current. These trials do not test sensor performance.
+
+Full flow starts at reset in (a) and (c). In (b) the speed fraction is $0.1+0.9z^2(3-2z)$, with $z$ equal to elapsed seconds since onset divided by 1.5 and clipped to $[0,1]$. Onset is uniform from 2.5 to 3.5~s, independent of contact. Mean grasp times by cell were 2.62--2.78~s. The rise can overlap grasp and continue into the turn. Early termination can shorten exposure.
+\sub{Strict success and contact safety}
+A secured grasp (purchase) requires at least 0.5~N per finger on opposing faces for 50 consecutive steps by $5\degc$ of rotation. Counting each angle once, we require bilateral contact over at least $76.5\degc$ of the first $85\degc$ with gaps at most 0.10~s from purchase through $85\degc$. For 2~s the unloaded jaws must remain at least 90\% open, the shaft at $90\degc\pm5\degc$ and its speed at most $5\degc$/s. Completion also requires 0.50~m of retreat from the grasp position within 15~s. Illegal loaded contact or a summed normal load above 500~N at any point disqualifies the trial.

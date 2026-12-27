@@ -36,7 +36,7 @@ def test_finite_trace_uses_delivered_a50_and_echo_on_their_own_clocks(tmp_path):
     cfg = Setup(sonar="echo", cad=False).scene_config()
     profile = EchoConfig.live(beams=24, bins=32, elevation_samples=1)
     out = tmp_path / "trace"
-    with open_mission(cfg, engine="mujoco", device="cpu", physics_profile="bluerov2_cfd", echo=profile) as p:
+    with open_mission(cfg, engine="newton-mujoco", device="cpu", physics_profile="bluerov2_cfd", echo=profile) as p:
         mission = Mission(p, profile)
         mission.goal_steps = round(.32/cfg.dt)
         with Recorder(out, save_echo=True) as record:

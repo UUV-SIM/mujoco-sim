@@ -22,7 +22,7 @@ def test_heavy_and_scout_channel_mapping_signs_are_explicit():
 @pytest.mark.parametrize("tool", ["none", "gripper"])
 def test_short_heavy_release_uses_live_cpu_assembly(tool):
     args = argparse.Namespace(tool=tool, scenario="release", axis=0, sign=1,
-                              seconds=.005, engine="mujoco", device="cpu", current=(0., 0., 0.))
+                              seconds=.005, engine="newton-mujoco", device="cpu", current=(0., 0., 0.))
     report = run(args)
     result = report["results"][0]
     assert result["tool"] == tool
@@ -42,7 +42,7 @@ def test_scout_tool_rejection_is_preserved():
 
 def test_tilt_scenario_applies_ten_degree_offset_from_trim():
     args = argparse.Namespace(tool="none", scenario="tilt", axis=4, sign=-1,
-                              seconds=.001, engine="mujoco", device="cpu", current=(0., 0., 0.))
+                              seconds=.001, engine="newton-mujoco", device="cpu", current=(0., 0., 0.))
     result = run(args)["results"][0]
     assert result["checks"]["finite"]
     assert result["initial_rpy_deg"][1] == pytest.approx(-10., abs=.02)
@@ -53,7 +53,7 @@ def test_channel_audit_is_per_thruster_and_checks_scout_and_heavy_rear():
     from tools.heavy_stability import channel_audit
 
     for vehicle in ("heavy", "scout"):
-        result = channel_audit(vehicle, engine="mujoco", device="cpu", command=.8, seconds=.05)
+        result = channel_audit(vehicle, engine="newton-mujoco", device="cpu", command=.8, seconds=.05)
         assert len(result["channels"]) == (8 if vehicle == "heavy" else 3)
         assert all(channel["positive_force_n"] > 0 for channel in result["channels"])
         assert all(channel["negative_force_n"] < 0 for channel in result["channels"])
@@ -86,14 +86,14 @@ def test_named_channel_pulses_move_in_expected_supported_axes():
     assert abs(scout["channels"][2]["positive_motion_body_m"][2]) > 0.
 
 
-@pytest.mark.parametrize("probe", ["release", "pulse", "native"])
+@pytest.mark.parametrize("probe", ["release", "pulse"])
 def test_contact_ticks_include_transient_solver_contacts(monkeypatch, probe):
     from tools import heavy_stability as audit
     from uuv_mujoco.sim.runtime.physics_step_guard import record_contacts
 
     data = SimpleNamespace(ncon=0, time=0., xpos=np.zeros((1, 3)), qpos=np.zeros(7),
                            qvel=np.zeros(6), ctrl=np.zeros(1))
-    driver = audit.mujoco if probe == "native" else SimpleNamespace(contact_data=SimpleNamespace(ncon=0))
+    driver = SimpleNamespace(contact_data=SimpleNamespace(ncon=0))
     model = SimpleNamespace(body=lambda name: SimpleNamespace(id=0), opt=SimpleNamespace(timestep=.0005))
     runtime = SimpleNamespace(model=model, data=data, mujoco=driver, contact_counts={"contact_steps": 0},
                               initial_depth_hold={}, thr_target={})
@@ -116,8 +116,8 @@ def test_contact_ticks_include_transient_solver_contacts(monkeypatch, probe):
         result = audit._channel_pulse("heavy", "ver_rr", 1, engine="newton-mujoco",
                                       device="cpu", command=.8, seconds=.0015)
     else:
-        engine = "mujoco" if probe == "native" else "newton-mujoco"
+        engine = "newton-mujoco"
         result = audit._scenario("none", "release", 0, 1, .0015, engine, "cpu", (0., 0., 0.))
-        assert [row["contacts"] for row in result["samples"]] == [1 if probe == "native" else 3, 0]
+        assert [row["contacts"] for row in result["samples"]] == [3, 0]
         assert not result["checks"]["no_contact"]
     assert result["contact_ticks"] == 2

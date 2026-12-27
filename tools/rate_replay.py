@@ -1,4 +1,4 @@
-"""Offline native/Newton physics-rate comparison, without an FCU or wall pacing.
+"""Offline Newton CPU/CUDA physics-rate comparison, without an FCU or wall pacing.
 
 The test-only model override runs before MjData, physics callbacks and solver
 creation. This deliberately bypasses the deployed minimum-step policy, without
@@ -20,6 +20,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import calibrate_horizons as cal
 from calibrate_horizons import replay, read_trial, sha256
+from physics.engines import ENGINES, require_engine, warp_plant
 
 
 def override_timestep(model, rate_hz):
@@ -54,11 +55,7 @@ def replay_modes(device, engine, graph, rates):
     """Validate requested solver/device combinations before creating outputs."""
     if device not in ("cpu", "cuda"):
         raise ValueError("Choose device cpu or cuda")
-    if engine is not None and engine not in ("mujoco", "newton-mujoco"):
-        raise ValueError("Unsupported replay engine")
-    engines = (engine,) if engine else (("newton-mujoco",) if device == "cuda" else ("mujoco", "newton-mujoco"))
-    if device == "cuda" and engines != ("newton-mujoco",):
-        raise ValueError("CUDA requires newton-mujoco")
+    engines = (require_engine(engine),)
     if device == "cpu" and graph is True:
         raise ValueError("CUDA Graph requires the CUDA device")
     selected = tuple(rates) if rates else (500, 1000, 2000)
@@ -70,18 +67,9 @@ def replay_modes(device, engine, graph, rates):
 def actual_execution(steps, device, graph):
     """Verify the constructed driver matches the requested device and graph."""
     driver = steps.step_runtime.mujoco
-    is_cuda = bool(getattr(driver, "resident_cuda", False))
-    if is_cuda != (device == "cuda"):
-        raise ValueError("Actual physics driver does not match requested device")
-    if is_cuda:
-        plant = driver.plant
-        if (not plant.device.is_cuda or plant.solver.use_mujoco_cpu
-                or plant.data.qpos.device != plant.device or bool(driver.graph) != graph):
-            raise ValueError("CUDA solver or graph differs from the requested configuration")
-        return {"actual_device": str(plant.device), "device_name": str(plant.device.name),
-                "actual_cuda_graph": bool(driver.graph), "solver_backend": "Newton SolverMuJoCo MJWarp"}
-    return {"actual_device": "cpu", "device_name": None, "actual_cuda_graph": False,
-            "solver_backend": "Newton SolverMuJoCo CPU" if hasattr(driver, "solver") else "Native MuJoCo CPU"}
+    plant = warp_plant(driver, device, graph)
+    return {"actual_device": str(plant.device), "device_name": str(plant.device.name),
+            "actual_cuda_graph": bool(driver.graph), "solver_backend": "Newton SolverMuJoCo MJWarp"}
 
 
 def run_window(streams, start, folder, engine, rate, warmup_s, device="cpu", graph=False):
@@ -128,16 +116,21 @@ def run_window(streams, start, folder, engine, rate, warmup_s, device="cpu", gra
                 end_ns = after
             return result
 
-        runtime[4] = SimpleNamespace(run_step=step)
+        runtime[4] = SimpleNamespace(run_step=step, step_runtime=steps.step_runtime)
         return runtime
 
     with patch.object(model_setup, "_apply_timestep_override", timestep), patch.object(replay, "create_runtime", create):
         row = replay._replay(streams, start, folder, "bluerov2_standard", engine)
     if device == "cuda":
-        plant = selected_driver[0].plant
-        observed["cuda_graphs_captured"] = len(plant.graphs)
+        driver = selected_driver[0]
+        if not driver.resident_loads:
+            plant = driver
+            observed["cuda_graphs_captured"] = int(driver.capture is not None)
+        else:
+            plant = driver.plant
+            observed["cuda_graphs_captured"] = len(plant.graphs)
         observed["cuda_physics_steps"] = plant.steps
-        if plant.steps != observed["physics_steps"] or bool(plant.graphs) != graph:
+        if plant.steps != observed["physics_steps"] or bool(observed["cuda_graphs_captured"]) != graph:
             raise RuntimeError("CUDA step count or captured graph state does not match the replay")
     pressure = np.loadtxt(folder / "pressure.csv", delimiter=",", skiprows=1, ndmin=2)
     rates = np.loadtxt(folder / "rates.csv", delimiter=",", skiprows=1, ndmin=2)
@@ -155,8 +148,7 @@ def main():
     parser.add_argument("--regression-trial", choices=cal.EVALUATION, default="7m")
     parser.add_argument("--warmup-s", type=float, default=.5)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
-    parser.add_argument("--engine", choices=("mujoco", "newton-mujoco"), default=None,
-                        help="Default: both CPU engines, or Newton for CUDA")
+    parser.add_argument("--engine", choices=ENGINES, default=None)
     parser.add_argument("--cuda-graph", action=argparse.BooleanOptionalAction, default=None,
                         help="Enable or disable CUDA Graph; defaults on for CUDA")
     parser.add_argument("--rate", type=int, choices=(500, 1000, 2000), action="append",

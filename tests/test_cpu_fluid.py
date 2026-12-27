@@ -60,7 +60,7 @@ else:
 def test_standard_loads_at_waterline_and_across_time_resets(library, monkeypatch, mode, threads):
     monkeypatch.setenv("UUV_FLUID_MODE", "legacy")
     _, initial, _, setup, _, _ = load_plant(
-        ["--headless", "--engine", "mujoco", "--profile", "bluerov2_cad"])
+        ["--headless", "--engine", "newton-mujoco", "--profile", "bluerov2_cad"])
     runtime = setup.physics.underwater_wrench_runtime
     assert runtime.cpu_fluid is None
     hyd = runtime.hydrodynamics

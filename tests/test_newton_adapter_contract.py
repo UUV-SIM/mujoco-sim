@@ -12,6 +12,23 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def test_nonstandard_vertical_gravity_reaches_newton(tmp_path):
+    pytest.importorskip("newton")
+    scene = tmp_path / "gravity.xml"
+    scene.write_text("""<mujoco>
+      <option gravity="0 0 -1.62" timestep="0.001"/>
+      <worldbody><body name="base_link">
+        <freejoint/>
+        <inertial mass="2" pos="0 0 0" diaginertia="1 1 1"/>
+      </body></worldbody>
+    </mujoco>""")
+    model = mj.MjModel.from_xml_path(str(scene))
+    step = NewtonMuJoCoStep(mj, model, scene, proxy=True)
+    data = mj.MjData(model)
+    step.mj_step(model, data)
+    np.testing.assert_allclose(data.qvel[:3], model.opt.gravity * model.opt.timestep)
+
+
 @pytest.fixture
 def synthetic_vehicle(tmp_path):
     pytest.importorskip("newton")
@@ -56,7 +73,7 @@ def test_synthetic_vehicle_matches_single_native_steps(synthetic_vehicle):
 
 def test_import_rejects_actuator_mapping_changes(synthetic_vehicle):
     model, step = synthetic_vehicle
-    converted = step.solver.mj_model
+    converted = step.imported_model
     converted.actuator_trnid[0, 0] = converted.actuator_trnid[1, 0]
     with pytest.raises(ValueError, match="actuator sites"):
         _validate_import(mj, model, converted)
@@ -64,7 +81,7 @@ def test_import_rejects_actuator_mapping_changes(synthetic_vehicle):
 
 def test_import_rejects_changed_root_and_body_orientation(synthetic_vehicle):
     model, step = synthetic_vehicle
-    converted = step.solver.mj_model
+    converted = step.imported_model
     model.jnt_type[0] = mj.mjtJoint.mjJNT_HINGE
     with pytest.raises(ValueError, match="single free-root"):
         _validate_import(mj, model, converted)
@@ -82,56 +99,77 @@ def test_adapter_rejects_generalized_external_force(synthetic_vehicle):
         step.mj_step(model, data)
 
 
-def test_direct_controls_match_upstream_without_repacking_per_step(synthetic_vehicle, monkeypatch):
-    """One control update copies every slot, including zeros after a pulse."""
-    from newton.solvers import SolverMuJoCo
-    import warp as wp
-
+def test_direct_controls_and_com_loads_survive_capture(synthetic_vehicle, monkeypatch):
+    """Clear every command and wrench slot after a pulse, including during replay."""
     model, engine = synthetic_vehicle
-    solver = engine.solver
-    reference = mj.MjData(solver.mj_model)
-    launches = []
-    original = wp.launch
-
-    def observed(*args, **kwargs):
-        launches.append(args[0])
-        return original(*args, **kwargs)
-
-    monkeypatch.setattr(wp, "launch", observed)
-    for scale in (1., 0., -2.):
-        engine.forces[:] = np.arange(engine.forces.size).reshape(engine.forces.shape) * scale
-        engine.control[:] = [.7 * scale, -1.2 * scale]
-        SolverMuJoCo._apply_mjc_control(solver, solver.model, engine.src, engine.ctrl, reference)
-        launches.clear()
-        solver._apply_mjc_control(solver.model, engine.src, engine.ctrl, solver.mj_data)
-        for key in ("ctrl", "xfrc_applied", "qfrc_applied"):
-            np.testing.assert_array_equal(getattr(solver.mj_data, key), getattr(reference, key))
-        assert not launches
-    # A caller using Newton generalized forces must retain the upstream path.
-    engine.ctrl.joint_f.numpy()[0] = 1.
-    solver._apply_mjc_control(solver.model, engine.src, engine.ctrl, solver.mj_data)
-    assert launches
-    assert solver.mj_data.xfrc_applied[1, 0] == 1.
-
-
-def test_site_control_matches_upstream_trajectory(synthetic_vehicle):
-    model, engine = synthetic_vehicle
-    assert engine.solver._direct is not None
-    for key in ("ctrl", "xfrc_applied", "qfrc_applied"):
-        assert not getattr(engine.solver.mj_data, key).any()
-    assert not engine.forces.any() and not engine.control.any()
-    # Copy a complete evolving state, then compare one integration per path.
     data = mj.MjData(model)
-    reference = mj.MjData(model)
-    direct = engine.solver._direct
-    rng = np.random.default_rng(42)
-    for _ in range(64):
-        data.ctrl[:] = rng.normal(size=model.nu)
-        data.xfrc_applied[1:] = rng.normal(size=(model.nbody - 1, 6))
-        mj.mj_copyData(reference, model, data)
-        engine.solver._direct = None
-        engine.mj_step(model, reference)
-        engine.solver._direct = direct
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Native MuJoCo integration is forbidden")
+
+    monkeypatch.setattr(mj, "mj_step", unexpected)
+    assert engine.device.is_cpu and not engine.solver.use_mujoco_cpu
+    assert engine.data is engine.solver.mjw_data
+    for tick, scale in enumerate((1., 0., -2., 0., 3.), 1):
+        data.xfrc_applied[1] = np.arange(6) * scale
+        data.ctrl[:] = [.7 * scale, -1.2 * scale]
         engine.mj_step(model, data)
-        for key in ("qpos", "qvel", "qacc"):
-            np.testing.assert_array_equal(getattr(data, key), getattr(reference, key))
+        assert data.time == pytest.approx(tick * model.opt.timestep)
+        assert engine.data.time.numpy()[0] == pytest.approx(data.time)
+        np.testing.assert_array_equal(engine.data.ctrl.numpy()[0], data.ctrl.astype(np.float32))
+        np.testing.assert_array_equal(engine.data.xfrc_applied.numpy()[0], data.xfrc_applied)
+        assert not engine.data.qfrc_applied.numpy().any()
+    assert engine.capture is not None
+
+
+def test_nonfinite_external_load_stops_before_capture_replay(synthetic_vehicle):
+    model, engine = synthetic_vehicle
+    data = mj.MjData(model)
+    for _ in range(4):
+        engine.mj_step(model, data)
+    data.xfrc_applied[1, 0] = np.nan
+    with pytest.raises(ValueError, match="Nonfinite"):
+        engine.mj_step(model, data)
+    assert engine.steps == 4 and data.time == pytest.approx(4 * model.opt.timestep)
+
+
+def _drift_scene(tmp_path, bodies, integrator):
+    """Free bodies without gravity, the first one driven along x."""
+    pytest.importorskip("newton")
+    scene = tmp_path / "drift.xml"
+    xml = "".join(
+        f'<body name="{"base_link" if i == 0 else "other"}" pos="0 {3 * i} 0"><freejoint/>'
+        f'<site name="s{i}"/><inertial mass="5" pos="0 0 0" diaginertia="1 1 1"/></body>'
+        for i in range(bodies))
+    scene.write_text(
+        f'<mujoco><option gravity="0 0 0" timestep=".002" integrator="{integrator}"/>'
+        f'<worldbody>{xml}</worldbody>'
+        '<actuator><motor site="s0" gear="1 0 0 0 0 0"/></actuator></mujoco>')
+    model = mj.MjModel.from_xml_path(str(scene))
+    return model, NewtonMuJoCoStep(mj, model, scene, composed=True)
+
+
+@pytest.mark.parametrize("bodies", [1, 2])
+def test_host_step_keeps_slow_translation_away_from_origin(tmp_path, bodies):
+    model, step = _drift_scene(tmp_path, bodies, "implicit")
+    data = mj.MjData(model)
+    data.qpos[0::7] = 8.
+    data.qvel[0::6] = .0004
+    mj.mj_forward(model, data)
+    for _ in range(1000):
+        step.mj_step(model, data)
+    np.testing.assert_allclose(data.qpos[0::7] - 8., .0008, rtol=1e-5)
+
+
+def test_host_step_matches_native_rk4_under_constant_force(tmp_path):
+    model, step = _drift_scene(tmp_path, 1, "RK4")
+    assert model.opt.integrator == mj.mjtIntegrator.mjINT_RK4
+    actual, reference = mj.MjData(model), mj.MjData(model)
+    for data in (actual, reference):
+        data.qpos[0] = 8.
+        data.xfrc_applied[1, 0] = 10.
+        mj.mj_forward(model, data)
+    for _ in range(1000):
+        mj.mj_step(model, reference)
+        step.mj_step(model, actual)
+    np.testing.assert_allclose(actual.qpos[:3], reference.qpos[:3], rtol=0, atol=1e-4)

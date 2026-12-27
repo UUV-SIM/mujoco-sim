@@ -6,7 +6,7 @@ import mujoco
 from .ros2_dvl_beam_geometry import dvl_beam_geometry_from_mujoco
 from .ros2_publish_state import _forward_dvl_device_deliveries
 from .sensor_snapshot import _advance_a50
-from .zenoh_sensors import _Observation, measurements
+from .zenoh_sensors import _Observation, _measurement_rows
 
 
 class ObservationPhases:
@@ -45,7 +45,9 @@ class ObservationPhases:
     def _deliver_measurements(self, state):
         if self.owner._dvl_device_emulator_enabled:
             _forward_dvl_device_deliveries(self.owner)
-        for stream, payload in measurements(self.owner, state):
+        for stream, payload, sample in _measurement_rows(self.owner, state):
+            if getattr(self.wire, "mounted", None) is not None:
+                self.wire.mounted.delivered(stream, payload, sample)
             self.wire._send(stream, payload)
 
     def run(self, mask):

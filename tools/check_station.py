@@ -73,7 +73,11 @@ def _check_physics_ready(log, engine, device, graph):
     marker = (f"[physics] CUDA ready device=cuda:0 graph={int(graph)}" if device == "cuda"
               else f"[physics] engine={engine} ")
     lines = log.splitlines()
-    ready = marker in lines if device == "cuda" else any(line.startswith(marker) for line in lines)
+    if device == "cuda":
+        host_marker = f"[physics] Newton SolverMuJoCo CUDA ready device=cuda:0 graph={int(graph)} loads=host "
+        ready = marker in lines or any(line.startswith(host_marker) for line in lines)
+    else:
+        ready = any(line.startswith(marker) for line in lines)
     require(ready, f"Missing physics readiness marker: {marker}")
 
 

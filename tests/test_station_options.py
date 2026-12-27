@@ -71,7 +71,7 @@ def test_recorded_profile_rate_and_solved_grip(tmp_path):
 
     profile = EchoConfig(range_m=42., hz=3., mode="far", beams=8, bins=16, elevation_samples=1)
     cfg = Setup(tool="gripper", sonar="echo", cad=False).scene_config()
-    s = Session(cfg, profile, engine="mujoco")
+    s = Session(cfg, profile, engine="newton-mujoco")
     try:
         finger = s.model.geom("jaw_left_finger").id
         s.arm.contact_samples = lambda: iter([(finger, 0, None, None, 3.), (0, 1, None, None, 7.)])

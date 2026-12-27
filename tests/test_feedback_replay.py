@@ -40,3 +40,14 @@ def test_load_file_rejects_missing_or_nonfinite_data(tmp_path):
     path.write_text(path.read_text().replace('1 2 3 4 5 6', 'nan 2 3 4 5 6'))
     with pytest.raises(ValueError, match='feedback inputs'):
         read(path)
+
+
+def test_proxy_reports_keep_historical_reference_identity():
+    from tools.wrench_replay.score import reference_identity
+
+    assert reference_identity({"native_sha256": "old"}) == (
+        "native", "native_sha256", "rmse_against_native_proxy")
+    assert reference_identity({"engine": "newton-mujoco", "device": "cpu"}) == (
+        "newton-cpu", "reference_sha256", "rmse_against_newton_cpu_proxy")
+    with pytest.raises(ValueError, match="Unknown proxy"):
+        reference_identity({"engine": "other", "native_sha256": "old"})

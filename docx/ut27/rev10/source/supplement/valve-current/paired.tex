@@ -1,0 +1,30 @@
+\heading{4}{How the comparisons are paired}
+\lead{Fixed validation.}At initialization and every 20 updates through 220, we evaluated deterministic actions on the same 128 new starts per condition. Each pass covered 13 speeds with yaw and three zero-yaw checks at 0, 0.350 and 0.400~m/s. The first 2,048 slots used the residual actor. The other 2,048 ran PPO90 with PI and zero correction from matched resets, outside checkpoint scoring. See Table~S8 for the fixed comparison.
+
+Eligibility required at least 122 successes out of 128 separately at nominal, yaw-only zero and each positive yawed speed through 0.250~m/s. All 33 trained checkpoints evaluated for selection met this rule. We ranked them within each run by higher-speed successes, then fewer unsafe outcomes there, then the lower update number. Initialization was ineligible. We froze all three choices together before testing on fresh starts.
+\sub{Held-out design and fixed comparisons}
+\begingroup\setup{1.2}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+\ttop
+\colh{Set}&\colh{Sustained speed (m/s)}&\colh{Role}\\
+\midrule
+Zero&0&Yaw alone or nominal\\
+Lower&0.030, 0.050, 0.070, 0.100, 0.150, 0.200, 0.250&Approach and retention\\
+Higher&0.300, 0.325, 0.350, 0.375, 0.400&Primary comparison\\
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S6.}{The test used all 13 magnitudes in each yaw regime. The broad comparison includes the ten positive speeds from the pilot, omitting 0.325 and 0.375~m/s. Those two speeds occur in validation and testing, outside optimization.}
+
+The test used four blocks of 128 fresh starts, each with 32 assignments per combination of current sign and initial yaw ($\pm8\degc$). Each start kept its position, solver slot and assigned signs across speeds and controllers. A secondary evaluation reset yaw to zero on those same 512 starts. The flow began at reset. The delayed ramp was confined to the pilot.
+
+The four references are the original script, unchanged PPO90 (descriptive), script with PI and PPO90 with PI. Three residual policies enter with equal weight. Differences from unchanged controls include the PI contribution. The two primary contrasts use the PI references at the five higher speeds with yaw. The broad script comparison spans the ten original nonzero speeds. Seven controllers, 13 speeds and two yaw regimes yielded 93,184 assignments on 512 matched starts. Tables~S12--S18 report the results.
+\sub{Paired differences and uncertainty}
+Let $S_{ijr}$ denote strict success for start $i$, level $j$ and residual policy $r$, and $B_{ij}$ success for a fixed reference in the same yaw regime. For a set of levels $L$, the difference in percentage points is
+\[
+ \Delta_L=\frac{100}{512\,|L|}\sum_{i=1}^{512}\sum_{j\in L}
+ \left(\frac{1}{3}\sum_{r=1}^{3} S_{ijr}-B_{ij}\right).
+\]
+We resampled starts within the original sign and yaw strata, preserving every controller, speed and yaw control within each draw. All contrasts used the same 20,000 bootstrap draws with linearly interpolated 2.5th and 97.5th percentiles. The three seed estimates and their range describe training variability. Intervals condition on the trained policies and are pointwise across levels, without multiplicity adjustment.
+
+\lead{Safety accounting.}Every assigned outcome stays in the denominator. We count the union of collision and overload histories once per episode and record terminal cause separately. A simultaneous overload takes precedence. The solver retains the full 10-tick block containing the hazard. Only then can an excluded slot return to a contact-free reset pose while its peers finish. Numerical checks remain active. We retain timeouts, stage reached, clipping and exposure through each last valid tick.

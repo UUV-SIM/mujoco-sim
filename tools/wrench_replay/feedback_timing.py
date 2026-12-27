@@ -50,7 +50,12 @@ def aggregate(baseline, trials, monitor):
     reference = json.loads((baseline / "results.json").read_text())
     inputs = reference["input"]
     inputs.pop("timestamp_utc")
-    engines = ("native", "stonefish", "gazebo", "isaac")
+    if __package__:
+        from .score import reference_identity
+    else:
+        from score import reference_identity
+    stem, _, metric = reference_identity(inputs)
+    engines = (stem, "stonefish", "gazebo", "isaac")
     files = ["loads.txt", "motors.csv", *(f"{e}.txt" for e in engines)]
     digests = {f: hashlib.sha256((baseline / f).read_bytes()).hexdigest() for f in files}
     if len(set(d.resolve() for d in [baseline, *trials])) != 1 + len(trials) or len(trials) < 3:
@@ -78,7 +83,7 @@ def aggregate(baseline, trials, monitor):
                     stat["sampled_process_max_" + key] = max(values, default=None)
             row[engine] = stat
         runs.append(row)
-    return dict(inputs=inputs, sha256=digests, rmse=reference["rmse_against_native_proxy"],
+    return dict(inputs=inputs, sha256=digests, rmse=reference[metric],
                 runs=runs, comparable_full_platforms=False)
 
 

@@ -1,0 +1,241 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="179.916667mm" height="94.191667mm" viewBox="0 0 510 267" stroke-linejoin="round">
+  <title>Sustained and delayed world-Y current | Tuning pilot with frozen PPO90</title>
+  <rect width="510" height="267" fill="#FFFFFF" />
+  <text x="4" y="10.8" font-size="8.7" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#171D23">Strict success (%)</text>
+  <rect x="110.35" y="5.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" />
+  <text x="120" y="10.6" font-size="8.35" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Scripted</text>
+  <circle cx="193" cy="8" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" />
+  <text x="200" y="10.6" font-size="8.35" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Frozen PPO90</text>
+  <text x="506" y="10.6" font-size="8.2" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#444C55">Pilot trials with the original policies</text>
+  <line x1="4" y1="16" x2="506" y2="16" stroke="#89949D" stroke-width="0.47" />
+  <text x="4" y="29" font-size="9.4" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#171D23">(a)  Sustained current</text>
+  <text x="4" y="40" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#444C55">Full speed from reset, original controls</text>
+  <text x="17" y="133.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">0</text>
+  <line x1="20.2" y1="131" x2="164.8" y2="131" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="17" y="114.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">25</text>
+  <line x1="20.2" y1="112" x2="164.8" y2="112" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="17" y="95.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">50</text>
+  <line x1="20.2" y1="93" x2="164.8" y2="93" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="17" y="76.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">75</text>
+  <line x1="20.2" y1="74" x2="164.8" y2="74" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="17" y="57.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">100</text>
+  <line x1="20.2" y1="55" x2="164.8" y2="55" stroke="#CBD2D8" stroke-width="0.38" />
+  <line x1="20.2" y1="49" x2="20.2" y2="137" stroke="#444C55" stroke-width="0.5" />
+  <line x1="20.2" y1="137" x2="164.8" y2="137" stroke="#444C55" stroke-width="0.5" />
+  <line x1="25" y1="137" x2="25" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="25" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0</text>
+  <line x1="35.125" y1="137" x2="35.125" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="41.875" y1="137" x2="41.875" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="41.875" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.05</text>
+  <line x1="48.625" y1="137" x2="48.625" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="58.75" y1="137" x2="58.75" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="58.75" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.10</text>
+  <line x1="75.625" y1="137" x2="75.625" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="92.5" y1="137" x2="92.5" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="92.5" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.20</text>
+  <line x1="109.375" y1="137" x2="109.375" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="126.25" y1="137" x2="126.25" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="126.25" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.30</text>
+  <line x1="143.125" y1="137" x2="143.125" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="160" y1="137" x2="160" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="160" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.40</text>
+  <rect x="22.35" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-00-script-0-0" />
+  <rect x="32.475" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-03-script-0-0" />
+  <rect x="39.225" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-05-script-0-0" />
+  <rect x="45.975" y="128.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-07-script-0-0" />
+  <rect x="56.1" y="128.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-10-script-0-0" />
+  <rect x="72.975" y="128.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-15-script-0-0" />
+  <rect x="89.85" y="128.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-20-script-0-0" />
+  <rect x="106.725" y="128.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-25-script-0-0" />
+  <rect x="123.6" y="128.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-30-script-0-0" />
+  <rect x="140.475" y="128.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-35-script-0-0" />
+  <rect x="157.35" y="128.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-constant-40-script-0-0" />
+  <circle cx="25" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-00-parent-0-0" />
+  <circle cx="35.125" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-03-parent-0-0" />
+  <circle cx="41.875" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-05-parent-0-0" />
+  <circle cx="48.625" cy="131" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-07-parent-0-0" />
+  <circle cx="58.75" cy="131" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-10-parent-0-0" />
+  <circle cx="75.625" cy="131" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-15-parent-0-0" />
+  <circle cx="92.5" cy="131" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-20-parent-0-0" />
+  <circle cx="109.375" cy="131" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-25-parent-0-0" />
+  <circle cx="126.25" cy="131" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-30-parent-0-0" />
+  <circle cx="143.125" cy="131" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-35-parent-0-0" />
+  <circle cx="160" cy="131" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-constant-40-parent-0-0" />
+  <line x1="4" y1="169" x2="166" y2="169" stroke="#444C55" stroke-width="0.58" />
+  <text x="4" y="179" font-size="8.1" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Assignments</text>
+  <text x="121" y="179" font-size="8.1" font-weight="bold" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">Scripted</text>
+  <text x="164" y="179" font-size="8.1" font-weight="bold" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">PPO90</text>
+  <line x1="4" y1="183" x2="166" y2="183" stroke="#7E8891" stroke-width="0.42" />
+  <text x="4" y="193" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Total</text>
+  <text x="121" y="193" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,408</text>
+  <text x="164" y="193" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,408</text>
+  <text x="4" y="204" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Aligned</text>
+  <text x="121" y="204" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">384</text>
+  <text x="164" y="204" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">384</text>
+  <text x="4" y="215" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Grasp secured</text>
+  <text x="121" y="215" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">384</text>
+  <text x="164" y="215" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">384</text>
+  <text x="4" y="226" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Strict success</text>
+  <text x="121" y="226" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">384</text>
+  <text x="164" y="226" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">384</text>
+  <text x="4" y="237" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Failed after grasp</text>
+  <text x="121" y="237" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">0</text>
+  <text x="164" y="237" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">0</text>
+  <line x1="4" y1="242" x2="166" y2="242" stroke="#444C55" stroke-width="0.58" />
+  <text x="174" y="29" font-size="9.4" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#171D23">(b)  Delayed increase</text>
+  <text x="174" y="40" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#444C55">10% at reset, then a smooth 1.5 s rise</text>
+  <text x="187" y="133.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">0</text>
+  <line x1="190.2" y1="131" x2="334.8" y2="131" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="187" y="114.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">25</text>
+  <line x1="190.2" y1="112" x2="334.8" y2="112" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="187" y="95.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">50</text>
+  <line x1="190.2" y1="93" x2="334.8" y2="93" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="187" y="76.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">75</text>
+  <line x1="190.2" y1="74" x2="334.8" y2="74" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="187" y="57.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">100</text>
+  <line x1="190.2" y1="55" x2="334.8" y2="55" stroke="#CBD2D8" stroke-width="0.38" />
+  <line x1="190.2" y1="49" x2="190.2" y2="137" stroke="#444C55" stroke-width="0.5" />
+  <line x1="190.2" y1="137" x2="334.8" y2="137" stroke="#444C55" stroke-width="0.5" />
+  <text x="195" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0</text>
+  <line x1="205.125" y1="137" x2="205.125" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="211.875" y1="137" x2="211.875" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="211.875" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.05</text>
+  <line x1="218.625" y1="137" x2="218.625" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="228.75" y1="137" x2="228.75" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="228.75" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.10</text>
+  <line x1="245.625" y1="137" x2="245.625" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="262.5" y1="137" x2="262.5" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="262.5" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.20</text>
+  <line x1="279.375" y1="137" x2="279.375" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="296.25" y1="137" x2="296.25" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="296.25" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.30</text>
+  <line x1="313.125" y1="137" x2="313.125" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="330" y1="137" x2="330" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="330" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.40</text>
+  <rect x="202.475" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-ramp-03-script-0-0" />
+  <rect x="209.225" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-ramp-05-script-0-0" />
+  <rect x="215.975" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-ramp-07-script-0-0" />
+  <rect x="226.1" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-ramp-10-script-0-0" />
+  <rect x="242.975" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-ramp-15-script-0-0" />
+  <rect x="259.85" y="52.94375" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-ramp-20-script-0-0" />
+  <rect x="276.725" y="89.1625" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-ramp-25-script-0-0" />
+  <rect x="293.6" y="105.19375" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-ramp-30-script-0-0" />
+  <rect x="310.475" y="128.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-ramp-35-script-0-0" />
+  <rect x="327.35" y="128.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="screen-ramp-40-script-0-0" />
+  <circle cx="205.125" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-ramp-03-parent-0-0" />
+  <circle cx="211.875" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-ramp-05-parent-0-0" />
+  <circle cx="218.625" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-ramp-07-parent-0-0" />
+  <circle cx="228.75" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-ramp-10-parent-0-0" />
+  <circle cx="245.625" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-ramp-15-parent-0-0" />
+  <circle cx="262.5" cy="72.21875" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-ramp-20-parent-0-0" />
+  <circle cx="279.375" cy="95.375" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-ramp-25-parent-0-0" />
+  <circle cx="296.25" cy="104.28125" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-ramp-30-parent-0-0" />
+  <circle cx="313.125" cy="131" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-ramp-35-parent-0-0" />
+  <circle cx="330" cy="131" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="screen-ramp-40-parent-0-0" />
+  <line x1="174" y1="169" x2="336" y2="169" stroke="#444C55" stroke-width="0.58" />
+  <text x="174" y="179" font-size="8.1" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Assignments</text>
+  <text x="291" y="179" font-size="8.1" font-weight="bold" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">Scripted</text>
+  <text x="334" y="179" font-size="8.1" font-weight="bold" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">PPO90</text>
+  <line x1="174" y1="183" x2="336" y2="183" stroke="#7E8891" stroke-width="0.42" />
+  <text x="174" y="193" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Total</text>
+  <text x="291" y="193" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,280</text>
+  <text x="334" y="193" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,280</text>
+  <text x="174" y="204" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Aligned</text>
+  <text x="291" y="204" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,280</text>
+  <text x="334" y="204" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,280</text>
+  <text x="174" y="215" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Grasp secured</text>
+  <text x="291" y="215" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,280</text>
+  <text x="334" y="215" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,280</text>
+  <text x="174" y="226" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Strict success</text>
+  <text x="291" y="226" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">872</text>
+  <text x="334" y="226" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">844</text>
+  <text x="174" y="237" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Failed after grasp</text>
+  <text x="291" y="237" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">408</text>
+  <text x="334" y="237" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">436</text>
+  <line x1="174" y1="242" x2="336" y2="242" stroke="#444C55" stroke-width="0.58" />
+  <text x="344" y="29" font-size="9.4" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#171D23">(c)  Sustained current with PI</text>
+  <text x="344" y="40" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#444C55">Full speed from reset, identical PI gains</text>
+  <text x="357" y="133.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">0</text>
+  <line x1="360.2" y1="131" x2="504.8" y2="131" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="357" y="114.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">25</text>
+  <line x1="360.2" y1="112" x2="504.8" y2="112" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="357" y="95.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">50</text>
+  <line x1="360.2" y1="93" x2="504.8" y2="93" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="357" y="76.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">75</text>
+  <line x1="360.2" y1="74" x2="504.8" y2="74" stroke="#CBD2D8" stroke-width="0.38" />
+  <text x="357" y="57.6" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">100</text>
+  <line x1="360.2" y1="55" x2="504.8" y2="55" stroke="#CBD2D8" stroke-width="0.38" />
+  <line x1="360.2" y1="49" x2="360.2" y2="137" stroke="#444C55" stroke-width="0.5" />
+  <line x1="360.2" y1="137" x2="504.8" y2="137" stroke="#444C55" stroke-width="0.5" />
+  <line x1="365" y1="137" x2="365" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="365" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0</text>
+  <line x1="375.125" y1="137" x2="375.125" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="381.875" y1="137" x2="381.875" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="381.875" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.05</text>
+  <line x1="388.625" y1="137" x2="388.625" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="398.75" y1="137" x2="398.75" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="398.75" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.10</text>
+  <line x1="415.625" y1="137" x2="415.625" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="432.5" y1="137" x2="432.5" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="432.5" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.20</text>
+  <line x1="449.375" y1="137" x2="449.375" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="466.25" y1="137" x2="466.25" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="466.25" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.30</text>
+  <line x1="483.125" y1="137" x2="483.125" y2="138.7" stroke="#444C55" stroke-width="0.48" />
+  <line x1="500" y1="137" x2="500" y2="139.6" stroke="#444C55" stroke-width="0.48" />
+  <text x="500" y="148" font-size="8" font-weight="normal" text-anchor="middle" font-family="Times New Roman,Times,serif" fill="#222B33">0.40</text>
+  <rect x="362.35" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-00-script-250-700" />
+  <rect x="372.475" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-03-script-250-700" />
+  <rect x="379.225" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-05-script-250-700" />
+  <rect x="385.975" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-07-script-250-700" />
+  <rect x="396.1" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-10-script-250-700" />
+  <rect x="412.975" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-15-script-250-700" />
+  <rect x="429.85" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-20-script-250-700" />
+  <rect x="446.725" y="52.35" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-25-script-250-700" />
+  <rect x="463.6" y="53.5375" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-30-script-250-700" />
+  <rect x="480.475" y="71.94375" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-35-script-250-700" />
+  <rect x="497.35" y="92.13125" width="5.3" height="5.3" stroke="#B2430A" stroke-width="0.88" fill="none" data-source="grid-constant-40-script-250-700" />
+  <circle cx="365" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-00-parent-250-700" />
+  <circle cx="375.125" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-03-parent-250-700" />
+  <circle cx="381.875" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-05-parent-250-700" />
+  <circle cx="388.625" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-07-parent-250-700" />
+  <circle cx="398.75" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-10-parent-250-700" />
+  <circle cx="415.625" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-15-parent-250-700" />
+  <circle cx="432.5" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-20-parent-250-700" />
+  <circle cx="449.375" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-25-parent-250-700" />
+  <circle cx="466.25" cy="55" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-30-parent-250-700" />
+  <circle cx="483.125" cy="72.8125" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-35-parent-250-700" />
+  <circle cx="500" cy="88.25" r="1.68" fill="#005590" stroke="#FFFFFF" stroke-width="0.27" data-source="pi-constant-40-parent-250-700" />
+  <line x1="344" y1="169" x2="506" y2="169" stroke="#444C55" stroke-width="0.58" />
+  <text x="344" y="179" font-size="8.1" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Assignments</text>
+  <text x="461" y="179" font-size="8.1" font-weight="bold" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">Scripted</text>
+  <text x="504" y="179" font-size="8.1" font-weight="bold" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">PPO90</text>
+  <line x1="344" y1="183" x2="506" y2="183" stroke="#7E8891" stroke-width="0.42" />
+  <text x="344" y="193" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Total</text>
+  <text x="461" y="193" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,408</text>
+  <text x="504" y="193" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,408</text>
+  <text x="344" y="204" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Aligned</text>
+  <text x="461" y="204" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,312</text>
+  <text x="504" y="204" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,324</text>
+  <text x="344" y="215" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Grasp secured</text>
+  <text x="461" y="215" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,312</text>
+  <text x="504" y="215" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,324</text>
+  <text x="344" y="226" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Strict success</text>
+  <text x="461" y="226" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,306</text>
+  <text x="504" y="226" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">1,322</text>
+  <text x="344" y="237" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Failed after grasp</text>
+  <text x="461" y="237" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">6</text>
+  <text x="504" y="237" font-size="8" font-weight="normal" text-anchor="end" font-family="Times New Roman,Times,serif" fill="#222B33">2</text>
+  <line x1="344" y1="242" x2="506" y2="242" stroke="#444C55" stroke-width="0.58" />
+  <text x="168.315503" y="162" font-size="8.7" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#171D23">Assigned plateau of world-Y current |U</text>
+  <text x="314.999292" y="164" font-size="6.5" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#171D23">y</text>
+  <text x="318.749292" y="162" font-size="8.7" font-weight="bold" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#171D23">| (m/s)</text>
+  <text x="4" y="252" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">Original position jitter. Each level reuses 128 starts crossing ±8° yaw with current sign (32 per combination). Zero current retains yaw.</text>
+  <text x="4" y="263" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">The ramp onset is uniform from 2.5 to 3.5 s. Tuning on Scripted alone selected</text>
+  <text x="258.713281" y="263" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">K</text>
+  <text x="264.990625" y="264.8" font-size="6.08" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">p</text>
+  <text x="270.280625" y="263" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">= 250 N/m and</text>
+  <text x="320.665781" y="263" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">K</text>
+  <text x="326.943125" y="264.8" font-size="6.08" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">i</text>
+  <text x="330.882344" y="263" font-size="8" font-weight="normal" text-anchor="start" font-family="Times New Roman,Times,serif" fill="#222B33">= 700 N/(m s). No adaptive training.</text>
+</svg>

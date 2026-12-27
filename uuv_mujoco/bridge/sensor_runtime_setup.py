@@ -55,7 +55,8 @@ def initialize_sensor_runtime(
             ),
         )
         ros2_bridge_runtime_setup.configure_command_runtime_state(bridge)
-        bridge._use_rigid_sensors = attach is None
+        # SolverMuJoCo scenes can omit MJCF sensor channels, including with ROS attached.
+        bridge._use_rigid_sensors = attach is None or bridge.model.nsensor == 0
         ros2_bridge_runtime_setup.configure_bridge_contracts(bridge, ros_adapter=attach is not None)
         ros2_bridge_sensor_setup.configure_mujoco_sensor_runtime(
             bridge,
@@ -69,7 +70,7 @@ def initialize_sensor_runtime(
             bridge._dvl_sensor_enabled = False
             bridge._dvl_sensor_new_deliveries = ()
 
-        if attach is None:
+        if bridge._use_rigid_sensors:
             bridge.sensor_input = FreeJointInput(bridge)
         bridge._sitl_transport = (
             ros2_sitl_transport_setup.create_sitl_transport_if_enabled(

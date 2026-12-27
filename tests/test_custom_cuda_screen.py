@@ -48,7 +48,7 @@ def test_cuda_matches_reduced_model(count):
 
 
 def test_cuda_screen_builds_imported_vehicle(tmp_path):
-    """Exercise the real ROS bag importer, GPU screen and native holdout replay."""
+    """Exercise the real ROS bag importer, GPU screen and Newton CPU holdout replay."""
     if not wp.is_cuda_available():
         pytest.skip('CUDA device unavailable')
     import json
@@ -75,5 +75,7 @@ def test_cuda_screen_builds_imported_vehicle(tmp_path):
     assert len(screen['selected']) == 2
     assert all(label in report['fit']['native_selection']['candidates'] for label in screen['selected'])
     assert report['fit']['native_selection']['training_only']
+    assert report['fit']['native_selection']['engine'] == 'newton-mujoco'
+    assert report['fit']['native_selection']['device'] == 'cpu'
     assert all(set(v['trials']) == {'pulse'} for v in report['fit']['native_selection']['candidates'].values())
     assert report['trials']['turn']['split'] == 'holdout'

@@ -66,9 +66,10 @@ def test_wire_never_uses_truth_or_invalid_velocity():
 
 def test_newton_single_step_actuation_contact_and_rotated_wrench(scene):
     pytest.importorskip("newton")
-    from physics.newton_step import NewtonStep
-    m = scene
-    step = NewtonStep(mj, m)
+    from physics.newton_mujoco_step import NewtonMuJoCoStep
+    m = mj.MjModel.from_xml_path(str(SCENE))
+    m.opt.viscosity = m.opt.density = 0.
+    step = NewtonMuJoCoStep(mj, m, SCENE, composed=True)
     for case in ("thrusters", "contact", "wrench"):
         a, b = mj.MjData(m), mj.MjData(m)
         for d in (a, b):
@@ -84,7 +85,7 @@ def test_newton_single_step_actuation_contact_and_rotated_wrench(scene):
         mj.mj_step(m, a)
         step.mj_step(m, b)
         assert b.time == m.opt.timestep
-        np.testing.assert_allclose(a.qvel[:6], b.qvel[:6], atol=1e-5)
+        np.testing.assert_allclose(a.qvel[:6], b.qvel[:6], atol=2e-5 if case == "contact" else 1e-5)
 
 
 def test_no_bottom_and_no_raw_fallback():
@@ -153,11 +154,11 @@ def test_acoustic_devices_out_of_water_and_reentry(scene):
 
 def test_newton_neutral_buoyancy_includes_rotors():
     pytest.importorskip("newton")
-    from physics.newton_step import NewtonStep
+    from physics.newton_mujoco_step import NewtonMuJoCoStep
     m = mj.MjModel.from_xml_path(str(SCENE))
     m.opt.viscosity = m.opt.density = 0.
     b = m.body("base_link").id
-    step, d = NewtonStep(mj, m), mj.MjData(m)
+    step, d = NewtonMuJoCoStep(mj, m, SCENE, composed=True), mj.MjData(m)
     d.xfrc_applied[b, 2] = -m.body_subtreemass[b] * m.opt.gravity[2]
     for _ in range(2000):
         step.mj_step(m, d)

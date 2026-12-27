@@ -62,7 +62,7 @@ def _albedo(family):
             return np.asarray(image, np.float32) / 255.
 
 
-def _surface_light(rgb, depth, labels, model, position, rotation, vfov, stamp):
+def _surface_light(rgb, depth, labels, model, position, rotation, vfov, stamp, surface_z_m):
     """Project texture and a shallow-water light pattern onto visible surfaces.
 
     This is a display approximation. No sensor bytes, material IDs or rays
@@ -72,7 +72,8 @@ def _surface_light(rgb, depth, labels, model, position, rotation, vfov, stamp):
 
     h, w = depth.shape
     focal = .5 * h / math.tan(math.radians(vfov) / 2)
-    valid = (labels[:, :, 1] == mujoco.mjtObj.mjOBJ_GEOM) & (depth < 30.)
+    # Comparing against the pybind enum itself invokes Python per pixel.
+    valid = (labels[:, :, 1] == int(mujoco.mjtObj.mjOBJ_GEOM)) & (depth < 30.)
     row, col = np.nonzero(valid)
     if not len(row):
         return rgb
@@ -80,12 +81,14 @@ def _surface_light(rgb, depth, labels, model, position, rotation, vfov, stamp):
     distance = depth[row, col]
     rays = np.column_stack(((col-(w-1)*.5)/focal, ((h-1)*.5-row)/focal, -np.ones(len(row))))
     x, y, z = (position + (rays * distance[:, None]) @ rotation.T).T
+    # Anchor the material lookup below to world Z even as the water rises.
+    submerged_depth = surface_z_m - z
     # Project moving light only to static surfaces under water. The pattern
     # stays fixed in world coordinates as the camera moves.
-    static = (model.geom_bodyid[ids] == 0) & (z < 0)
+    static = (model.geom_bodyid[ids] == 0) & (submerged_depth > 0)
     shade = rgb[row, col].astype(np.float32)
     crest = np.sin(x*8.1 + y*3.2 + np.sin(5*y+stamp*.7)) + np.cos(y*7.3-x*2.5-stamp*.4)
-    gain = 1 + (.38 * np.exp(-12*crest**2)-.055)*np.exp(np.minimum(z, 0)*.18)
+    gain = 1 + (.38 * np.exp(-12*crest**2)-.055)*np.exp(-np.maximum(submerged_depth, 0)*.18)
     shade[static] *= gain[static, None]
     for i in np.unique(ids[static]):
         name = model.geom(int(i)).name
@@ -115,9 +118,11 @@ class OpticalView:
     The comparison cameras are virtual. Mounted cameras come from MJCF.
     """
 
-    def __init__(self, model, width=640, height=360):
+    def __init__(self, model, width=640, height=360, *, mounted_names=()):
         self.reference = comparison_camera(width, height)
         self.model = model
+        self.mounted_names = frozenset(mounted_names).union(
+            ("subsea_cam", "stereo_left", "stereo_right", "jaw_cam", "tool_cam"))
         self.pool = pool_from_model(model)
         self.base = model.body("base_link").id
         self.renderer = mujoco.Renderer(model, height=height, width=width)
@@ -166,7 +171,7 @@ class OpticalView:
                     light.dir[:] = -rotation[:, 2]
         else:
             index = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_CAMERA, name)
-            if index < 0 or name not in {"subsea_cam", "stereo_left", "stereo_right", "jaw_cam", "tool_cam"}:
+            if index < 0 or name not in self.mounted_names:
                 raise ValueError(f"Unknown mounted camera {name!r}")
             self.renderer.update_scene(data, camera=name, scene_option=self.option)
             position = data.cam_xpos[index]
@@ -183,7 +188,8 @@ class OpticalView:
                     position_world_m=position.tolist(), rotation_world_from_camera=rotation.tolist())
         return spec, position, rotation
 
-    def capture(self, data, name, *, water="coastal", lamps=True, shadows=True, wet=True, materials=True):
+    def capture(self, data, name, *, water="coastal", lamps=True, shadows=True, wet=True, materials=True,
+                surface_z_m=0.):
         """Capture co-registered RGB, metric axial depth and optional optical display."""
         from .optics import underwater
 
@@ -224,15 +230,16 @@ class OpticalView:
                 finally:
                     renderer.disable_segmentation_rendering()
                 if self.pool:
-                    ids = np.where(labels[:, :, 1] == mujoco.mjtObj.mjOBJ_GEOM, labels[:, :, 0], -1)
+                    ids = np.where(labels[:, :, 1] == int(mujoco.mjtObj.mjOBJ_GEOM), labels[:, :, 0], -1)
                     source = finish_frame(rgb, depth, self.pool, position, rotation,
                                           spec["vertical_fov_deg"], labels=ids, surface=False)
                 else:
                     source = _surface_light(rgb, depth, labels, self.model, position, rotation,
-                                            spec["vertical_fov_deg"], data.time)
+                                            spec["vertical_fov_deg"], data.time, surface_z_m)
             image = underwater(source, depth, spec["vertical_fov_deg"], water, time_s=float(data.time),
                                lamps=bool(synthetic or poses), lamp_poses=poses or None,
                                particles=True, vignette=.14, position=position, rotation=rotation,
+                               surface_z_m=surface_z_m,
                                far_m=self.model.vis.map.zfar*self.model.stat.extent, pool=self.pool)
         return {"rgb": rgb, "depth_m": depth, "wet": image, "spec": spec}
 

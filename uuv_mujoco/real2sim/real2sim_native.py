@@ -1,4 +1,4 @@
-"""Evaluate candidate profiles using isolated production MuJoCo replays."""
+"""Evaluate candidate profiles using isolated production Newton SolverMuJoCo CPU replays."""
 
 from __future__ import annotations
 
@@ -53,14 +53,14 @@ def evaluate_candidates(
     if not trial_names or len(trial_names) != len(set(trial_names)):
         raise ValueError("Select at least one distinct training trial")
     if not 1 <= jobs <= 32 or (duration_s is not None and (not math.isfinite(duration_s) or duration_s < 1)):
-        raise ValueError("Native objective requires duration >= 1 s and 1-32 jobs")
+        raise ValueError("Newton CPU objective requires duration >= 1 s and 1-32 jobs")
     for name in trial_names:
         if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name)
                 or name not in state["trials"] or state["trials"][name].get("split") != "train"):
-            raise ValueError(f"Native objective only accepts training trials: {name}")
+            raise ValueError(f"Newton CPU objective only accepts training trials: {name}")
     runs_dir.mkdir(parents=True, exist_ok=True)
     if any((runs_dir / label / name).exists() for label in profiles for name in trial_names):
-        raise ValueError("Native replay output already exists")
+        raise ValueError("Newton CPU replay output already exists")
     runner = Path(__file__).with_name("replay_bluerov2_dfki.py")
 
     profile_paths = {}
@@ -91,7 +91,7 @@ def evaluate_candidates(
             command.extend(["--duration-s", str(duration_s)])
         completed = subprocess.run(command, capture_output=True, text=True)
         if completed.returncode:
-            raise RuntimeError(f"Native replay failed for {label}/{name}: "
+            raise RuntimeError(f"Newton CPU replay failed for {label}/{name}: "
                                f"{completed.stderr[-3000:]} {completed.stdout[-3000:]}")
         scores, _ = evaluate(trial / "real.csv", [destination],
                              measured_max_gap_s=float(metadata.get("measured_max_gap_s", .04)))
@@ -135,7 +135,7 @@ def evaluate_candidate(output: Path, state: dict, profile: dict, trial_names: li
 
 
 def refinement_profiles(profiles: dict, scores: dict, incumbent: str) -> tuple[dict, dict]:
-    """Propose local candidates using the measured response of the first native pass."""
+    """Propose local candidates using the measured response of the first Newton CPU pass."""
     proposals = {}
     diagnostics = {}
     if "directional" in profiles and not scores["directional"]["contact_count"] and not scores["symmetric"]["contact_count"]:
@@ -170,7 +170,7 @@ def refinement_profiles(profiles: dict, scores: dict, incumbent: str) -> tuple[d
 
 
 def select_refinement(scores: dict, incumbent: str) -> tuple[str, dict]:
-    """Accept a refinement only when native replay improves without material regression."""
+    """Accept a refinement only when Newton CPU replay improves without material regression."""
     def metrics(score):
         trials = list(score["trials"].values())
         terms = {axis: float(np.mean([row["rmse"][axis] for row in trials])) for axis in AXIS_SCALES}

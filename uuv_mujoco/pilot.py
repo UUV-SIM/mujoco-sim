@@ -6,7 +6,7 @@ The renderer never feeds joint or pose data back to navigation or sensors.
 
 from collections import deque
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 from pathlib import Path
@@ -23,6 +23,7 @@ from .physics.engines import DEFAULT_ENGINE
 from .physics.thruster_mapping import BLUEROV2_SERVO_MAP
 from .sitl import simulation
 from .station_setup import DEFAULT_PROFILE
+from .station_sensors import matches_sample, streams
 
 ROOT = "uuv/bluerov2/"
 SCENE = Path(__file__).parent / "scenes/bluerov2_research_pool_scene.xml"
@@ -117,24 +118,26 @@ class Options:
 @contextmanager
 def bench(options):
     """Own the lifetime of one local simulator and its pilot."""
-    from .station_setup import Setup, supports_assembly
-    setup = Setup() if supports_assembly(options.engine, options.device) else None
-    if options.engine == "legacy" and setup is not None:
-        setup = Setup(legacy_dt=.0005)
-    with _session(options, setup) as pilot:
+    from .station_setup import Setup
+    setup = Setup()
+    profile = setup.resolve_profile(options.profile, options.engine, options.device)
+    with _session(replace(options, profile=profile), setup) as pilot:
         yield pilot
 
 
 @contextmanager
 def _session(options, setup=None):
-    if (options.engine == "legacy") != (setup is not None and setup.legacy_dt is not None):
-        raise ValueError("The legacy engine and dynamics adapter must be selected together")
+    from .station_setup import supports_assembly
+    if not supports_assembly(options.engine, options.device):
+        raise ValueError("Use Newton SolverMuJoCo on CPU or CUDA")
+    if setup is not None and setup.direct_force_dt not in (None, .0005):
+        raise ValueError("Live SITL requires --dt 0.0005")
     import zenoh
     from .physics.engines import _use_cuda_graph
 
     graph = _use_cuda_graph(options.engine, options.device, options.cuda_graph)
     args = ["--headless", "--scene", str(SCENE), "--vehicle", "bluerov2_standard",
-            "--engine", "mujoco" if options.engine == "legacy" else options.engine, "--profile", options.profile,
+            "--engine", options.engine, "--profile", options.profile,
             "--device", options.device, "--cuda-graph" if graph else "--no-cuda-graph",
             "--zenoh", "--zenoh-manual", "--zenoh-port", str(options.zenoh_port),
             "--sitl-instance", str(options.instance), "--render-frames"]
@@ -148,6 +151,8 @@ def _session(options, setup=None):
                     sim_port=options.sim_port, sim_args=args, record_path=options.record_path) as (sub, process), zenoh.open(cfg) as link:
         pilot = Pilot(sub, process, link, options)
         pilot.expected_setup = setup
+        if setup is not None:
+            pilot.mount_streams = streams(setup.sensor_mounts)
         with link.declare_subscriber(ROOT+"*", pilot.receive):
             try:
                 yield pilot
@@ -165,6 +170,11 @@ class Pilot:
         self.actuator_names = tuple(a.attrib["name"] for a in ElementTree.parse(SCENE).findall("actuator/*"))
         self.events = queue.SimpleQueue()
         self.latest, self.arrivals = {}, {}
+        self.mount_streams = {}
+        self._mount_generation = -1
+        self._photo_listeners = ()
+        self._photo_receipts = {}
+        self.mount_snapshot = {}
         self.guidance_sample = None
         self.lost = {}
         self.expected_setup = self.scene_digest = self.frame_length = None
@@ -205,7 +215,8 @@ class Pilot:
     def receive(self, sample):
         """Store incoming measurement and status packets by topic."""
         key = str(sample.key_expr).removeprefix(ROOT)
-        if key in ("clock", "battery", "dvl", "bar30", "imu", "ping360", "vehicle", "tool", "echo", "runtime"):
+        mount = self.mount_streams.get(key)
+        if mount or key in ("clock", "battery", "dvl", "bar30", "imu", "ping360", "vehicle", "tool", "echo", "runtime"):
             try:
                 row = json.loads(sample.payload.to_bytes())
             except (ValueError, RecursionError):
@@ -215,33 +226,77 @@ class Pilot:
                 return
             if self._managed_run and (key == "runtime" or "run" in row) and row.get("run") != self.run_id:
                 return
+            clock = self.latest.get("clock", {})
+            epoch = clock.get("epoch")
             previous = self.latest.get(key, {}).get("seq")
             if previous is not None and seq <= previous:
                 return
-            epoch = self.latest.get("clock", {}).get("epoch")
+            if mount:
+                if (not matches_sample(mount, row) or row["epoch"] != epoch
+                        or row["generation"] < self._mount_generation):
+                    return
+                last = self.latest.get(key)
+                if (last and last["generation"] == row["generation"]
+                        and (row["capture_s"] <= last["capture_s"] or row["delivered_s"] < last["delivered_s"])):
+                    return
+                if row["generation"] != self._mount_generation:
+                    self._mount_generation = row["generation"]
+                    self._photo_receipts.clear()
+                    self.mount_snapshot.clear()
+                    for stream in self.mount_streams:
+                        self.arrivals.pop(stream, None)
             if key == "clock" and epoch is not None and row.get("epoch") != epoch:
+                self.mount_snapshot.clear()
                 self.arrivals.clear()
                 self.imu_queue.clear()
             if key == "echo" and epoch is not None and row.get("epoch") != epoch:
                 return
             if previous is not None:
                 self.lost[key] = self.lost.get(key, 0) + seq - previous - 1
+            reset = False
+            if key == "clock":
+                before, after = clock.get("sim_ns"), row.get("sim_ns")
+                rewind = type(before) is int and type(after) is int and after < before
+                reset = epoch != row.get("epoch") or rewind
+                if reset:
+                    self._photo_receipts.clear()
+            received = time.monotonic()
+            if mount and mount.camera_mode != "light":
+                # Only latest and the clock-aligned snapshot can be displayed.
+                # Keep their original packet references, never a topic-wide age.
+                snapshot = self.mount_snapshot.get(key)
+                prior = self._photo_receipts.get(key, ())
+                held = tuple(pair for pair in prior if pair[0] is snapshot)
+                self._photo_receipts[key] = ((row, received), *held)
             self.latest[key] = row
-            self.arrivals[key] = time.monotonic()
+            self.arrivals[key] = received
             if key == "clock":
                 # Publish one coherent sensor snapshot. Zenoh may dispatch the next
                 # IMU packet before the corresponding simulation clock arrives.
+                keys = ("clock", "imu", "bar30")
                 self.guidance_sample = (
-                    {k: self.latest.get(k, {}) for k in ("clock", "imu", "bar30")},
-                    self.arrivals.copy(),
+                    {k: self.latest.get(k, {}) for k in keys},
+                    ({k: self.arrivals[k] for k in keys if k in self.arrivals}
+                     if self.mount_streams else self.arrivals.copy()),
                 )
+                if self.mount_streams and type(row.get("sim_ns")) is int:
+                    now = row["sim_ns"] * 1.e-9 + 1.e-9
+                    for stream in self.mount_streams:
+                        packet = self.latest.get(stream)
+                        if packet and stream in self.arrivals and packet["delivered_s"] <= now:
+                            self.mount_snapshot[stream] = packet
             if key == "imu":
                 self.imu_queue.append(row)
+            if self._photo_listeners and (key == "clock" or (mount and mount.kind == "camera")):
+                for wake in self._photo_listeners:
+                    wake(reset)
 
     def fresh(self, key):
         """Return whether a packet has arrived within the topic's time limit."""
         limit = 2.5 if key in ("battery", "runtime") else 1.
-        if key == "echo" and self.expected_setup and self.expected_setup.sonar == "echo":
+        mount = self.mount_streams.get(key)
+        if ((key == "echo" or mount and mount.kind == "echo")
+                and self.expected_setup and self.expected_setup.sonar == "echo"):
             limit = max(limit, 2. / self.expected_setup.echo_hz)
         return key in self.arrivals and time.monotonic() - self.arrivals[key] < limit
 
@@ -292,6 +347,15 @@ class Pilot:
             self.frame = frame
             self.last_frame = time.monotonic()
 
+    def _hull_axes(self, kind, vector):
+        """Express a primary IMU (FLU) or DVL (FRD) reading in hull axes."""
+        for mount in getattr(self.expected_setup, "sensor_mounts", ()):
+            if mount.kind == kind and mount.role == "primary":
+                w, x, y, z = mount.quaternion_wxyz
+                turned = Rotation.from_quat((x, y, z, w)).apply(vector)
+                return turned * (1, -1, -1) if kind == "dvl" else turned
+        return vector
+
     def _sample(self):
         if self.frame is None or self.current is None or self.frame[0] == self._last_sample:
             return
@@ -304,9 +368,10 @@ class Pilot:
         if self.fresh(name) and packet.get("seq") != self._last_sensor:
             self._last_sensor = packet["seq"]
             if axis < 3 and packet.get("valid"):
-                self.readings.append(packet["velocity_frd_m_s"][axis] * (-1 if axis == 2 else 1))
+                velocity = self._hull_axes("dvl", packet["velocity_frd_m_s"])
+                self.readings.append(velocity[axis] * (-1 if axis == 2 else 1))
             elif axis >= 3:
-                gyro = packet["gyro_rad_s"]
+                gyro = self._hull_axes("imu", packet["gyro_rad_s"])
                 self.readings.append(-gyro[2] if axis == 3 else gyro[0])
         try:
             output = self.sub.read("SERVO_OUTPUT_RAW", timeout=0, max_age=.6)

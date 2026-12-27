@@ -83,6 +83,7 @@ function resetFrame(reason="No current frame"){
   $("cameraEmpty").hidden=false;show("cameraEmpty",reason);show("imageSource","Source unavailable");
 }
 function resetRun(){
+  photos.stop();
   clearInterval(jawTimer);jawTimer=null;jawActive=false;jawOwner=null;
   awaitedJoints=previousTool=null;armSettled=false;
   manual=pending=toolDraftDirty=false;modeRequest=null;noReplyUntil=0;
@@ -153,8 +154,11 @@ function paintCamera(s){
 }
 function runtimeDetails(s){
   if(!$("runSheet").matches(":popover-open"))return;
+  mountedReport(s);
   const v=activeReport(s),cfg=s.setup;
-  show("runEngine",[v?.backend||s.engine,v?.profile,v?.device||s.device].map(supplied).join(" · "));
+  const details=[v?.backend||s.engine,v?.profile,v?.device||s.device];
+  if(v?.controller)details.push(v.controller);
+  show("runEngine",details.map(supplied).join(" · "));
   show("runId",v?(s.playback?.run||v.run)+" / "+v.seq:"Unknown"+(whole(s.generation)?" · setup "+s.generation:""));
   show("runControl",!s.online?"Offline":!mayControl(s)?"Blocked":s.mine&&s.phase==="Manual"?"In control":
     s.phase==="Ready"&&s.enabled&&s.armed===false&&!s.missions_open?"Ready":"Observer");
@@ -166,6 +170,7 @@ function runtimeDetails(s){
   $("runAsset").classList.toggle("warn",!!cfg&&cfg.tool!=="none"&&status!=="ready");
   show("runTilt",!cfg?"Unknown":cfg.sonar!=="echo"?"Not installed":[5,20].includes(v?.echo_tilt_deg)?v.echo_tilt_deg+"° down":
     v?"Unknown":legacyTilt(cfg.world)+"° down · legacy map rule");
+  if(cfg?.sensor_mounts?.some(m=>m.kind==="echo"&&m.role==="primary"))show("runTilt","Custom sensor pose");
   const isResearch=cfg?.vehicle==="standard"&&cfg.world==="pool"&&cfg.tool==="none"&&cfg.dvl&&cfg.sonar==="ping360";
   const pool=v?"Pool · geometry from active model":isResearch?"Pool · 10 × 5 m, no pilings, spawn (−3.25, 0, −2) m":"Pool · 9.9 × 5.9 m inside, 3 pilings, spawn (0, 0, −3.2) m";
   const maps={pool,pipeline:"Pipe, supports and valve",farm:"Fixed net surface",
@@ -189,12 +194,274 @@ function runtimeDetails(s){
   }));
 }
 
+// Optical photos are display history. Never change state, received or control ownership here.
+const photos=(()=>{
+  const panel=$("runSheet"), slots=new Map(), limit=550;
+  let feed=null,identity=null,clock=-1,timer,retry=0;
+  const optical=m=>m.kind==="camera"&&["optical","optical-hd"].includes(m.camera_mode);
+  function retire(slot){
+    clearTimeout(slot.shown?.deadline);
+    slot.shown?.figure.remove();
+    slot.shown=null;
+  }
+  function clear(slot){
+    if(slot.pending)slot.pending.removeAttribute("src");
+    slot.pending=null;
+    retire(slot);
+  }
+  function stop(){
+    const old=feed;
+    feed=null;identity=null;clock=-1;clearInterval(timer);
+    slots.forEach(clear);slots.clear();
+    old?.close();
+  }
+  function live(){
+    return panel.matches(":popover-open")&&!document.hidden&&socket?.readyState===1&&
+      state?.online&&!state.configuring&&!state.playback&&performance.now()-received<500;
+  }
+  function age(photo){
+    return Math.max(photo.initial+performance.now()-photo.start,(clock-photo.capture)/1e6);
+  }
+  function paint(slot){
+    const p=slot.shown;
+    if(!p)return;
+    const ms=age(p);
+    if(ms>=limit){retire(slot);return}
+    setText(p.caption,"Last delivered photo · Historical · display only · "+Math.floor(ms)+" ms old\n"+p.title);
+  }
+  function tick(){
+    if(!live()||feed?.readyState>=2){stop();return}
+    slots.forEach(paint);
+  }
+  function accept(ws,e){
+    if(ws!==feed||ws.readyState!==1)return;
+    if(!live()){stop();return}
+    let p;
+    try{p=JSON.parse(e.data)}catch{stop();return}
+    const slot=slots.get(p?.id),v=activeReport(state);
+    if(!slot||p.run!==v?.run||p.setup!==state.generation||p.epoch!==v.photo_clock[0]||
+       p.generation!==v.photo_clock[1]||p.frame!==slot.frame||!whole(p.seq)||p.seq<=slot.seq)return;
+    slot.seq=p.seq;
+    const capture=Math.round(p.capture_s*1e9);
+    if(![p.capture_s,p.arrival_s,p.delivered_s,p.elapsed_ms].every(Number.isFinite)||
+       p.elapsed_ms<0||!whole(capture)||!whole(p.sim)||!whole(p.sent_ms)||!(p.capture_s<=p.arrival_s&&p.arrival_s<=p.delivered_s)||
+       Math.round(p.delivered_s*1e9)>p.sim||p.sim<capture||p.sim-capture>=200000000||
+       typeof p.jpeg!=="string"||!p.jpeg.length||p.jpeg.length>2000000){clear(slot);return}
+    if(capture<=slot.capture)return;
+    slot.capture=capture;
+    const start=performance.now(),initial=Math.max((p.sim-capture)/1e6,p.elapsed_ms)+Math.max(0,Date.now()-p.sent_ms);
+    const photo={start,initial,capture};
+    if(age(photo)>=limit){clear(slot);return}
+    const image=new Image();
+    slot.pending?.removeAttribute("src");slot.pending=image;
+    image.alt=p.id+" · last delivered photo";
+    image.dataset.seq=String(p.seq);
+    image.src="data:image/jpeg;base64,"+p.jpeg;
+    image.decode().then(()=>{
+      if(ws!==feed||ws.readyState!==1||slot.pending!==image)return;
+      slot.pending=null;
+      if(!live()){stop();return}
+      if(age(photo)>=limit)return;
+      const figure=document.createElement("figure"),caption=document.createElement("figcaption");
+      figure.id="frame-"+p.id;figure.append(image,caption);
+      const title=p.id+" #"+p.seq+" · captured "+num(p.capture_s,4)+" s · epoch "+p.epoch+" / gen "+p.generation;
+      figure.className="deliveredPhoto";
+      caption.title=p.run+" / setup "+p.setup+" / "+p.frame;
+      if(slot.shown)slot.shown.figure.replaceWith(figure);
+      else $("mountImages").append(figure);
+      // Charge decode time to this exposure. Do not wait for the next caption tick.
+      clearTimeout(slot.shown?.deadline);
+      const remaining=limit-initial-(performance.now()-start);
+      const deadline=setTimeout(()=>{if(slot.shown?.figure===figure)retire(slot)},remaining);
+      slot.shown={...photo,figure,caption,title,deadline};
+      paint(slot);
+    }).catch(()=>{if(ws===feed&&slot.pending===image)clear(slot)});
+  }
+  function update(s,mounts){
+    const cameras=mounts.filter(optical),v=activeReport(s),c=v?.photo_clock;
+    if(!cameras.length||!live()||!whole(s.sim)||!whole(s.generation)||
+       !Array.isArray(c)||c.length!==2||!c.every(whole)){stop();return}
+    const key=JSON.stringify([v.run,s.generation,c,cameras]);
+    if(key!==identity||s.sim<clock)stop();
+    clock=s.sim;
+    if(!feed&&performance.now()>=retry){
+      identity=key;
+      const ws=feed=new WebSocket((location.protocol==="https:"?"wss:":"ws:")+"//"+location.host+"/photos");
+      for(const m of cameras)slots.set(m.id,{seq:-1,capture:-1,frame:m.role==="primary"?"subsea_cam":"sensor_"+m.id});
+      ws.onmessage=e=>accept(ws,e);
+      ws.onclose=ws.onerror=()=>{if(feed===ws){stop();retry=performance.now()+1000}};
+      timer=setInterval(tick,25);
+    }
+    for(const [id,slot] of slots){
+      const sample=Object.hasOwn(s.sensor_samples||{},id)?s.sensor_samples[id]:null;
+      if(sample&&(!sample.valid||!sample.image||sample.epoch!==c[0]||sample.generation!==c[1])){
+        if(whole(sample.seq))slot.seq=Math.max(slot.seq,sample.seq);
+        clear(slot);
+      }
+    }
+    tick();
+  }
+  panel.addEventListener("beforetoggle",e=>{if(e.newState==="closed")stop()});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
+  return {update,stop,optical};
+})();
+
+function mountedReport(s){
+  const mounts=s.setup?.sensor_mounts||[];
+  $("mountReport").hidden=!mounts.length;
+  const samples=s.sensor_samples||{};
+  const byId=id=>Object.hasOwn(samples,id)?samples[id]:null;
+  const images=$("mountImages"),run=activeReport(s)?.run;
+  const visible=new Set();
+  photos.update(s,mounts);
+  for(const m of mounts){
+    if(photos.optical(m)&&!s.playback){
+      const key="frame-"+m.id;
+      if($(key)?.classList.contains("deliveredPhoto"))visible.add(key);
+      continue;
+    }
+    const sample=byId(m.id);
+    if(!run||!sample?.image)continue;
+    const key="frame-"+m.id;
+    visible.add(key);
+    let figure=$(key);
+    if(!figure){
+      figure=document.createElement("figure");figure.id=key;
+      const caption=document.createElement("figcaption"),image=new Image();
+      caption.textContent=image.alt=m.id+" · "+m.kind;
+      image.onerror=()=>image.hidden=true;image.onload=()=>image.hidden=false;
+      figure.append(image,caption);images.append(figure);
+    }
+    const url="/mounted.jpg?"+new URLSearchParams({run,id:m.id,epoch:sample.epoch,seq:sample.seq});
+    const image=figure.firstChild;
+    if(image.getAttribute("src")!==url)image.src=url;
+  }
+  for(const figure of [...images.children])if(!visible.has(figure.id))figure.remove();
+  const format=x=>x==null?"—":typeof x==="number"?String(Number(x.toPrecision(6))):Array.isArray(x)?x.map(format).join(", "):String(x);
+  function reading(key,value,units){
+    if(key==="profile"&&value&&typeof value==="object"){
+      return value.range_m+" m · "+value.hz+" Hz · "+value.fov_deg+"° · "+value.beams+" × "+value.bins;
+    }
+    const name=key.replace(/_(pa|rad_s|m_s2|m_s|m|grad)$/,"").replaceAll("_"," ");
+    return name[0].toUpperCase()+name.slice(1)+"  "+format(value)+(units?.[key]?" "+units[key]:"");
+  }
+  show("mountSamples",mounts.map(m=>{
+    const sample=byId(m.id), title=m.id+" · "+m.kind+" · "+m.role;
+    if(photos.optical(m)&&!s.playback){
+      const status=sample?(sample.valid?"Valid":"Invalid")+" #"+sample.seq+" · "+num(sample.capture_s,4)+
+        " s · "+sample.values.width+" × "+sample.values.height+" px":"No current measurement";
+      return title+" · "+(m.role==="primary"?"subsea_cam":"sensor_"+m.id)+"\n"+status;
+    }
+    if(!sample)return title+"\nWaiting for a current sample";
+    const readings=Object.entries(sample.values).map(([k,x])=>reading(k,x,sample.units));
+    return [title,(sample.valid?"Valid":"Invalid")+" · #"+sample.seq+" · "+num(sample.capture_s,4)+" s · "+sample.frame,...readings].join("\n");
+  }).join("\n\n"));
+}
+
+// Drafts never replace the active setup until the normal, disarmed handoff.
+const mounts=(()=>{
+  const index=$("mountIndex"), id=$("mountId"), kind=$("mountKind"), role=$("mountRole");
+  function vector(container,axes){
+    return [...axes].map(axis=>{
+      const label=document.createElement("label"), input=document.createElement("input");
+      Object.assign(input,{type:"number",step:"any",required:true});
+      label.append(axis,input);$(container).append(label);
+      return input;
+    });
+  }
+  const xyz=vector("mountPosition","XYZ"), quat=vector("mountRotation","WXYZ");
+  let rows=[], original="[]", accepted=[], token=0, timer, importing=false;
+  const label=(m,i)=>(i+1)+" · "+(m.id||"Unnamed")+" / "+m.kind;
+  function status(text,error=false){
+    show("mountStatus",text);
+    $("mountStatus").classList.toggle("warn",error);
+    $("saveMounts").disabled=!accepted;
+    setupEditor();
+  }
+  function select(i){
+    index.selectedIndex=i;
+    const m=rows[i];
+    $("mountFields").hidden=!m;
+    if(!m)return;
+    id.value=m.id;kind.value=m.kind;role.value=m.role;
+    xyz.forEach((field,n)=>field.value=m.position_m[n]??"");
+    quat.forEach((field,n)=>field.value=m.quaternion_wxyz[n]??"");
+  }
+  function list(i){
+    show("mountCount",rows.length||"Factory");
+    index.replaceChildren(...rows.map((m,n)=>new Option(label(m,n),n)));
+    select(i);
+  }
+  function preview(candidate=rows,load=false){
+    clearTimeout(timer);
+    const preview=++token;
+    importing=load;accepted=null;
+    const setup={...setupDraft(),sensor_mounts:candidate};
+    if(new Blob([JSON.stringify(setup)]).size>63000)return status("Layout too large for station setup.",true);
+    status("Checking mounts…");
+    timer=setTimeout(()=>send("preview_mounts",{preview,setup}),120);
+  }
+  function reply(packet){
+    if(packet.preview!==token||draftGeneration!==state?.generation)return;
+    if(packet.error)return status(packet.error,true);
+    accepted=packet.sensor_mounts;
+    if(importing){rows=structuredClone(accepted);list(0)}
+    status(accepted.length?"Validated · "+accepted.map(m=>m.id).join(", "):"Using factory mounts.");
+  }
+  function reset(active){
+    clearTimeout(timer);token++;
+    rows=structuredClone(active||[]);original=JSON.stringify(rows);accepted=active||[];
+    list(0);
+    status(rows.length?"Current layout. Edit a sensor or add another.":"Using factory mounts.");
+  }
+  index.onchange=()=>select(index.selectedIndex);
+  $("mountFields").oninput=e=>{
+    if(e.target===index)return;
+    const i=index.selectedIndex;
+    // Keep optical settings imported through the sensor layout on pose edits.
+    rows[i]={...(kind.value==="camera"?rows[i]:{}),id:id.value,kind:kind.value,role:role.value,
+      position_m:xyz.map(x=>x.valueAsNumber),quaternion_wxyz:quat.map(x=>x.valueAsNumber)};
+    index.options[i].textContent=label(rows[i],i);
+    preview();
+  };
+  $("addMount").onclick=()=>{
+    let n=1;while(rows.some(m=>m.id==="device_"+n))n++;
+    rows.push({id:"device_"+n,kind:"imu",role:"auxiliary",position_m:[0,0,0],quaternion_wxyz:[1,0,0,0]});
+    list(rows.length-1);preview();id.select();
+  };
+  $("deleteMount").onclick=()=>{
+    const i=index.selectedIndex;
+    rows.splice(i,1);list(Math.min(i,rows.length-1));preview();
+  };
+  $("loadMounts").onclick=()=>$("mountFile").click();
+  $("mountFile").onchange=async e=>{
+    const file=e.target.files[0];e.target.value="";
+    if(!file)return;
+    const attempt=++token;
+    clearTimeout(timer);accepted=null;
+    if(file.size>65536)return status("Choose a JSON file up to 64 KiB.",true);
+    status("Reading JSON…");
+    try{
+      const data=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()));
+      if(attempt===token)preview(data,true);
+    }catch{if(attempt===token)status("Choose a valid UTF-8 JSON list.",true)}
+  };
+  $("saveMounts").onclick=()=>{
+    if(!accepted)return;
+    const link=document.createElement("a");
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(accepted)+"\n"],{type:"application/json"}));
+    link.download="sensor-layout.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  };
+  return {reset,reply,check:()=>{if(rows.length)preview()},get valid(){return !!accepted},
+    get changed(){return JSON.stringify(accepted)!==original},get value(){return accepted}};
+})();
+
 function setupDraft(){return Object.fromEntries(Object.entries(setupFields).map(([k,v])=>[k,k==="dvl"?v.value==="true":v.value]))}
 const flowFields=["currentE","currentN","currentU"].map($);
 function runtimeDraft(){
   if(!state?.runtime_options)return null;
-  const [engine,device]=$("setupSolver").value.split("/");
-  const runtime={engine,device,fixture:$("setupFixture").value,seed:$("setupSeed").valueAsNumber};
+  const device=$("setupDevice").value;
+  const runtime={device,fixture:$("setupFixture").value,seed:$("setupSeed").valueAsNumber};
   if(!$("currentSettings").hidden)runtime.current=flowFields.map(field=>field.valueAsNumber);
   if(setupFields.sonar.value==="echo"&&!$("echoSettings").hidden){
     runtime.echo_range_m=$("echoRange").valueAsNumber;
@@ -219,6 +486,7 @@ function setupEditor(){
   const ext=activeReport(state),supported=ext?.capabilities?.request===true;
   $("echoRequest").hidden=draft.sonar!=="echo";$("jawRequest").hidden=draft.tool==="none";
   $("tiltChoice").disabled=$("jawChoice").disabled=!supported;
+  $("echoRequest").hidden ||= !!mounts.value?.some(m=>m.kind==="echo"&&m.role==="primary");
   const notes=[];
   if(draft.sonar==="echo"&&!supported){
     $("tiltChoice").value=String(legacyTilt(draft.world));
@@ -230,7 +498,6 @@ function setupEditor(){
   }
   if(supported&&draft.tool!=="none")notes.push("Newton R3 · "+($("jawChoice").value==="precise"?"Precise jaw contact":"Contact proxy"));
   show("assetRequest",notes.join(" "));$("assetRequest").hidden=!notes.length;
-  const original=draft.vehicle==="standard"&&draft.tool==="none"&&draft.dvl&&draft.world==="pool"&&draft.sonar==="ping360";
   const fixture=$("setupFixture").value;
   $("echoSettings").hidden=draft.sonar!=="echo"||!Number.isFinite(state?.runtime_options?.echo_range_m);
   const runtime=runtimeDraft();
@@ -240,20 +507,21 @@ function setupEditor(){
   const issue=current?.some(x=>!Number.isFinite(x)||Math.abs(x)>3)?"Enter current components from −3 to 3 m/s.":
     span!==undefined&&!(span>.2&&span<=200)?"ECHO range must exceed 0.2 m and be at most 200 m.":
     rate!==undefined&&!(rate>0&&rate<=25&&2*span*rate<=1500)?"Choose a positive ECHO rate up to "+(Math.floor(Math.min(25,750/span)*1000)/1000)+" Hz for this range.":
-    $("setupSolver").value==="newton/cpu"&&(current?.some(x=>x!==0)||runtime?.seed!==0||draft.vehicle!=="standard"||draft.world!=="pool"||!draft.dvl||draft.sonar!=="ping360"||draft.tool!=="none"||fixture!=="survey")?
-    "Stock Newton requires Standard, Pool, DVL, Ping360, no manipulator, Survey, zero current and seed 0.":fixture==="lift"&&(draft.world!=="pool"||draft.tool==="none")?"Lift requires Pool and a gripper or arm.":
+    fixture==="lift"&&(draft.world!=="pool"||draft.tool==="none")?"Lift requires Pool and a gripper or arm.":
     ["valve","inspection"].includes(fixture)&&(draft.world!=="pipeline"||draft.tool!=="arm")?"Select Pipeline and the 4-axis arm"+(fixture==="inspection"?" with ECHO.":"."):
     fixture==="inspection"&&draft.sonar!=="echo"?"Inspection requires ECHO imaging sonar.":"";
-  const unavailable=!original&&state?.assembly_supported===false;
+  const unavailable=state?.assembly_supported===false;
   const frame={standard:"VECTORED",heavy:"VECTORED_6DOF",scout:"SIMPLEROV_3"}[draft.vehicle];
-  show("setupMessage",issue||(unavailable?"Select SolverMuJoCo on CPU or CUDA, or MuJoCo on CPU.":
+  show("setupMessage",issue||(unavailable?"Select CPU or CUDA for Newton SolverMuJoCo.":
     frame+" · "+(scout?"No lateral thrust. ":"")+"Apply resets the pose and restarts ArduSub disarmed."));
   const locked=performance.now()-received>=250||!mayControl(state)||!state?.setup_allowed||
     state?.configuring||draftGeneration!==state?.generation;
-  $("applySetup").disabled=!!issue||unavailable||locked||!setupChanged()||!$("setupSeed").checkValidity();
-  $("resetSimulation").disabled=locked||!state?.runtime_options||setupChanged();
+  const changed=setupChanged()||mounts.changed;
+  $("applySetup").disabled=!!issue||unavailable||locked||!changed||!mounts.valid||!$("setupSeed").checkValidity();
+  $("resetSimulation").disabled=locked||!state?.runtime_options||changed;
 }
-[...Object.values(setupFields),$("tiltChoice"),$("jawChoice"),$("setupSolver"),$("setupFixture")].forEach(field=>field.onchange=setupEditor);
+[...Object.values(setupFields),$("tiltChoice"),$("jawChoice"),$("setupDevice"),$("setupFixture")].forEach(field=>field.onchange=setupEditor);
+for(const field of [setupFields.sonar,setupFields.dvl])field.addEventListener("change",mounts.check);
 for(const input of [$("setupSeed"),$("echoRange"),$("echoHz"),...flowFields])input.oninput=setupEditor;
 $("zeroCurrent").onclick=()=>{for(const input of flowFields)input.value="0";setupEditor()};
 setupPicker.addEventListener("beforetoggle",e=>{
@@ -267,17 +535,18 @@ setupPicker.addEventListener("beforetoggle",e=>{
  if(!$("currentSettings").hidden)flowFields.forEach((field,i)=>field.value=r.current[i]);
  $("echoRange").value=r?.echo_range_m??"";
  $("echoHz").value=r?.echo_hz??"";
- for(const field of ["setupSolver","setupSeed","setupFixture"])$(field).parentElement.hidden=!r;
+ for(const field of ["setupDevice","setupSeed","setupFixture"])$(field).parentElement.hidden=!r;
  if(r){
-   $("setupSolver").value=r.engine+"/"+r.device;
+   $("setupDevice").value=r.device;
    $("setupFixture").value=r.fixture;
    $("setupSeed").value=String(r.seed);
  }
- draftGeneration=state.generation;setupEditor();
+ draftGeneration=state.generation;mounts.reset(state.setup.sensor_mounts);
 });
 $("applySetup").onclick=()=>{
   if($("applySetup").disabled)return;
   const setup=setupDraft(),request=visualRequest(setup),runtime=runtimeDraft();
+  if(mounts.changed)setup.sensor_mounts=mounts.value;
   send("configure",{setup,generation:draftGeneration,...(request?{visual_request:request}:{}),...(runtime?{runtime}:{})});
   setupPicker.hidePopover();
 };
@@ -346,6 +615,7 @@ function connect() {
   socket.onmessage=e=>{
     if(ws!==socket)return;
     let packet;try{packet=JSON.parse(e.data)}catch{return}
+    if(whole(packet?.preview)){mounts.reply(packet);return}
     if(!packet||!Number.isFinite(packet.stamp)||!acceptReport(packet))return;
     state=packet;
     received=performance.now();
@@ -606,7 +876,7 @@ function buildRows(channels){ $("rows").replaceChildren(); rows=channels.map((la
   $("rows").append(row);return row;
 });}
 buildRows(vehicle?.channels||["FR","FL","RR","RL","VR","VL"]);
-const engineNames={"newton-mujoco":"SolverMuJoCo",newton:"Newton",mujoco:"MuJoCo"};
+const engineNames={"newton-mujoco":"SolverMuJoCo"};
 function deviceName(s){
   if(s.device==="cpu")return "CPU";
   if(s.device!=="cuda")return "—";
@@ -717,7 +987,7 @@ function syncSetup(s){
   show("motorType",valid?s.channels.length+label:"Invalid motor channels");
   $("motorType").classList.toggle("warn",!valid);
   motors.classList.toggle("reallocated",allocated);
-  motors.querySelector(".power").hidden=s.engine==="mujoco"&&s.generation>0&&s.power==null;
+  motors.querySelector(".power").hidden=s.generation>0&&s.power==null;
   if(echo && s.online&&!s.configuring&&whole(s.echo_seq)&&(echoSequence===null||s.echo_seq>echoSequence||s.playback&&s.echo_seq!==echoSequence)){
     echoSequence=s.echo_seq;
     $("echoImage").src=$("echoLarge").src=echoSource(s);

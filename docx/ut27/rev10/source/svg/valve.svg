@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="179.916667mm" height="64.911111mm" viewBox="0 0 510 184" stroke-linecap="round" stroke-linejoin="round">
+  <title>Scripted valve manipulation and PPO training</title>
+  <rect width="100%" height="100%" fill="#fff" />
+  <text x="3" y="10" font-size="9.25" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">(a)  GPU valve simulation</text>
+  <text x="246" y="10" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="end">Warm scripted feedback</text>
+  <text x="263" y="10" font-size="9.25" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">(b)  PPO training</text>
+  <text x="506" y="10" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="end">4,096 worlds per rollout</text>
+  <path d="M254 3 L254 180" stroke="none" stroke-width="0.65" fill="none" />
+  <text x="3" y="23" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654">Active transitions per wall second</text>
+  <text x="263" y="23" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654">Training success (%)</text>
+  <path d="M32 132 L232 132" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="20" y="134.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">10</text>
+  <path d="M32 103.528172 L116 103.528172" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="16" y="106.028172" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">100</text>
+  <path d="M32 75.056343 L232 75.056343" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="10" y="77.556343" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">1,000</text>
+  <path d="M32 46.584515 L232 46.584515" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="6" y="49.084515" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">10,000</text>
+  <path d="M32 33 L32 132" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <path d="M32 132 L232 132" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <path d="M32 132 L32 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="30" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">1</text>
+  <path d="M65.333333 132 L65.333333 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="63.333333" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">4</text>
+  <path d="M98.666667 132 L98.666667 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="94.666667" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">16</text>
+  <path d="M132 132 L132 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="128" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">64</text>
+  <path d="M165.333333 132 L165.333333 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="159.333333" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">256</text>
+  <path d="M198.666667 132 L198.666667 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="189.666667" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">1,024</text>
+  <path d="M232 132 L232 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="223" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">4,096</text>
+  <text x="132" y="156" font-size="8.4" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">Simultaneous worlds</text>
+  <path d="M32 118.589675 L82 94.439995 L98.666667 86.284454 L115.333333 79.044385 L132 70.557223 L148.666667 63.039018 L165.333333 57.423646 L182 50.532735 L198.666667 43.916683 L215.333333 39.735853 L232 36.777856" stroke="#B2430A" stroke-width="1.1" fill="none" />
+  <path d="M28.8 118.589675 L32 115.389675 L35.2 118.589675 L32 121.789675 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M78.8 94.439995 L82 91.239995 L85.2 94.439995 L82 97.639995 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M95.466667 86.284454 L98.666667 83.084454 L101.866667 86.284454 L98.666667 89.484454 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M112.133333 79.044385 L115.333333 75.844385 L118.533333 79.044385 L115.333333 82.244385 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M128.8 70.557223 L132 67.357223 L135.2 70.557223 L132 73.757223 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M145.466667 63.039018 L148.666667 59.839018 L151.866667 63.039018 L148.666667 66.239018 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M162.133333 57.423646 L165.333333 54.223646 L168.533333 57.423646 L165.333333 60.623646 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M178.8 50.532735 L182 47.332735 L185.2 50.532735 L182 53.732735 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M195.466667 43.916683 L198.666667 40.716683 L201.866667 43.916683 L198.666667 47.116683 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M212.133333 39.735853 L215.333333 36.535853 L218.533333 39.735853 L215.333333 42.935853 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M228.8 36.777856 L232 33.577856 L235.2 36.777856 L232 39.977856 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <path d="M40 60 L53 60" stroke="#B2430A" stroke-width="1" fill="none" />
+  <path d="M43.3 60 L46.5 56.8 L49.7 60 L46.5 63.2 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <text x="57" y="62.5" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">Cycling seeds 701 to 703</text>
+  <path d="M124 81.5 L237 81.5" stroke="#333A40" stroke-width="0.64" fill="none" stroke-linecap="butt" />
+  <text x="128" y="91.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="start">Worlds</text>
+  <text x="194" y="91.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="end">2,048</text>
+  <text x="233" y="91.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="end">4,096</text>
+  <path d="M124 95.8 L237 95.8" stroke="#687078" stroke-width="0.42" fill="none" stroke-linecap="butt" />
+  <text x="128" y="105.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="start">Cycled</text>
+  <text x="194" y="105.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">17,400</text>
+  <text x="233" y="105.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">22,102</text>
+  <text x="128" y="117.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="start">Distinct</text>
+  <text x="194" y="117.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">17,098</text>
+  <text x="233" y="117.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">21,711</text>
+  <path d="M124 122 L237 122" stroke="#333A40" stroke-width="0.64" fill="none" stroke-linecap="butt" />
+  <path d="M282 132 L498 132" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="274" y="134.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0</text>
+  <path d="M282 107.25 L352 107.25" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="270" y="109.85" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">25</text>
+  <path d="M282 82.5 L352 82.5" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="270" y="85.1" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">50</text>
+  <path d="M282 57.75 L352 57.75" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="270" y="60.35" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">75</text>
+  <path d="M282 33 L498 33" stroke="#CBD2D8" stroke-width="0.37" fill="none" stroke-linecap="butt" />
+  <text x="266" y="35.6" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">100</text>
+  <path d="M282 33 L282 132" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <path d="M282 132 L498 132" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <path d="M282 132 L282 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="280" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">0</text>
+  <path d="M309 132 L309 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="305" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">20</text>
+  <path d="M336 132 L336 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="332" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">40</text>
+  <path d="M363 132 L363 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="359" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">60</text>
+  <path d="M390 132 L390 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="386" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">80</text>
+  <path d="M417 132 L417 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="411" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">100</text>
+  <path d="M444 132 L444 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="438" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">120</text>
+  <path d="M471 132 L471 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="465" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">140</text>
+  <path d="M498 132 L498 134" stroke="#444C55" stroke-width="0.52" fill="none" stroke-linecap="butt" />
+  <text x="492" y="144" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#222B33">160</text>
+  <text x="390" y="156" font-size="8.4" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="middle">Rollout before update</text>
+  <path d="M283.35 132 L284.7 132 L286.05 132 L287.4 132 L288.75 132 L290.1 132 L291.45 132 L292.8 132 L294.15 132 L295.5 132 L296.85 132 L298.2 132 L299.55 132 L300.9 132 L302.25 132 L303.6 132 L304.95 132 L306.3 132 L307.65 132 L309 132 L310.35 132 L311.7 132 L313.05 131.97583 L314.4 131.299072 L315.75 128.95459 L317.1 122.332031 L318.45 113.219971 L319.8 99.636475 L321.15 86.197998 L322.5 73.871338 L323.85 60.9646 L325.2 52.577637 L326.55 46.003418 L327.9 41.314453 L329.25 38.559082 L330.6 38.317383 L331.95 35.94873 L333.3 35.296143 L334.65 34.716064 L336 34.305176 L337.35 33.942627 L338.7 33.918457 L340.05 33.362549 L341.4 33.531738 L342.75 33.362549 L344.1 33.14502 L345.45 33.193359 L346.8 33.338379 L348.15 33.12085 L349.5 33.169189 L350.85 33.09668 L352.2 33.14502 L353.55 33.09668 L354.9 33.04834 L356.25 33.07251 L357.6 33.09668 L358.95 33.14502 L360.3 33.07251 L361.65 33.02417 L363 33.02417 L364.35 33 L365.7 33.02417 L367.05 33 L368.4 33.04834 L369.75 33.04834 L371.1 33.07251 L372.45 33 L373.8 33 L375.15 33 L376.5 33 L377.85 33.02417 L379.2 33 L380.55 33 L381.9 33.02417 L383.25 33 L384.6 33.04834 L385.95 33.02417 L387.3 33.02417 L388.65 33.02417 L390 33 L391.35 33 L392.7 33 L394.05 33 L395.4 33 L396.75 33 L398.1 33 L399.45 33 L400.8 33 L402.15 33 L403.5 33 L404.85 33.02417 L406.2 33 L407.55 33 L408.9 33 L410.25 33.02417 L411.6 33 L412.95 33 L414.3 33 L415.65 33 L417 33 L418.35 33 L419.7 33 L421.05 33 L422.4 33 L423.75 33 L425.1 33 L426.45 33 L427.8 33 L429.15 33 L430.5 33 L431.85 33 L433.2 33 L434.55 33 L435.9 33 L437.25 33.02417 L438.6 33 L439.95 33 L441.3 33 L442.65 33 L444 33 L445.35 33 L446.7 33 L448.05 33 L449.4 33 L450.75 33 L452.1 33 L453.45 33 L454.8 33 L456.15 33 L457.5 33 L458.85 33 L460.2 33 L461.55 33 L462.9 33 L464.25 33 L465.6 33 L466.95 33 L468.3 33 L469.65 33 L471 33 L472.35 33 L473.7 33 L475.05 33 L476.4 33 L477.75 33 L479.1 33 L480.45 33 L481.8 33 L483.15 33 L484.5 33 L485.85 33 L487.2 33 L488.55 33 L489.9 33 L491.25 33 L492.6 33 L493.95 33 L495.3 33 L496.65 33 L498 33" stroke="#B2430A" stroke-width="1.28" fill="none" />
+  <path d="M319.3 73.871338 L322.5 70.671338 L325.7 73.871338 L322.5 77.071338 Z" stroke="#FFFFFF" stroke-width="0.42" fill="#B2430A" />
+  <text x="328.5" y="76.471338" font-size="8.25" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#B2430A">58.7%</text>
+  <path d="M357 55 L499 55" stroke="#333A40" stroke-width="0.64" fill="none" stroke-linecap="butt" />
+  <text x="360" y="65" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="start">Held-out test</text>
+  <text x="442" y="65" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="end">Success</text>
+  <text x="495" y="65" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="end">95% CI (%)</text>
+  <path d="M357 69.5 L499 69.5" stroke="#687078" stroke-width="0.42" fill="none" stroke-linecap="butt" />
+  <text x="360" y="80" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="start">Zero</text>
+  <text x="442" y="80" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">0/128</text>
+  <text x="495" y="80" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">0.0 to 2.9</text>
+  <text x="360" y="92.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="start">Untrained</text>
+  <text x="442" y="92.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">0/128</text>
+  <text x="495" y="92.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">0.0 to 2.9</text>
+  <text x="360" y="105" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="start">Scripted</text>
+  <text x="442" y="105" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">128/128</text>
+  <text x="495" y="105" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">97.1 to 100.0</text>
+  <text x="360" y="117.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23" text-anchor="start">PPO (90)</text>
+  <text x="442" y="117.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">128/128</text>
+  <text x="495" y="117.5" font-size="8.1" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#171D23" text-anchor="end">97.1 to 100.0</text>
+  <path d="M357 122 L499 122" stroke="#333A40" stroke-width="0.64" fill="none" stroke-linecap="butt" />
+  <path d="M3 163 L246 163" stroke="#87929A" stroke-width="0.43" fill="none" stroke-linecap="butt" />
+  <path d="M263 163 L507 163" stroke="#87929A" stroke-width="0.43" fill="none" stroke-linecap="butt" />
+  <text x="3" y="176" font-size="8" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">Scripted run</text>
+  <text x="246" y="176" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="end">One RTX 5080, 2 ms physics step</text>
+  <text x="263" y="176" font-size="8" font-family="Times New Roman,Times,serif" font-weight="bold" fill="#171D23">Selected policy</text>
+  <text x="506" y="176" font-size="8" font-family="Times New Roman,Times,serif" font-weight="normal" fill="#384654" text-anchor="end">90 updates, 368,640 episodes</text>
+</svg>

@@ -8,10 +8,12 @@ from pathlib import Path
 import time
 from urllib.parse import parse_qs, urlsplit
 
+from ._station_photos import _photos
 from .actuator_layout import frame_thrust
 from .calibration_jobs import VehicleJobs
 from .physics.thruster_mapping import BLUEROV2_SERVO_MAP
 from .pilot import MOVES, NEUTRAL, SCENE
+from .station_sensors import current_sample
 from .station_session import LiveView, Simulation
 from .station_setup import Setup, ToolFeedback, current_echo, tool_packet
 from .station_modes import FlightModes
@@ -24,6 +26,18 @@ STATIC = Path(__file__).with_name("station")
 SENSORS = ("imu", "bar30", "dvl", "ping360")
 VIEWER_MODES = ("mujoco", "viser", "none")
 MISSIONS = "/missions"
+
+
+def _preview_mounts(message):
+    """Validate a value-only draft without reaching any pilot command or file API."""
+    token = message.get("preview")
+    if type(token) is not int or not 0 <= token < 2**53:
+        return None
+    try:
+        setup = Setup.parse(message.get("setup"), {})
+        return dict(preview=token, sensor_mounts=setup.mount_wire())
+    except (TypeError, ValueError, OverflowError) as exc:
+        return dict(preview=token, error=str(exc)[:240])
 
 
 def _measurements(packet):
@@ -159,7 +173,7 @@ def _echo_image(pilot, packet, frame, gain, floor, mono):
     return _jpeg(fan_rgb(frame, width=560, gain_db=gain, floor_db=floor, color=not mono))
 
 
-def _echo_response(run, packet, image):
+def _jpeg_response(run, packet, image):
     from websockets.datastructures import Headers
     from websockets.http11 import Response
 
@@ -167,7 +181,7 @@ def _echo_response(run, packet, image):
         "Content-Type": "image/jpeg", "Cache-Control": "no-store", "Connection": "close",
         "Content-Length": str(len(image)), "X-UUV-Run": run, "X-UUV-Seq": str(packet["seq"]),
         "X-UUV-Valid": "true", "X-UUV-Capture-S": str(packet["capture_s"]),
-        "X-UUV-Wave-Return-S": str(packet["wave_return_s"]),
+        **({"X-UUV-Wave-Return-S": str(packet["wave_return_s"])} if "wave_return_s" in packet else {}),
         "X-UUV-Arrival-S": str(packet["arrival_s"])}), image)
 
 
@@ -317,8 +331,8 @@ class Console:
             try:
                 setup, launch = setup.reconfigure(msg.get("setup"), msg.get("visual_request", {}),
                                                   msg.get("runtime", {}), launch)
-            except (TypeError, ValueError) as exc:
-                self.setup_error = str(exc)
+            except (TypeError, ValueError, OverflowError) as exc:
+                self.setup_error = str(exc)[:240]
                 return
             if setup == self.simulation.setup and launch == self.simulation.launch:
                 return
@@ -550,6 +564,7 @@ class Console:
         info = identity or {}
         report = dict(run=p.run_id, seq=self.visual_seq, backend=info.get("engine"),
                       profile=info.get("profile"), device=info.get("device_actual"),
+                      controller=info.get("controller"),
                       motor_count=count, can_control=commands, capabilities={"request": True},
                       camera_ids=[] if self.no_camera else self.visual.camera_ids, frames=frames, sensors=sensor_reports(p, row["sim"]))
         if identity:
@@ -558,6 +573,8 @@ class Console:
                 report.update(asset_id="newton-r3", quality=setup.quality, asset_status="ready")
             if setup.sonar == "echo":
                 report["echo_tilt_deg"] = setup.echo_tilt_deg
+        if not self.replay and any(m.camera_mode != "light" for m in setup.sensor_mounts):
+            report["photo_clock"] = [p.latest.get("clock", {}).get("epoch"), p._mount_generation]
         row.update(visual_v1=report, arm_min_fold_rad=MIN_FOLD)
 
     def update(self):
@@ -672,10 +689,18 @@ class Console:
         sender = asyncio.create_task(self._send(ws))
         try:
             async for raw in ws:
-                if not isinstance(raw, str) or len(raw) > 512:
+                if not isinstance(raw, str) or len(raw) > 65536:
                     continue
                 try:
-                    self.command(ws, json.loads(raw))
+                    msg = json.loads(raw)
+                    if not isinstance(msg, dict):
+                        continue
+                    if msg.get("action") == "preview_mounts":
+                        reply = _preview_mounts(msg)
+                        if reply is not None:
+                            await ws.send(json.dumps(reply, allow_nan=False))
+                    elif len(raw) <= 512 or msg.get("action") == "configure":
+                        self.command(ws, msg)
                 except (ValueError, OverflowError, RecursionError):
                     continue
         finally:
@@ -735,6 +760,8 @@ class Console:
                 await self.vehicles.websocket(ws)
             elif path == "/scene":
                 await self._render(ws)
+            elif path == "/photos" and not self.offline:
+                await _photos(self, ws)
             elif path == "/control" and not self.offline:
                 await self._control(ws)
         except ConnectionClosed:
@@ -773,7 +800,28 @@ class Console:
         if (image is None or self.configuring or source is not (self.replay or self.simulation)
                 or current_echo(pilot) is not packet):
             return ws.respond(404, "Sonar frame expired")
-        return _echo_response(str(source.generation), packet, image)
+        return _jpeg_response(str(source.generation), packet, image)
+
+    def _mounted_image(self, ws, source, query):
+        """Serve only the current named camera or imager frame from memory."""
+        from base64 import b64decode
+
+        pilot = self.replay or self.pilot
+        for mount in source.setup.sensor_mounts:
+            if mount.kind not in ("camera", "echo") or query.get("id") != [mount.id]:
+                continue
+            packet = current_sample(pilot, mount)
+            if (self.configuring or not packet or not packet["valid"]
+                    or query != dict(id=[mount.id], run=[pilot.run_id], epoch=[str(packet["epoch"])],
+                                     seq=[str(packet["seq"])])):
+                break
+            try:
+                image = b64decode(packet["values"].get("jpeg"), validate=True)
+            except (TypeError, ValueError):
+                break
+            if image.startswith(b"\xff\xd8") and image.endswith(b"\xff\xd9"):
+                return _jpeg_response(pilot.run_id, packet, image)
+        return ws.respond(404, "Mounted image unavailable")
 
     def _request(self, ws, request):
         from websockets.datastructures import Headers
@@ -786,7 +834,7 @@ class Console:
             return ws.respond(404, "Viser is unavailable")
         if request.headers.get("Upgrade", "").lower() == "websocket":
             allowed = ("/calibrate",) if self.offline else (
-                "/calibrate", "/control", "/scene")
+                "/calibrate", "/control", "/photos", "/scene")
             if self.replay and path == "/calibrate":
                 return ws.respond(403, "Read-only replay")
             if path in allowed and request.headers.get("Origin") == f"http://{host}":
@@ -801,6 +849,8 @@ class Console:
             return self.missions.request(ws, path)
         if path in ("/camera.jpg", "/camera.npz") and source:
             return self._camera(ws, request)
+        if path == "/mounted.jpg" and source:
+            return self._mounted_image(ws, source, parse_qs(urlsplit(request.path).query, keep_blank_values=True))
         if path == "/echo.jpg" and source:
             from base64 import b64decode
             packet = current_echo(self.replay or self.pilot) if source.setup.sonar == "echo" else None
@@ -823,7 +873,7 @@ class Console:
                 return ws.respond(404, "Invalid sonar image")
             if not image.startswith(b"\xff\xd8") or not image.endswith(b"\xff\xd9"):
                 return ws.respond(404, "Invalid sonar image")
-            return _echo_response(run, packet, image)
+            return _jpeg_response(run, packet, image)
         if path == "/health":
             return ws.respond(200, "uuv-sim-station")
         if path == "/" and self.offline:
@@ -855,7 +905,7 @@ class Console:
         """Cancel the HTTP handshake if the browser already abandoned an image."""
         from websockets.protocol import State
 
-        if ws.state is State.CLOSED and urlsplit(request.path).path in ("/echo.jpg", "/camera.jpg", "/camera.npz"):
+        if ws.state is State.CLOSED and urlsplit(request.path).path in ("/echo.jpg", "/mounted.jpg", "/camera.jpg", "/camera.npz"):
             raise asyncio.CancelledError
 
     async def run(self):

@@ -1,6 +1,46 @@
 # Project status
 
+## MJWarp on both devices
+
+27 December 2026. CPU and CUDA use Newton SolverMuJoCo with MJWarp for both resident and host loads. The CPU graph covers the integration and resident loads after two eager ticks. The registered R147 profiles use Warp for their panel sum on both devices. The optional C++ panel implementation remains available for offline diagnostics. Historical native CPU timing and contact measurements need fresh qualification. See the [solver architecture](../../docx/architecture.md) and the graph, proxy and contact tests in `tests/test_cpu_state_cache.py`, `tests/test_engine_migration.py` and `tests/test_newton_articulated.py`.
+
+## Optical camera display
+
+27 December 2026. Opening Details subscribes to delivered optical photos independently of the measurement panel cadence. The [display history](../../docx/communication.md#mounted-optical-rgb) has an advancing age and a 550 ms display limit. Sensor and HTTP expiry remain 200 ms. Check delivery between panel updates and retirement of old images with the station sensor mount and UI tests.
+
+## Mounted optical camera candidate
+
+26 December 2026. The [camera layout](../../docx/communication.md#mounted-optical-rgb) can select shared optical rendering at 320 × 180 or 960 × 540. Existing layouts retain the light image model. The observer and station use the same nanosecond clock to expire frames at 200 ms. Submerged materials remain anchored in world coordinates as the surface moves. Verify named JPEG delivery, expiry, reset and coating alignment with `tests/test_mounted_cameras.py`. Finite observer checks do not establish live control deadlines or physical camera calibration.
+
+## Newton integration and Standard valve replay
+
+26 December 2026. The integration candidate combines the Newton branch at `09ca358` with the toolchain, station and cache changes through `12899f3`. New runs still use Newton SolverMuJoCo. The model cache now separates sensorless builds from full sensor models and checks for scene changes during compilation. Run `make fluid-r147` before launching the live Standard profile directly from Python. The station Make targets already request this acceleration. A direct CPU launch without it lost heartbeat freshness on the validation host.
+
+Short loopback Standard Pool checks on CPU and CUDA Graph confirmed MANUAL and ALT_HOLD, servo response and disarm. The CPU Zenoh adapter also delivered seven ROS 2 Jazzy topics through Fast DDS. The tests used an existing ArduSub build selected through `ARDUPILOT_ROOT`. They did not validate a new submodule build or sustained control deadlines.
+
+The [Standard valve task](../../docx/standard-valve.md) now includes separate [CPU PPO](../../docx/standard-valve-ppo.md), [CUDA PPO](../../docx/standard-valve-gpu.md) and [calibrated CUDA hull](../../docx/standard-valve-r147.md) tools. Frozen direct-policy replays on the two calibrated precision modes reproduced the success flags for 128 previously evaluated starts each. Contact peaks varied across runs. Preserve original source manifests and checkpoints for historical replay. The [measured replay](../../docx/validation/r147-replay.md) uses a different load and remains separate from these manipulation checks.
+
+## Manufacturer CAD on the Newton branch
+
+23 December 2026. Rebuild [local manufacturer assets](../../docx/subsea.md#manufacturer-models) before selecting an existing cache. The six source archives and 29 prepared files matched their registered hashes on Linux x86-64. A cache from the previous revision failed the catalogue check. Keep previous recordings with their matching revision and cache.
+
+Newton CPU pipeline runs with the T200 controller rendered Heavy with the inspection arm and both Heavy and Standard with the directly mounted gripper. Mesh IDs in the rendered frames confirmed the detailed jaws and Heavy hardware. The Heavy comparisons matched the previous mass, inertia, actuator mapping and state after 21 steps. Precise jaw sections have slightly different polygon partitions. The two detailed lift and release trials matched the previous hold time, height and peak jaw load. These checks do not establish identical contacts for every trajectory.
+
+The Newton 1.9 adapter now supplies all three components for custom gravity, including zero-gravity arm diagnostics. Verify with `tests/test_newton_adapter_contract.py`, `tests/test_subsea_mechanics.py` and `tests/test_subsea_newton_cad.py`. The [migration guide](../../docx/migration.md#manufacturer-cad-cache-and-newton-diagnostics) covers the API inventory and cache transition.
+
+## Newton SolverMuJoCo migration candidate
+
+New simulations use Newton SolverMuJoCo on CPU or CUDA. The station selects a device and preserves the controller through a disarmed setup change. The [direct-force controller](../../docx/subsea.md#finite-mission-runs) keeps the original benchmark force law and clock. Old solver names remain in historical recording metadata. See the [migration guide](../../docx/migration.md#default-cpu-engine-after-d0935b1) for retired choices and changes to research outputs.
+
+The original migration candidate received a source read-through only. The results below predate this migration. See the newer checks above for the integrated branch.
+
 Handoff reviewed at `76362a8` on 16 December 2026. The Ping360 worker comparison uses `ec18ac6` as the baseline. Run `make agent-status` and inspect Git before using this summary. The agent state file is local and may be newer than this shared document. Update this page when a task changes priorities, design decisions or validated results, and link evidence rather than copying machine-generated histories.
+
+## Configurable sensor mounts and hull dynamics
+
+21 December 2026. The [sensor mount editor](../../docx/communication.md#sensor-mounts) and finite launcher use the same immutable scene layout. A Scout pool survey advanced 17,500 MuJoCo steps and recorded two IDs per kind for all six instrument types. Playback recovered their deliveries through forward and backward seeks. A disarmed local station displayed all twelve devices across a setup change and reset. The primary mission ECHO uses the session clock's starting epoch. The [migration guide](../../docx/migration.md#sensor-layouts-and-hull-profiles) covers compatibility and validation.
+
+The shared hull coefficients now feed host and resident loads. Short checks advanced all three hulls on eight maps with Newton SolverMuJoCo on CPU and CUDA for 81 steps each. These checks cover assembly and execution. Long-run stability, real-time deadlines, fused sensor timing and field accuracy still need independent verification.
 
 ## Standard dynamics in the shared simulator
 
@@ -41,7 +81,7 @@ flowchart LR
   Playback --> Console
 ```
 
-The [station](../../docx/subsea.md) accepts both six-second guidance and full reference missions. Manual handback preserves one plant, run ID and recorder. Only explicit setup and reset replace the scene. Finite missions and the legacy Plant adapter use the shared stepping path. Playback uses recorded poses and delivery times with the original scene version. Camera water effects leave physics, DVL and sonar unchanged.
+The [station](../../docx/subsea.md) accepts both six-second guidance and full reference missions. Manual handback preserves one plant, run ID and recorder. Only explicit setup and reset replace the scene. Finite missions and the original Plant adapter use the shared stepping path. Playback uses recorded poses and delivery times with the original scene version. Camera water effects leave physics, DVL and sonar unchanged.
 
 The new Pipeline valve is at 14.7 m and the survey covers 55 quarter-metre cells. A live CPU Heavy inspection in Chrome completed 73,041 steps over 36.5205 simulated seconds. It found all three anomalies, covered 92.73% of the line and rotated the valve to 89.32 degrees with zero hull contacts. This is a shorter course. Use a fixed scene and command stream for timing comparisons. The Standard straight arm lift remains below the hold threshold.
 
@@ -61,12 +101,12 @@ For both devices, a DVL toggle and a Scout wreck detour preserved the two Standa
 
 A single 60 s live trial per build and device used the same bounded stick policy, `bluerov2_cfd`, SolverMuJoCo, private ArduSub and no viewer. Realized feedback and packet times vary. Compute cost and finish-to-finish periods are reported separately. The 0.5 ms compute P99 and under-1% overrun gates failed for every row.
 
-| Device and build | Hz | RTF | Period P99 ms | Compute P99 ms | Compute > 0.5 ms | Late finishes | DVL transport P99 ms |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| CPU launch | 2000.000 | 1.000000 | 1.339 | 1.121 | 20765 | 47744 | 0.299 |
-| CPU candidate | 2000.017 | 1.000008 | 1.309 | 1.036 | 14615 | 27465 | 0.327 |
-| CUDA launch | 2000.100 | 1.000050 | 1.179 | 1.052 | 25010 | 58933 | 0.284 |
-| CUDA candidate | 2000.000 | 1.000000 | 1.175 | 1.012 | 21970 | 47931 | 0.688 |
+| Device and build |       Hz |      RTF | Period P99 ms | Compute P99 ms | Compute > 0.5 ms | Late finishes | DVL transport P99 ms |
+| ---------------- | -------: | -------: | ------------: | -------------: | ---------------: | ------------: | -------------------: |
+| CPU launch       | 2000.000 | 1.000000 |         1.339 |          1.121 |            20765 |         47744 |                0.299 |
+| CPU candidate    | 2000.017 | 1.000008 |         1.309 |          1.036 |            14615 |         27465 |                0.327 |
+| CUDA launch      | 2000.100 | 1.000050 |         1.179 |          1.052 |            25010 |         58933 |                0.284 |
+| CUDA candidate   | 2000.000 | 1.000000 |         1.175 |          1.012 |            21970 |         47931 |                0.688 |
 
 There were no observed clock, IMU, Bar30, DVL or Ping360 sequence gaps in these four trials. DVL latency and peak resident memory increased. The candidate had more finish-to-finish intervals over 0.5 ms on both devices. A mean rate of 2 kHz does not establish deadline compliance.
 

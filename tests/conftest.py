@@ -30,3 +30,21 @@ def simulator(monkeypatch):
         )
 
     return build
+
+
+@pytest.fixture
+def small_valve_batch(monkeypatch):
+    """Accept 6 GiB of free host memory instead of the 20 GiB for full batches.
+
+    The tests use at most 10 worlds and peaked at 4.2 GiB. The guard itself
+    stays as it is, because checkpoint identities include its source file.
+    """
+    from tools.standard_valve_gpu import physical_assembly
+
+    measure = physical_assembly.memory
+
+    def memory(device):
+        free = measure(device)
+        return {**free, "host_available": free["host_available"] + (14 << 30)}
+
+    monkeypatch.setattr(physical_assembly, "memory", memory)

@@ -105,7 +105,7 @@ def _update(ids: wp.array(dtype=int), actuator_ids: wp.array(dtype=int), stride:
             rpm: wp.array2d(dtype=wp.float32), drive: wp.array2d(dtype=wp.float32),
             amps: wp.array2d(dtype=wp.float32), power: wp.array2d(dtype=wp.float32),
             force: wp.array2d(dtype=wp.float32), ctrl: wp.array(dtype=wp.float32),
-            invalid: wp.array2d(dtype=int)):
+            sample: wp.array2d(dtype=wp.vec2), invalid: wp.array2d(dtype=int)):
     world, motor = wp.tid()
     index = world * stride + actuator_ids[motor]
     step = dt[world]
@@ -151,7 +151,10 @@ def _update(ids: wp.array(dtype=int), actuator_ids: wp.array(dtype=int), stride:
     if linear_immersion == 0:
         d = wp.clamp(depth, -1.0, 1.0)
         fraction = 0.5 + 0.75 * d - 0.25 * d * d * d
-    thrust = thrust * wp.float64(air + (1.0 - air) * fraction)
+    immersion = air + (1.0 - air) * fraction
+    # Retain the actual motor-deadline sample, before inflow and clipping.
+    sample[world, motor] = wp.vec2(wp.float32(thrust), immersion)
+    thrust = thrust * wp.float64(immersion)
     if inflow_enabled == 1 and wp.abs(thrust) > wp.float64(1.0e-12):
         vel = wp.spatial_top(twist[ids[world]])
         angular = wp.spatial_bottom(twist[ids[world]])
@@ -182,14 +185,30 @@ def _update(ids: wp.array(dtype=int), actuator_ids: wp.array(dtype=int), stride:
 @wp.kernel
 def _reaction(ids: wp.array(dtype=int), pose: wp.array(dtype=wp.transform), force: wp.array2d(dtype=wp.float32),
               axes: wp.array(dtype=wp.vec3), arm_moment: wp.array(dtype=wp.vec3), spin: wp.array(dtype=wp.float32),
-              yaw_factor: wp.array(dtype=wp.float32), gain: float, output: wp.array(dtype=wp.vec3)):
+              yaw_factor: wp.array(dtype=wp.float32), gain: float, body: wp.array(dtype=wp.vec3),
+              output: wp.array(dtype=wp.vec3)):
     world = wp.tid()
     result = wp.vec3()
     for motor in range(force.shape[1]):
         f = force[world, motor]
         result += axes[motor] * (-spin[motor] * gain * f)
         result += wp.vec3(0.0, 0.0, arm_moment[motor][2] * yaw_factor[motor] * f)
+    body[world] = result
     output[world] = wp.quat_rotate(wp.transform_get_rotation(pose[ids[world]]), result)
+
+
+def unsupported_t200_features(actuator) -> list[str]:
+    """Name why this thruster runtime needs host loads, as the construction errors."""
+    unsupported = []
+    if actuator.surface_height_sampler is not None:
+        unsupported.append("dynamic surface sampler is not supported by WarpT200")
+    if getattr(actuator, "axial_disk", None) is not None:
+        unsupported.append("axial_disk is not supported by WarpT200")
+    perf = actuator.perf_cfg
+    if not perf.get("active") or not perf.get("direct") or any(k not in perf for k in
+            ("rpm_surface", "force_surface", "current_surface", "voltage_grid", "pwm")):
+        unsupported.append("WarpT200 requires measured direct RPM, force and current surfaces")
+    return unsupported
 
 
 class WarpT200:
@@ -203,12 +222,10 @@ class WarpT200:
         ids = np.asarray(hull_ids)
         if ids.ndim != 1 or ids.dtype != np.int32 or not len(ids) or len(np.unique(ids)) != len(ids) or np.any(ids < 0):
             raise ValueError("expected unique nonnegative int32 hull IDs")
-        if actuator.surface_height_sampler is not None:
-            raise ValueError("dynamic surface sampler is not supported by WarpT200")
+        unsupported = unsupported_t200_features(actuator)
+        if unsupported:
+            raise ValueError(unsupported[0])
         perf = actuator.perf_cfg
-        if not perf.get("active") or not perf.get("direct") or any(k not in perf for k in
-                ("rpm_surface", "force_surface", "current_surface", "voltage_grid", "pwm")):
-            raise ValueError("WarpT200 requires measured direct RPM, force and current surfaces")
         stride = actuator.model.nu
         pairs = sorted(((name, actuator.actuator_ids.get(name, -1)) for name in actuator.all_thruster_names),
                        key=lambda item: item[1])
@@ -255,7 +272,24 @@ class WarpT200:
         shape = (self.worlds, self.nu)
         self.rpm, self.drive, self.amps, self.power, self.force = [wp.zeros(shape, dtype=wp.float32, device=device) for _ in range(5)]
         self.invalid = wp.zeros(shape, dtype=int, device=device)
+        self.sample = wp.zeros(shape, dtype=wp.vec2, device=device)
+        self.reaction_body = wp.zeros(self.worlds, dtype=wp.vec3, device=device)
         self.reaction_world = wp.zeros(self.worlds, dtype=wp.vec3, device=device)
+
+    def _read_diagnostics(self, actuator):
+        """Read a single live world's last sample only on diagnostic demand."""
+        if self.worlds != 1:
+            raise ValueError("Actuator diagnostics require one live world")
+        sample = self.sample.numpy()[0]
+        actuator.last_static_force_n = dict(zip(self.names, map(float, sample[:, 0]), strict=True))
+        actuator.last_immersion_scale = dict(zip(self.names, map(float, sample[:, 1]), strict=True))
+        # Site loads use the final, signed control. The separate shaft and
+        # yaw correction was rotated with the solver input pose, not the output.
+        force = self.force.numpy()[0]
+        actuator.last_force_body = force @ self.axes.numpy()
+        actuator.last_torque_body = force @ self.moments.numpy()
+        actuator.last_reaction_torque_body = self.reaction_body.numpy()[0].copy()
+        actuator.last_reaction_torque_world = self.reaction_world.numpy()[0].copy()
 
     def launch(self, state, control, targets, motor_dt, currents):
         """Enqueue device kernels; negative dt preserves motor values and rewrites ctrl."""
@@ -271,7 +305,11 @@ class WarpT200:
                           self.low, self.high, self.air, self.half, self.water_z, self.linear, p.command_limit,
                           int(f.enabled), f.reference_speed_mps, f.minimum_reference_speed_mps, f.command_exponent,
                           f.gain_per_advance_ratio, f.minimum_multiplier, f.maximum_multiplier,
-                          self.rpm, self.drive, self.amps, self.power, self.force, ctrl, self.invalid])
+                          self.rpm, self.drive, self.amps, self.power, self.force, ctrl, self.sample, self.invalid])
+        self.launch_reaction(state, self.force)
+
+    def launch_reaction(self, state, force):
+        """Enqueue body and world torques for the supplied motor forces."""
         wp.launch(_reaction, dim=self.worlds, device=self.device,
-                  inputs=[self.ids, state.body_q, self.force, self.axes, self.moments,
-                          self.spin, self.yaw, p.reaction_torque_gain, self.reaction_world])
+                  inputs=[self.ids, state.body_q, force, self.axes, self.moments,
+                          self.spin, self.yaw, self.params.reaction_torque_gain, self.reaction_body, self.reaction_world])

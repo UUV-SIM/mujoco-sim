@@ -2,7 +2,7 @@
 import numpy as np
 
 
-def compose(image, depth, position, rotation, focal, far_m, pool, stamp):
+def compose(image, depth, position, rotation, focal, far_m, pool, stamp, surface_z_m=0.):
     """Shade visible crossings in linear RGB without altering the depth pass.
 
     Approximate Snell refraction with a screen-space lookup at the visible
@@ -14,9 +14,12 @@ def compose(image, depth, position, rotation, focal, far_m, pool, stamp):
     v = ((h-1)/2 - np.arange(h, dtype=np.float32))[:, None] / focal
     normal = rotation[2].astype(np.float32)
     dz = u*normal[0] + v*normal[1] - normal[2]
-    height = float(position[2])
+    height = float(position[2]) - surface_z_m
     above = height >= 0.
     sky = (depth >= far_m*.999) & (dz >= 0.)
+    if not above:
+        # A shallow upward ray can end at the far plane still underwater.
+        sky &= dz * depth > -height
     if np.any(sky):
         elevation = np.minimum(dz[sky], 1.)[:, None]
         image[sky] = [.74, .86, .94] - elevation * [.49, .35, .16]

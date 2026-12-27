@@ -91,7 +91,7 @@ def plan(paths: list[str], *, quick: bool) -> dict:
             modules.add('unmapped')
             actions.add('full')
     if 'unmapped' in modules:
-        tests.add('tests/test_engine_migration.py::test_default_pool_and_legacy_routes')
+        tests.add('tests/test_engine_migration.py::test_only_solver_for_all_routes')
     if quick:
         # GPU test files, device-specific tests and long experiments must never run on save.
         replacements = {

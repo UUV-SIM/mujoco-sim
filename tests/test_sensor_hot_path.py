@@ -13,7 +13,7 @@ from sim.runtime.sitl_servo_pwm import copy_scaled_commands_to_targets, sitl_pwm
 
 
 def test_moving_sonar_matches_individual_ray_intersections(simulator):
-    sim = simulator("--engine", "mujoco")
+    sim = simulator("--engine", "newton-mujoco")
     model, data = sim.model, sim.data
     sid = model.site("ping360_site").id
     base = model.body("base_link").id

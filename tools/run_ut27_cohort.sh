@@ -35,10 +35,10 @@ components)
     ;;
 physics|parity-final)
     scenarios=(cycle-10)
-    modes=(native cpu graph plain)
+    modes=(cpu graph plain)
     if [[ $name == parity-final ]]; then
         scenarios=(cycle-60 decay-3 rest-3 partial-3 entry-3 floor-3)
-        modes=(native cpu graph)
+        modes=(cpu graph)
     fi
     for scenario in "${scenarios[@]}"; do
         prefix=
@@ -46,15 +46,15 @@ physics|parity-final)
         for mode in "${modes[@]}"; do
             spec=(--engine newton-mujoco)
             case "$mode" in
-                native) spec=(--engine mujoco) ;;
+                cpu) spec+=(--device cpu) ;;
                 graph) spec+=(--device cuda --cuda-graph) ;;
                 plain) spec+=(--device cuda --no-cuda-graph) ;;
             esac
             label=$prefix$mode
             record "$label" "$p" -m tools.vehicle_trial run "$out/$label" "${spec[@]}" \
                 --seconds "${scenario##*-}" --scenario "${scenario%-*}"
-            if [[ $mode != native ]]; then
-                "$p" -m tools.vehicle_trial compare "$out/${prefix}native" "$out/$label" "$out/$label.json" \
+            if [[ $mode != cpu ]]; then
+                "$p" -m tools.vehicle_trial compare "$out/${prefix}cpu" "$out/$label" "$out/$label.json" \
                     docx/validation/ut27-data/numeric-gates.json > "$out/$label-compare.log"
             fi
         done

@@ -240,7 +240,7 @@ def refine_training(output, state, candidates, training, trial_names, jobs, shor
     proposed, diagnostics = refinement_profiles(candidates, training, incumbent)
     if not proposed:
         return incumbent, diagnostics
-    print(f"Refining {incumbent} with {len(proposed)} candidates from the native training errors.", flush=True)
+    print(f"Refining {incumbent} with {len(proposed)} candidates from the Newton CPU training errors.", flush=True)
     followup = evaluate_candidates(output, state, proposed, trial_names, jobs=jobs, runs_dir=shortlist)
     selected, assessed = select_refinement({incumbent: training[incumbent], **followup}, incumbent)
     diagnostics.update(incumbent=incumbent, selected=selected, assessed=assessed)
@@ -259,7 +259,7 @@ def refine_target_trial(output, state, candidates, training, trial, jobs, runs_d
         key=lambda label: (training[label]["trials"][trial]["first_contact_s"] is not None,
                            training[label]["trials"][trial]["rmse"]["Yaw"]),
     )
-    print(f"Optimizing yaw on training trial {trial} from {seed} ({rounds} native rounds).", flush=True)
+    print(f"Optimizing yaw on training trial {trial} from {seed} ({rounds} Newton CPU rounds).", flush=True)
     label, profile, details = fit_target_yaw(
         output, state, candidates[seed], trial, jobs=jobs, runs_dir=runs_dir, rounds=rounds, warmup=True,
     )
@@ -297,7 +297,7 @@ def build(args: argparse.Namespace) -> None:
         raise ValueError("Output cannot be inside the input model directory")
     output.mkdir(parents=True, exist_ok=False)
     scene, sensors = prepare_scene(scene, root / "model", manifest.get("sensors", {}), output / "model")
-    state.update(vehicle=manifest["name"], scene=scene.relative_to(output).as_posix())
+    state.update(vehicle=manifest["name"], engine="newton-mujoco", device="cpu", scene=scene.relative_to(output).as_posix())
     for trial in state["trials"].values():
         trial["path"] = os.path.relpath(trial["path"], output)
     shutil.copy2(performance, output / "thruster_performance.json")
@@ -318,13 +318,16 @@ def build(args: argparse.Namespace) -> None:
     )
     candidates["initial"] = initial_profile
     shortlist = output / "training_candidates"
-    print(f"Selecting from {len(candidates)} profiles using full MuJoCo training replays.", flush=True)
+    print(f"Selecting from {len(candidates)} profiles using full Newton SolverMuJoCo CPU training replays.", flush=True)
     training = evaluate_candidates(output, state, candidates, manifest["train"], jobs=args.jobs, runs_dir=shortlist)
     selected, refinement = refine_training(
         output, state, candidates, training, manifest["train"], args.jobs, shortlist,
     )
     profiles[CANDIDATE] = candidates[selected]
+    # Preserve the package schema key. New reports identify the actual
+    # replay solver separately from the optional CUDA candidate screen.
     fit_report["native_selection"] = {
+        "engine": "newton-mujoco", "device": "cpu",
         "selected": selected, "training_only": True, "candidates": training, "refinement": refinement,
     }
     target_dir = output / "target_yaw_candidates"

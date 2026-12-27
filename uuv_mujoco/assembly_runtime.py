@@ -5,7 +5,10 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
+from .physics.engines import DEFAULT_ENGINE, require_engine
 from .station_setup import Setup
+
+CONTROLLERS = ("t200", "direct-force")
 
 
 @contextmanager
@@ -31,32 +34,33 @@ def advance_assembly(runtime, set_targets):
                               thruster_dt=dt, auto_release_initial_hold=True)
 
 
-def run_assembly(config, loop, *, engine="newton-mujoco", device="cpu",
+def run_assembly(config, loop, *, engine=DEFAULT_ENGINE, device="cpu", controller="t200",
                  profile="bluerov2_cfd", mounts=False, batch=False):
     """Run a finite operation using scoped assembly resources."""
-    with open_assembly(config, engine=engine, device=device, profile=profile, mounts=mounts, batch=batch) as env:
+    with open_assembly(config, engine=engine, device=device, controller=controller, profile=profile,
+                       mounts=mounts, batch=batch) as env:
         return loop(**env)
 
 
 @contextmanager
-def open_assembly(config, *, engine="newton-mujoco", device="cpu",
+def open_assembly(config, *, engine=DEFAULT_ENGINE, device="cpu", controller="t200",
                   profile="bluerov2_cfd", mounts=False, batch=False, cuda_graph=None, echo=None):
     """Own scene, controller resources and temporary files for one local run."""
-    if engine not in ("mujoco", "newton-mujoco", "newton", "legacy"):
-        raise ValueError("Unknown assembly solver")
-    if batch and (engine != "newton-mujoco" or device != "cuda"):
-        raise ValueError("Resident batches require CUDA SolverMuJoCo")
-    if not config.live_instruments or (engine != "legacy" and config.dt != .0005):
+    engine = require_engine(engine)
+    if controller not in CONTROLLERS:
+        raise ValueError("Choose t200 or direct-force control")
+    if batch and (controller != "t200" or device != "cuda"):
+        raise ValueError("Resident batches require CUDA SolverMuJoCo and T200 control")
+    if not config.live_instruments or (controller == "t200" and config.dt != .0005):
         raise ValueError("The shared runtime requires the station's 2 kHz assembly")
     setup = Setup.from_scene(config, echo)
-    if engine == "newton" and setup != Setup():
-        raise ValueError("The original Newton solver supports the stock scene only")
-    if engine == "legacy":
-        setup = replace(setup, legacy_dt=config.dt)
+    if controller == "direct-force":
+        setup = replace(setup, direct_force_dt=config.dt)
+        setup.resolve_profile(profile, engine, device)
     with _runner_imports() as runner, TemporaryDirectory(prefix="uuv-assembly-") as folder:
         graph = runner._use_cuda_graph(engine, device, cuda_graph)
         args = runner.build_parser().parse_args([
-            "--headless", "--engine", "mujoco" if engine == "legacy" else engine, "--device", device,
+            "--headless", "--engine", engine, "--device", device,
             "--profile", profile, "--thruster-loop-hz", "100"])
         args.cuda_graph = graph
         args.device_mounts = mounts

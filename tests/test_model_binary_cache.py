@@ -118,3 +118,22 @@ def test_binary_removed_after_metadata_check_recompiles(tmp_path, monkeypatch):
 
     assert _load(scene, cache_dir, messages.append) == "drive_a"
     assert any("rejected; recompiling" in message for message in messages)
+
+
+def test_sensorless_cache_isolated_by_mode_and_scene(tmp_path):
+    scenes = [_scene(tmp_path / name, name) for name in ("first", "second")]
+    for scene in scenes:
+        scene.write_text(scene.read_text().replace(
+            "</mujoco>", '<sensor><jointpos joint="j"/></sensor></mujoco>'
+        ))
+    for repeat in (False, True):
+        for scene in scenes:
+            for sensorless in (True, False):
+                messages = []
+                model = cache.load_model_with_binary_cache(
+                    mujoco_module=mujoco, scene=scene, enabled=True, cache_dir=tmp_path / "cache",
+                    sensorless=sensorless, log=messages.append,
+                )
+                assert model.nsensor == int(not sensorless)
+                assert model.actuator(0).name == scene.parent.name
+                assert any("cache hit" in msg for msg in messages) == repeat

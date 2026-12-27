@@ -1,4 +1,4 @@
-"""Allocation, the legacy force adapter and the public local plant API."""
+"""Allocation, the direct-force controller and the public local plant API."""
 from __future__ import annotations
 
 import mujoco as mj
@@ -97,11 +97,12 @@ class Allocation:
             yield self.model.geom(a).name, self.model.geom(b).name, force
 
 
-class LegacyForces(Allocation):
+class DirectForces(Allocation):
     """Apply the original submerged trim, drag and motor lag to the runner state."""
 
     def __init__(self, args, initial):
         self._configure(args.assembly)
+        self.bridge_commands = args.ros2
         self.model, self.data = initial.model, initial.data
         self.arm = args.arm or Arm(self.model, "none")
         self._trim()
@@ -152,26 +153,29 @@ class LegacyForces(Allocation):
 
     def prepare_step(self, runtime):
         live = getattr(runtime, "live", None)
-        if runtime.sitl_enabled and (live is None or live.mission is None):
+        if (self.bridge_commands or runtime.raw_pwm_mode) and (live is None or live.mission is None):
             targets = [runtime.thr_target[name] for name in self.channels]
             self.set_forces(np.asarray(targets) * self.scene.hull.max_force)
         self.apply_hull()
         self._motor_forces()
 
 
-def attach_legacy(args, initial, runtime):
+def attach_direct_forces(args, initial, runtime):
     """Bind a force adapter only. The runner owns integration, contacts and time."""
-    if args.engine != "mujoco" or args.device != "cpu" or initial.model.opt.timestep != args.setup.legacy_dt:
-        raise ValueError("Legacy forces require native CPU MuJoCo and the selected timestep")
-    runtime.legacy = LegacyForces(args, initial)
+    from ..station_setup import supports_assembly
+
+    if not supports_assembly(args.engine, args.device) or initial.model.opt.timestep != args.setup.direct_force_dt:
+        raise ValueError("Direct forces require SolverMuJoCo and the selected timestep")
+    runtime.direct_forces = DirectForces(args, initial)
     if getattr(runtime, "payload", None) is not None:
-        runtime.payload.current = runtime.legacy.current
+        runtime.payload.current = runtime.direct_forces.current
 
 
 class Plant:
-    """Own one common CPU assembly using the original direct-force controls."""
+    """Own one SolverMuJoCo assembly using the original direct-force controls."""
 
-    def __init__(self, config: SceneConfig | Scene):
+    def __init__(self, config: SceneConfig | Scene, *, device="cpu"):
+        self._device = device
         self._config = config.config if isinstance(config, Scene) else config
         self._profile = (config.profile if isinstance(config, Scene) else None) or "bluerov2_cfd"
         self._release = None
@@ -183,7 +187,7 @@ class Plant:
         from .mission_runtime import open_mission
 
         with ExitStack() as resources:
-            plant = resources.enter_context(open_mission(self._config, engine="legacy", device="cpu",
+            plant = resources.enter_context(open_mission(self._config, controller="direct-force", device=self._device,
                                                          physics_profile=self._profile))
             self.close()
             self._plant = plant
@@ -200,19 +204,19 @@ class Plant:
 
     @property
     def current(self):
-        return self.runtime.legacy.current
+        return self.runtime.direct_forces.current
 
     @property
     def displacement(self):
-        return self.runtime.legacy.displacement
+        return self.runtime.direct_forces.displacement
 
     @property
     def lift_offset(self):
-        return self.runtime.legacy.lift_offset
+        return self.runtime.direct_forces.lift_offset
 
     def _loads(self):
         """Inspect original loads at the current pose without advancing time."""
-        self.runtime.legacy.apply_hull()
+        self.runtime.direct_forces.apply_hull()
         if getattr(self.runtime, "payload", None) is not None:
             self.runtime.payload.apply()
 

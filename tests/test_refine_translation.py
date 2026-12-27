@@ -29,7 +29,7 @@ def test_signed_interpolation_preserves_fitted_rotor_trim_and_angular_terms():
             blend(fitted, signed, invalid, .5)
 
 
-@pytest.mark.parametrize("engine", ["mujoco", "newton-mujoco"])
+@pytest.mark.parametrize("engine", ["newton-mujoco"])
 def test_directional_drag_reaches_solver_only_once(tmp_path, simulator, engine):
     import mujoco
     baseline = cal.candidates()["standard"]

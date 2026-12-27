@@ -8,7 +8,7 @@
 """Check a submerged BlueROV2 force path in isolation, without SITL or network I/O.
 
 Run with uv run --no-project tools/check_newton_hydro.py --device cpu (or cuda:0).
-This probe checks numerical agreement with a separate MuJoCo reference. It does
+This probe checks numerical agreement with a separate Newton CPU load calculation. It does
 not estimate coefficients, validate hardware, or exercise the sensor bridge.
 """
 
@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1] / "uuv_mujoco"
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from uuv_mujoco.physics.newton_mujoco_step import NewtonMuJoCoStep
 from uuv_mujoco.physics.warp_submerged import submerged_load
 
 
@@ -54,6 +55,8 @@ def main():
 
     ref = mj.MjModel.from_xml_path(scene)
     ref.opt.density = ref.opt.viscosity = 0.0
+    ref.opt.integrator = mj.mjtIntegrator.mjINT_IMPLICIT
+    reference = NewtonMuJoCoStep(mj, ref, scene, composed=True)
     dt = ref.opt.timestep
     h = ref.body("base_link").id
     lift = -ref.body_subtreemass[h] * ref.opt.gravity[2] * cfg["buoyancy_scale"]
@@ -65,7 +68,7 @@ def main():
     hull, = [i for i, name in enumerate(builder.body_label) if name.endswith("/base_link")]
     model = builder.finalize(device=args.device)
     solver = SolverMuJoCo(
-        model, use_mujoco_cpu=args.device == "cpu", use_mujoco_contacts=True,
+        model, use_mujoco_cpu=False, use_mujoco_contacts=True,
         integrator="implicit", density=0.0, viscosity=0.0, update_data_interval=1,
     )
     converted = solver.mj_model
@@ -103,8 +106,8 @@ def main():
             resistance = -(a + b * np.abs(relative)) * relative
             data.xfrc_applied[h, :3] = rot @ resistance[:3] + buoyancy
             data.xfrc_applied[h, 3:] = rot @ resistance[3:] + np.cross(rot @ lever, buoyancy)
-            mj.mj_step(ref, data)
-            if data.ncon:
+            reference.mj_step(ref, data)
+            if reference.contact_count:
                 raise RuntimeError("Free-water reference encountered contact")
         _, expected = com_twist(ref, data, h)
         error = np.abs(state.body_qd.numpy()[hull] - expected)

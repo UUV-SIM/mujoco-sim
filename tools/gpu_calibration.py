@@ -25,7 +25,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'uuv_mujoco'))
 sys.path.insert(0, str(ROOT / 'uuv_mujoco/real2sim'))
 from physics.newton_cuda_step import NewtonCudaPlant, _finish_step  # noqa: E402
-from physics.warp_t200 import _reaction  # noqa: E402
 from sim.runtime.fixed_rate_scheduler import FixedRateSimScheduler  # noqa: E402
 from sim.runtime.sitl_servo_pwm import packet_commands_from_pwm  # noqa: E402
 from tools import calibrate_horizons as cal, refit_heave as fit  # noqa: E402
@@ -84,6 +83,13 @@ def _scale_motors(force: wp.array2d(dtype=float), ratio: wp.array2d(dtype=float)
     ctrl[world * force.shape[1] + motor] = value
 
 
+def _launch_scaled_motors(motors, state, ctrl, ratio, adjusted, saturation):
+    """Apply candidate gains to both the solver controls and the reaction torque."""
+    wp.launch(_scale_motors, adjusted.shape, device=motors.device,
+              inputs=[motors.force, ratio, motors.low, motors.high, ctrl, adjusted, saturation])
+    motors.launch_reaction(state, adjusted)
+
+
 @wp.kernel
 def _sample(ids: wp.array(dtype=int), poses: wp.array(dtype=wp.transform),
             twists: wp.array(dtype=wp.spatial_vector), ticks: wp.array(dtype=int),
@@ -132,11 +138,29 @@ def candidates():
     return result
 
 
+def _validate_recording(rc, battery, t0, duration):
+    # Check source samples before interpolation or integer conversion can hide a bad pulse.
+    if not np.isfinite(t0) or not np.isfinite(duration) or duration <= 0:
+        raise ValueError('Expected finite replay start and positive finite duration')
+    if not np.isfinite(rc).all():
+        raise ValueError('Recorded PWM and timestamps must be finite')
+    if not np.isfinite(battery[:, 0]).all():
+        raise ValueError('Battery timestamps must be finite')
+    voltage = battery[:, 1]
+    if not np.all((voltage >= 10.) & (voltage <= 20.)):
+        raise ValueError('Recorded voltage must be finite and within the measured thrust table (10-20 V)')
+
+
 def schedule(rc, battery, t0, names, raw_map, signs, scale, *, duration=10., dt=.001, hz=80.):
     """Build the same received PWM and ESC voltage trajectory for every world."""
-    if not np.isclose(dt, .001) or duration <= 0:
-        raise ValueError('Expected 1 ms replay and positive duration')
+    _validate_recording(rc, battery, t0, duration)
+    if not np.isclose(dt, .001) or not np.isfinite(hz) or hz <= 0:
+        raise ValueError('Expected 1 ms replay and positive finite motor frequency')
+    if not np.isfinite(scale) or not np.isfinite(signs).all():
+        raise ValueError('Servo scale and signs must be finite')
     n = round(duration / dt)
+    if n < 1:
+        raise ValueError('Replay must cover at least one tick')
     ticks = np.arange(n, dtype=np.float64) * dt
     indices = np.searchsorted(rc[:, 0], t0 + ticks, side='right') - 1
     if np.any(indices < 0) or np.any(t0 + ticks - rc[indices, 0] > .25):
@@ -158,9 +182,7 @@ def schedule(rc, battery, t0, names, raw_map, signs, scale, *, duration=10., dt=
     return values, elapsed, volts
 
 
-def _setup(streams, t0, profile_path, worlds):
-    import mujoco
-    import newton
+def _setup(streams, t0, profile_path, worlds, *, device="cuda"):
     from replay_recorded_pwm_plant import RUNTIME
 
     att, pressure = streams['attitude'], streams['pressure2']
@@ -170,7 +192,7 @@ def _setup(streams, t0, profile_path, worlds):
         raise ValueError('Pressure outside replay tank')
     velocity = fit.heave_velocity(streams, t0)
     scene = RUNTIME/'scenes/bluerov2_dfki_scene.xml'
-    args = ['--engine', 'mujoco', '--headless', '--vehicle', 'bluerov2_standard',
+    args = ['--engine', 'newton-mujoco', '--headless', '--vehicle', 'bluerov2_standard',
             '--scene', str(scene), '--profile', 'offline_candidate', '--profile-file', str(profile_path),
             '--pwm-layout', 'dfki', '--initial-bar30-depth-m', str(depth),
             '--initial-rpy-rad', *map(np.format_float_positional, seed[:3]), '--hold-initial-depth-until-release',
@@ -180,20 +202,10 @@ def _setup(streams, t0, profile_path, worlds):
     if not initial.initial_depth_runtime.release('GPU calibration screen'):
         raise RuntimeError('Unable to release initial state')
     model, data = initial.model, initial.data
-    plant = NewtonCudaPlant(model, scene, setup.physics, worlds=worlds, mirror=False)
+    plant = NewtonCudaPlant(model, scene, setup.physics, worlds=worlds, mirror=False, device=device)
     if not np.isclose(plant.dt, .001):
         raise ValueError('Expected 1 ms physical step')
-    matrix = np.empty(9)
-    mujoco.mju_quat2Mat(matrix, data.qpos[3:7])
-    rotation = matrix.reshape(3, 3)
-    omega = rotation @ data.qvel[3:6]
-    q = np.r_[data.qpos[:3], data.qpos[4:7], data.qpos[3], data.qpos[7:]].astype(np.float32)
-    v = np.r_[data.qvel[:3] + np.cross(omega, rotation @ plant.com), omega, data.qvel[6:]].astype(np.float32)
-    for state in plant.states:
-        state.joint_q.assign(np.tile(q, worlds))
-        state.joint_qd.assign(np.tile(v, worlds))
-        newton.eval_fk(plant.rigid, state.joint_q, state.joint_qd, state)
-    plant.data.qacc_warmstart.zero_()
+    plant.seed(data)
     servo = setup.physics.sitl_servo_runtime
     actuator = setup.physics.thruster_actuator_runtime
     names = sorted(actuator.actuator_ids, key=actuator.actuator_ids.get)
@@ -204,6 +216,7 @@ def _setup(streams, t0, profile_path, worlds):
 def gpu_window(streams, t0, profile_path, profiles, *, duration=10.):
     """Replay one actual input window on separate CUDA worlds."""
     from physics.thruster_mapping import BLUEROV2_DFKI_SERVO_SIGNS, BLUEROV2_SERVO_MAP
+    _validate_recording(streams['rc-out'], streams['battery'], t0, duration)
     n = len(profiles)
     plant, servo, names, bar = _setup(streams, t0, profile_path, n)
     if tuple(servo.raw_map) != BLUEROV2_SERVO_MAP or tuple(servo.servo_signs) != BLUEROV2_DFKI_SERVO_SIGNS:
@@ -211,8 +224,6 @@ def gpu_window(streams, t0, profile_path, profiles, *, duration=10.):
     command, interval, voltage = schedule(streams['rc-out'], streams['battery'], t0, names,
                                            servo.raw_map, servo.servo_signs, servo.scale,
                                            duration=duration, dt=plant.dt)
-    if np.any((voltage < 10.) | (voltage > 20.)):
-        raise ValueError('Recorded voltage lies outside measured thrust table')
     base = profiles[0]
     if plant.hull.geometry is not None or not np.isclose(plant.hull.slope, 1.):
         raise ValueError('Offline buoyancy correction requires simple, unscaled immersion')
@@ -236,12 +247,7 @@ def gpu_window(streams, t0, profile_path, profiles, *, duration=10.):
         wp.launch(_inputs, (n, 6), device=plant.device, inputs=[plant.ticks, *arrays[:3], plant.targets,
                                                                plant.motor_dt, plant.motors.voltage])
         plant.motors.launch(src, plant.control, plant.targets, plant.motor_dt, plant.hull.currents)
-        wp.launch(_scale_motors, (n, 6), device=plant.device,
-                  inputs=[plant.motors.force, arrays[4], plant.motors.low, plant.motors.high,
-                          plant.control.mujoco.ctrl, adjusted, saturation])
-        wp.launch(_reaction, n, device=plant.device, inputs=[plant.motors.ids, src.body_q, adjusted,
-                  plant.motors.axes, plant.motors.moments, plant.motors.spin, plant.motors.yaw,
-                  plant.motors.params.reaction_torque_gain, plant.motors.reaction_world])
+        _launch_scaled_motors(plant.motors, src, plant.control.mujoco.ctrl, arrays[4], adjusted, saturation)
         plant.hull.launch(src, plant.motors.reaction_world)
         wp.launch(_damping, n, device=plant.device, inputs=[plant.hull.ids, src.body_q, src.body_qd, src.body_f,
                   plant.hull.currents, plant.hull.fractions, arrays[3], plant.hull.heave_scale,

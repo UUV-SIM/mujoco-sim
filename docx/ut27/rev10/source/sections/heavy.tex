@@ -1,0 +1,32 @@
+\subsection{Damping on the eight-thruster Heavy}
+To isolate the effect of damping on Heavy, we held the T200 dynamics and command map fixed across three Marinarium drives~\cite{marin,kth} at 16.244~V in still water with neutral trim. After 20 prior commands, we initialized attitude and velocities from tracking at 2.5~m depth. Each of 100 commands lasted 40 steps.
+
+We sampled the last fifth of each 50~Hz drive (Table~\ref{tab:heavy}). Adjacent starts share 99 forecast commands. Sampling every 100th start gave 91, 91 and 121 disjoint forecast windows, although histories and boundary rows can overlap. Warp CPU covered only these 303 starts per damping law. All 606 forecasts were contact-free. For $M$ starts, endpoint RMSE is $\sqrt{\sum_i\|\mathbf e_i\|^2/M}$ for displacement, shortest rotation vector and body-frame linear and angular velocities.
+\begin{table}[t]
+\caption{Heavy endpoint RMSE at 2~s. Sampling strides differ by device.}
+\label{tab:heavy}\centering\PrintTable\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}llrrrr@{}}
+\toprule
+\textbf{Drive (starts)} & \textbf{Drag} & \textbf{Position} & \textbf{Attitude} & \textbf{Velocity} & \textbf{Rate}\\
+ & & (cm) & (deg) & (cm/s) & (deg/s)\\\midrule
+\multicolumn{6}{@{}l}{\textbf{Warp CUDA, overlapping windows (stride 1)}}\\
+Nov. 6 manual & Base &17.52&40.29&10.10&28.82\\
+(9,065)&Fit&14.22&30.41&8.64&24.95\\
+\addlinespace[2pt]
+Nov. 6 stabilized & Base &29.53&30.40&18.81&43.62\\
+(9,071)&Fit&25.34&26.93&17.34&44.11\\
+\addlinespace[2pt]
+Oct. 30 complete & Base &46.01&49.40&19.03&42.55\\
+(12,016)&Fit&38.78&39.98&17.58&36.93\\
+\midrule
+Pooled & Base &34.61&41.69&16.78&39.29\\
+(30,152)&Fit&29.21&33.66&15.37&36.28\\
+\midrule
+\multicolumn{6}{@{}l}{\textbf{Warp CPU, nonoverlapping windows (stride 100)}}\\
+Pooled & Base &34.92&43.32&17.57&36.67\\
+(303)&Fit&29.50&35.51&16.01&32.29\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Fitting cut pooled displacement RMSE by about 5.4~cm at both strides but increased angular rate RMSE on the stabilized drive. See experiments.pdf for 121 offsets with disjoint rows (p.~3) and the stride-100 results (p.~9).

@@ -50,6 +50,8 @@ def _station_summary(paths):
             folder = cpu if device == "cpu" else gpu
             data = read(folder / "report/station-trials.json")
             rows = [r for r in data if r["engine"] == engine]
+            if engine == "mujoco" and not rows:
+                continue  # Only older evidence includes the native CPU reference.
             if (len(rows) != 3 or {r["repeat"] for r in rows} != {1, 2, 3}
                     or len({r["revision"] for r in rows}) != 1):
                 raise ValueError("Require three repeats at one revision per configuration")
@@ -101,15 +103,19 @@ def _latency_plot(path, records):
     for i, (label, color) in enumerate((("Previous", "#9facbd"), ("Current", "#007e78"))):
         x = 845 + i*124
         svg += [_line(x, 38, x+16, 38, color, 9), _text(x+24, 43, label, 14)]
-    for i, (label, _, _) in enumerate(MODES):
+    modes = [mode for mode in MODES if any(r["name"] == mode[0] for r in records)]
+    for i, (label, _, _) in enumerate(modes):
         svg.append(_text(39, 161+75*i, label, 16, INK, 700))
     for x, key, title, limit in [(202, "p99_ms", "P99 step time (ms)", .5),
                                  (675, "over_budget_pct", "Steps over 0.5 ms (%)", 1.)]:
         svg.append(_text(x, 107, title, 16, weight=700))
         scale = 316/max(limit, max(r[key] for r in records))
-        for index, (name, _, _) in enumerate(MODES):
+        for index, (name, _, _) in enumerate(modes):
             for j, (series, color) in enumerate((("Previous", "#9facbd"), ("Current", "#007e78"))):
-                row, = [r for r in records if r["series"] == series and r["name"] == name]
+                matching = [r for r in records if r["series"] == series and r["name"] == name]
+                if not matching and name == "Native CPU":
+                    continue
+                row, = matching
                 y = 135 + index*75 + j*23
                 value = row[key]
                 svg += [_line(x, y+7, x+316, y+7, "#f0f4f6", 15),
@@ -124,20 +130,25 @@ def _latency_plot(path, records):
 
 
 def _inertia(folder):
-    reference = trace(folder / "native")
+    archived = (folder / "native").exists()
+    reference = trace(folder / ("native" if archived else "cpu"))
+    engine = "mujoco" if archived else "newton-mujoco"
+    if (reference[0]["engine"], reference[0]["device"], reference[0]["cuda_graph"]) != (engine, "cpu", False):
+        raise ValueError("Unexpected inertia reference")
     expected = [.3, .2, .4, .001, .002, .001]
     if reference[0]["added_mass_diag"] != expected or reference[0]["n"] != 120000:
         raise ValueError("Expected the 60 s synthetic experiment")
-    for backend in ("cpu", "graph"):
+    for backend in (("cpu", "graph") if archived else ("graph",)):
         candidate = trace(folder / backend)
         matched(reference, candidate)
         meta = candidate[0]
-        if (meta["added_mass_diag"] != expected or meta["cuda_graph"] != (backend == "graph")
+        if (meta["added_mass_diag"] != expected or meta["engine"] != "newton-mujoco"
+                or meta["cuda_graph"] != (backend == "graph") or (backend == "cpu" and meta["device"] != "cpu")
                 or (backend == "graph" and not meta["device"].startswith("cuda"))):
             raise ValueError("Inertia or device mismatch")
         for horizon in (1, 3, 5, 10, 60):
             x, y = (pair[1]["state"][:horizon*2000] for pair in (reference, candidate))
-            yield dict(reference="mujoco", candidate=backend, revision=meta["revision"], seconds=horizon,
+            yield dict(reference=engine, candidate=backend, revision=meta["revision"], seconds=horizon,
                        contact_reference=int(np.count_nonzero(x[:, 14])), contact_candidate=int(np.count_nonzero(y[:, 14])),
                        **errors(x, y))
 
@@ -153,7 +164,7 @@ def _worlds(folder):
         for row in rows:
             if row["attitude_geodesic_error_rad"] is None or row["angular_velocity_error_rad_s"] is None:
                 raise ValueError("Missing attitude or angular rate")
-            yield dict(worlds=n, steps=gpu["steps"], revision=gpu["commit"],
+            yield dict(worlds=n, reference=cpu["engine"], steps=gpu["steps"], revision=gpu["commit"],
                        current_spread_mps=cpu["current_spread_mps"], cpu_steps_s=cpu["aggregate_vehicle_steps_s"],
                        gpu_steps_s=gpu["aggregate_vehicle_steps_s"], **row)
 
@@ -180,7 +191,8 @@ def main():
     a = cli.parse_args()
     rows = list(_station_summary([("Previous", a.prior_cpu, a.prior_gpu),
                                   ("Current", a.current_cpu, a.current_gpu)]))
-    dynamic = [_dynamic(root, *mode) for root in a.dynamic for mode in MODES]
+    dynamic = [_dynamic(root, *mode) for root in a.dynamic for mode in MODES
+               if mode[1] != "mujoco" or (root / "mujoco-1").exists()]
     acquisitions = list(_inertia(a.extended)), list(_worlds(a.extended)), list(_transfers(a.readback))
     a.output.mkdir(parents=True, exist_ok=False)
     for name, data in zip(("inertia", "endpoints", "readback"), acquisitions, strict=True):

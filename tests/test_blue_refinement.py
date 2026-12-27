@@ -13,7 +13,7 @@ def hulls():
     from physics.warp_displacement import CompiledDisplacement
     from sim.physics.blue_displacement import _cover_grid, _vessels, blue_displacement
 
-    _, initial, _, _, _, _ = load_plant(['--headless', '--engine', 'mujoco', '--profile', 'bluerov2_cad'])
+    _, initial, _, _, _, _ = load_plant(['--headless', '--engine', 'newton-mujoco', '--profile', 'bluerov2_cad'])
     model = initial.model
     default = blue_displacement(model, mj)
     fine = blue_displacement(model, mj, refined=True)

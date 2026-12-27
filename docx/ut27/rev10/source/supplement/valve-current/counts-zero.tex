@@ -1,0 +1,32 @@
+\heading{10}{Turns with initial yaw set to zero}
+This secondary comparison resets yaw on the same 512 positions and flow signs as the yawed test. Each direction has 256 starts per speed. The first row is the nominal case with zero current and zero yaw.
+
+\begingroup\setup{1.08}\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}l*{12}{r}@{}}
+\ttop
+&\multicolumn{3}{c}{\colh{Script}}&\multicolumn{3}{c}{\colh{PPO90}}&\multicolumn{3}{c}{\colh{Script + PI}}&\multicolumn{3}{c}{\colh{PPO90 + PI}}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(l){11-13}
+\colh{Speed (m/s)}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}\\
+\midrule
+\csname @@input\endcsname heldout-fixed0.tex
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S15.}{Four fixed references. Each set of three counts sums to 512 assigned turns. S denotes strict success, U an unsafe termination and T a timeout. The script and PPO90 in the first two groups have no added PI feedback.}
+
+\begingroup\setup{1.08}\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}l*{12}{r}@{}}
+\ttop
+&\multicolumn{3}{c}{\colh{Run 1}}&\multicolumn{3}{c}{\colh{Run 2}}&\multicolumn{3}{c}{\colh{Run 3}}&\multicolumn{3}{c}{\colh{Three-run mean (\%)}}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(l){11-13}
+\colh{Speed (m/s)}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}&\colh{S}&\colh{U}&\colh{T}\\
+\midrule
+\csname @@input\endcsname heldout-residual0.tex
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S16.}{PPO90 with PI and a learned residual. The three selected checkpoints used updates 200, 220 and 220, respectively. Each run uses the same 512 starts at each speed. The final columns give rates rounded separately.}
+
+In still water all controllers completed every turn. With sustained flow, the original controls still failed from 0.070~m/s onward. The script with PI completed 261 turns at 0.400~m/s with zero initial yaw, compared with 280 with yaw. Removing yaw did not improve every controller at every speed.
+
+\lead{High-speed failures.}Across the five higher speeds, the three residual policies had 322 unsafe outcomes and 42 timeouts in 7,680 assignments. At 0.400~m/s alone they recorded 255 unsafe outcomes and 20 timeouts. The comparison reuses the yawed starts and supplies no additional independent sample.

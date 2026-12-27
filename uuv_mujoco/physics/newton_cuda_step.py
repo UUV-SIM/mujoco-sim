@@ -9,19 +9,18 @@ from newton.solvers import SolverMuJoCo
 import numpy as np
 import warp as wp
 
-from .newton_mujoco_step import _free_joints, _validate_import, _write_free_joint
+from .newton_mujoco_step import (
+    NewtonMuJoCoStep, _bind_assembly, _cuda_device, _free_joints, _plane_sparse, _validate_import, _warp_device,
+    _write_free_joint,
+)
 from .warp_t200 import WarpT200
-from .warp_vehicle_hull import WarpVehicleHull
+from .warp_vehicle_hull import HOST_WRENCH_HOOKS, resident_hull
 
 
-def _cuda_device(requested="cuda:0"):
-    try:
-        device = wp.get_device(requested)
-    except (RuntimeError, ValueError, IndexError) as exc:
-        raise RuntimeError("CUDA unavailable. Check the NVIDIA driver and visible devices or select --device cpu") from exc
-    if not device.is_cuda:
-        raise RuntimeError("CUDA requested but Warp selected a non-CUDA device")
-    return device
+@wp.kernel
+def _add_planar_force(loads: wp.array(dtype=wp.spatial_vector), force: wp.array(dtype=wp.vec3)):
+    # The interactive mirror has one world and its root COM is body zero.
+    loads[0] += wp.spatial_vector(force[0], wp.vec3())
 
 
 @wp.kernel
@@ -79,7 +78,7 @@ def _pack_mirror(
 
 
 class Mirror:
-    """Views into one pinned readback. The stock scene only mirrors the free root."""
+    """Views of CPU output or pinned CUDA readback, including optional mounts."""
 
     def __init__(self, model, motors, composed, mounts, device):
         self.nq, self.nv = (model.nq, model.nv) if composed else (7, 6)
@@ -89,37 +88,21 @@ class Mirror:
         self.mount_offset = sum(widths)
         width = self.mount_offset + 12 * int(mounts)
         self.output = wp.empty(width, dtype=float, device=device)
-        self.staging = wp.empty(width, dtype=float, device="cpu", pinned=True)
+        self.staging = wp.empty(width, dtype=float, device="cpu", pinned=True) if device.is_cuda else self.output
         self.view = self.staging.numpy()
         (self.q, self.v, self.a, self.loads, self.ctrl, self.rpm,
          self.drive, self.status, self.sensors) = np.split(self.view, np.cumsum(widths))
 
 
-def _bind_assembly(solver, model, worlds, device):
-    """Keep Newton's checked coordinate maps and the exact source collisions."""
-    import mujoco_warp as mjw
-
-    if model.nmocap or np.any(solver.mj_model.eq_active0[model.neq:]):
-        raise ValueError("Composed Newton requires inactive generated welds and no mocap")
-    solver._kinematic_weld_eq = None
-    solver.mj_model = model
-    with wp.ScopedDevice(device):
-        brakes = {key: worlds for key in ("jnt_stiffness", "qpos_spring", "dof_damping")}
-        solver.mjw_model = mjw.put_model(model, batch_sizes=brakes)
-        solver.mjw_data = mjw.make_data(model, nworld=worlds, nconmax=256, njmax=512)
-    if not solver.mjw_model.opt.run_collision_detection:
-        raise RuntimeError("Assembly requires MJWarp collision detection")
-
-
 class NewtonCudaPlant:
     """One Newton state pair for independent worlds. No host integration."""
 
-    def __init__(self, model, scene, physics, worlds=1, *, mirror=False, mounts=False, composed=False):
-        self.device = device = _cuda_device()
+    def __init__(self, model, scene, physics, worlds=1, *, mirror=False, mounts=False, composed=False, device="cuda"):
+        self.device = device = _warp_device(device)
         if type(worlds) is not int or worlds < 1 or (mirror and worlds != 1):
             raise ValueError("The interactive mirror requires exactly one world")
         if model.nbody < 2 or model.body(1).name != "base_link":
-            raise ValueError("CUDA requires a named base_link free root")
+            raise ValueError("MJWarp requires a named base_link free root")
         self.model = model
         self.payload = None
         if model.opt.density or model.opt.viscosity:
@@ -142,6 +125,7 @@ class NewtonCudaPlant:
         cad = mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM, "cad_float_port_fore") >= 0
         self.solver = SolverMuJoCo(self.rigid, use_mujoco_cpu=False, use_mujoco_contacts=True,
                                    nconmax=128 if cad else None,
+                                   jacobian="sparse" if _plane_sparse(model) else None,
                                    integrator="implicit", density=0., viscosity=0.)
         converted = self.solver.mj_model
         _validate_import(mj, model, converted, composed=composed)
@@ -160,17 +144,11 @@ class NewtonCudaPlant:
         self.motors = WarpT200(physics.thruster_actuator_runtime, ids, device)
         self.errors = wp.zeros(worlds, dtype=int, device=device)
         wrench = physics.underwater_wrench_runtime
-        if wrench.cpu_fluid is not None:
-            from .r147 import Loads
-            from .warp_r147 import WarpR147
-            if not isinstance(wrench.cpu_fluid, Loads):
-                raise ValueError("Requested CPU fluid law has no device implementation")
-            self.hull = WarpR147(wrench, ids, device, self.motors, self.errors)
-        else:
-            self.hull = WarpVehicleHull(wrench, ids, device)
+        self.hull = resident_hull(wrench, ids, device, self.motors, self.errors)
         self.targets = wp.zeros((worlds, self.motors.nu), dtype=float, device=device)
         self.motor_dt = wp.full(worlds, value=-1., dtype=float, device=device)
         self.ticks = wp.zeros(worlds, dtype=int, device=device)
+        self.planar_force = None
         self.graphs = {}
         self.steps = 0
         self.mirror = mirror
@@ -219,6 +197,8 @@ class NewtonCudaPlant:
         if self.hull.added_mass_active and not self.mirror:
             self.hull.set_batch_interval(self.ticks, self.dt)
         self.hull.launch(src, self.motors.reaction_world)
+        if self.planar_force is not None:
+            wp.launch(_add_planar_force, 1, device=self.device, inputs=[src.body_f, self.planar_force])
         self.solver.step(src, dst, self.control, None, self.dt)
         d = self.data
         wp.launch(_finish_step, self.worlds, device=self.device,
@@ -231,7 +211,8 @@ class NewtonCudaPlant:
                               self.hull.buoyancy, f.output, f.nq, f.nv, f.load_count])
             if self.mounts is not None:
                 self.mounts.launch(d, f.output, f.mount_offset)
-            wp.copy(f.staging, f.output)
+            if self.device.is_cuda:
+                wp.copy(f.staging, f.output)
         elif self.mounts is not None:
             self.mounts.launch(d, self.mount_samples, 0)
 
@@ -251,17 +232,21 @@ class NewtonCudaPlant:
 
 
 class NewtonCudaStep:
-    """Bridge a causal one-step CUDA plant to existing host sensor schedules."""
+    """Bridge a causal one-step MJWarp plant to existing host sensor schedules."""
 
-    resident_cuda = True
+    newton_mujoco = True
+    resident_loads = True
+    release_seeded = False
 
     _tick_time = None
+    actuator = None
 
-    def __init__(self, module, model, data, scene, physics, *, graph, source=None, composed=False, mounts=False):
+    def __init__(self, module, model, data, scene, physics, *, graph, source=None, composed=False, mounts=False, device="cuda"):
         started = time.perf_counter()
         self.mj, self.model, self.graph = module, model, graph
         self.plant = p = NewtonCudaPlant(model, scene, physics, mirror=True, mounts=mounts or source is not None,
-                                                    composed=composed)
+                                         composed=composed, device=device)
+        self.capture_enabled = p.device.is_cpu or graph
         self.sample_time = None
         self._during_integration = None
         if source is not None:
@@ -270,10 +255,16 @@ class NewtonCudaStep:
         self.wrench = physics.underwater_wrench_runtime
         self.names = p.motors.names
         n = p.motors.nu
-        self.inputs = wp.empty(n+2, dtype=float, device="cpu", pinned=True)
+        # Host copies for the thrust load readers; geometry is fixed, so mj_step
+        # needs only the mirrored ctrl. Rows follow motors.names.
+        self.thrust_ids = p.motors.actuator_ids.numpy().astype(np.intp)
+        self.thrust_axes = p.motors.axes.numpy().astype(np.float64)
+        self.thrust_moments = p.motors.moments.numpy().astype(np.float64)
+        self._drop_thruster_diagnostics()
+        self.inputs = wp.empty(n+2, dtype=float, device="cpu", pinned=p.device.is_cuda)
         self.host = self.inputs.numpy()
         # Capture stable device views for a single atomic command upload.
-        self.device_inputs = wp.empty(n+2, dtype=float, device=p.device)
+        self.device_inputs = wp.empty(n+2, dtype=float, device=p.device) if p.device.is_cuda else self.inputs
         p.targets = self.device_inputs[:n].reshape((1, n))
         p.motor_dt = self.device_inputs[n:n+1]
         previous_voltage = p.motors.voltage
@@ -290,15 +281,17 @@ class NewtonCudaStep:
             self._inertia_paused = False
             self.prepare = self._prepare_with_inertia
         wp.synchronize_device(p.device)
-        print(f"[physics] CUDA ready device={p.device} graph={int(graph)}", flush=True)
-        print(f"[physics] name={p.device.name} "
-              f"solver=Newton/MJWarp worlds=1 sensor_mounts={int(p.mounts is not None)} setup_s={time.perf_counter()-started:.3f}", flush=True)
+        self.backend = "CUDA" if p.device.is_cuda else "MJWarp CPU"
+        print(f"[physics] {self.backend} ready device={p.device} graph={int(self.capture_enabled)}", flush=True)
+        print(f"[physics] Newton SolverMuJoCo {'CUDA' if p.device.is_cuda else 'CPU'} backend=MJWarp "
+              f"loads=resident name={p.device.name} solver=Newton/MJWarp worlds=1 "
+              f"sensor_mounts={int(p.mounts is not None)} setup_s={time.perf_counter()-started:.3f}", flush=True)
 
     def __getattr__(self, name):
         return getattr(self.mj, name)
 
     def _sensor_sample(self, stamp):
-        if stamp != self.sample_time:
+        if stamp != self.sample_time or self.plant.mounts is None:
             return None
         return self.plant.frame.sensors
 
@@ -309,11 +302,64 @@ class NewtonCudaStep:
             from .warp_payload import contact_samples
             yield from contact_samples(p, int(p.frame.status[3]))
 
+    def _drop_thruster_diagnostics(self):
+        """Leave per-thruster values missing: the Warp plant does not mirror them."""
+        a = self.actuator
+        a.last_static_force_n, a.last_immersion_scale, a.last_inflow_multiplier = {}, {}, {}
+
+    def seed_release_motors(self):
+        """Install the host release snapshot in the buffers used by both graphs."""
+        from physics.t200 import _current_pwm
+        from sim.physics.thruster_force_performance import native_pwm_direction
+
+        a, motors = self.actuator, self.plant.motors
+        perf = a.perf_cfg
+        voltage = perf["selected_voltage"]
+        drive = [a.state[name] for name in self.names]
+        pwm = [_current_pwm(native_pwm_direction(name, perf) * a.state[name]) for name in self.names]
+        amps = np.interp(pwm, perf["pwm"], perf["current_a"])
+        # Preserve the sampled force (including immersion and inflow) until
+        # the next motor deadline. A release consumes no filter interval.
+        motors.rpm.assign(np.array([[a.rotor_rpm[name] for name in self.names]], np.float32))
+        motors.drive.assign(np.array([drive], np.float32))
+        motors.force.assign(np.array([[a.force_cmd[name] for name in self.names]], np.float32))
+        motors.sample.assign(np.array([[
+            (a.last_static_force_n[name], a.last_immersion_scale[name]) for name in self.names
+        ]], np.float32))
+        motors.amps.assign(amps[None].astype(np.float32))
+        motors.power.assign((amps[None] * voltage).astype(np.float32))
+        motors.voltage.fill_(voltage)
+        motors.invalid.zero_()
+        # The host seed has just filled these; they would stay frozen from here.
+        # Its body force and torque match the installed thrust until the next deadline.
+        self._drop_thruster_diagnostics()
+        self.release_seeded = True
+
+    def _reject_late_loads(self):
+        """Raise for a host load hook attached after load selection."""
+        late = [key for key in HOST_WRENCH_HOOKS if getattr(self.wrench, key, None) is not None]
+        if getattr(self.actuator, "axial_disk", None) is not None:
+            late.append("axial_disk")
+        if late:
+            raise ValueError("Resident loads cannot evaluate " + ", ".join(late) + "; attach before step setup")
+
     def prepare(self, data, due, dt):
         """Upload new commands only on the actual motor schedule."""
+        self._reject_late_loads()
         p = self.plant
         held = bool(self.wrench.initial_depth_hold.get("active", False))
-        if held or self.was_held:
+        # The host may impose a new free pose between ticks (replay, depth
+        # hold or a moved fixture). Ignore display-only propeller hinges.
+        reseed = held or self.was_held
+        if not reseed:
+            for qi, vi, _ in p.free_joints:
+                if (not np.array_equal(data.qpos[qi:qi+7], p.frame.q[qi:qi+7])
+                        or not np.array_equal(data.qvel[vi:vi+6], p.frame.v[vi:vi+6])):
+                    reseed = True
+                    if p.hull.added_mass_active:
+                        p.hull.set_history_interval(0.)
+                    break
+        if reseed:
             p.seed(data)
         self.was_held = held
         self.motor_due = due
@@ -326,7 +372,8 @@ class NewtonCudaStep:
         self.host[-2:] = dt, a.perf_cfg["selected_voltage"]
         if not np.isfinite(self.host).all() or dt < 0:
             raise ValueError("Expected finite motor inputs and nonnegative interval")
-        wp.copy(self.device_inputs, self.inputs)
+        if p.device.is_cuda:
+            wp.copy(self.device_inputs, self.inputs)
         self.upload_bytes += self.host.nbytes
 
     def pause_inertia_history(self):
@@ -336,6 +383,7 @@ class NewtonCudaStep:
 
     def _prepare_with_inertia(self, data, due, dt):
         """Match CPU sample-time and hold-release history for the next step."""
+        self._reject_late_loads()
         p = self.plant
         now = float(data.time)
         if not np.isfinite(now):
@@ -345,28 +393,48 @@ class NewtonCudaStep:
         release = self.was_held and not held
         elapsed = now - previous if previous is not None else 0.0
         if previous is not None and (not np.isfinite(elapsed) or not np.isclose(elapsed, p.dt, rtol=1e-7, atol=1e-9)):
-            raise ValueError("CUDA added-mass path cannot resynchronize an external clock discontinuity")
+            raise ValueError("MJWarp added-mass path cannot resynchronize an external clock discontinuity")
         continuous = previous is not None and not self._inertia_paused and not release
         p.hull.set_history_interval(elapsed if continuous else 0.0)
         self._inertia_previous_time = now
         self._inertia_paused = False
         return type(self).prepare(self, data, due, dt)
 
+    def _prepare_planar_force(self, memory):
+        from sim.runtime.underwater_hydrodynamics_custom import _resident_planar_force
+
+        p = self.plant
+        if memory is None:
+            p.graphs.clear()
+            p.planar_force = None
+            return
+        force = _resident_planar_force(self.wrench, memory, p.hull, p.dt)
+        if p.planar_force is None:
+            p.graphs.clear()
+            p.planar_force = wp.empty(1, dtype=wp.vec3, device=p.device)
+        p.planar_force.assign(force[None].astype(np.float32))
+
     def mj_step(self, model, data):
-        """Mirror the free state, site commands and instrumentation after one GPU integration."""
+        """Mirror the free state, site commands and instrumentation after one MJWarp integration."""
         if model is not self.model or model.opt.timestep != self.plant.dt or np.any(data.qfrc_applied):
             raise ValueError("Expected unchanged scene, timestep and Cartesian loading")
         p = self.plant
-        p.advance(self.graph)
-        try:
-            # Only independent work from the previous, validated step belongs
-            # here. The pinned mirror is unavailable until this stream joins.
-            if self._during_integration is not None:
-                self._during_integration()
-        finally:
-            started = time.perf_counter()
-            wp.synchronize_stream(wp.get_stream(p.device))
-            self.sync_s += time.perf_counter() - started
+        # Replay clients can attach or detach water memory after graph capture.
+        # Advance it outside capture so each physical tick consumes one sample.
+        memory = getattr(self.wrench, "planar_fluid_memory", None)
+        if memory is not None or p.planar_force is not None:
+            self._prepare_planar_force(memory)
+        p.advance(self.capture_enabled)
+        if p.device.is_cuda:
+            try:
+                # Only independent work from the previous validated step may
+                # overlap CUDA. The mirror is unavailable until the stream joins.
+                if self._during_integration is not None:
+                    self._during_integration()
+            finally:
+                started = time.perf_counter()
+                wp.synchronize_stream(wp.get_stream(p.device))
+                self.sync_s += time.perf_counter() - started
         journal = getattr(self, "job_trace", None)
         if journal is not None:
             started = time.perf_counter()
@@ -395,11 +463,23 @@ class NewtonCudaStep:
                 self.actuator.rotor_rpm[name] = float(f.rpm[i])
                 self.actuator.state[name] = float(f.drive[i])
                 self.actuator.force_cmd[name] = float(f.ctrl[self.actuator.actuator_ids[name]])
+            # The step loop changes thrust only on a motor deadline or a release seed. Like the
+            # host path, these are body-frame site loads without reaction torque.
+            thrust = f.ctrl[self.thrust_ids]
+            self.actuator.last_force_body = thrust @ self.thrust_axes
+            self.actuator.last_torque_body = thrust @ self.thrust_moments
         # Only the host query scene is refreshed. No CPU force evaluation or step.
         self.mj.mj_fwdPosition(model, data)
         self.mj.mj_fwdVelocity(model, data)
         if journal is not None:
             journal.mirror = time.perf_counter() - started
         if p.steps == 4 or p.steps % 20000 == 0:
-            print(f"[physics] CUDA tick={p.steps} graphs={len(p.graphs)} command_bytes={self.upload_bytes} "
+            print(f"[physics] {self.backend} tick={p.steps} graphs={len(p.graphs)} command_bytes={self.upload_bytes} "
                   f"mirror_bytes={p.steps*p.view.nbytes} stream_wait_s={self.sync_s:.6f}", flush=True)
+
+
+class NewtonCudaHostStep(NewtonMuJoCoStep):
+    """Compatibility constructor for callers requesting a CUDA host-load world."""
+
+    def __init__(self, module, model, scene, *, graph, device="cuda", proxy=False, composed=True):
+        super().__init__(module, model, scene, device=device, graph=graph, proxy=proxy, composed=composed)

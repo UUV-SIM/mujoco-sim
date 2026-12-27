@@ -1,7 +1,7 @@
 """Fit a bounded effective underwater model from recorded motor and motion data.
 
 The numerical search uses a 50 Hz submerged rigid-body approximation.  Always
-assess the resulting profile by replaying the same data in the MuJoCo runtime.
+assess the resulting profile by replaying the same data in the Newton SolverMuJoCo runtime.
 """
 from __future__ import annotations
 
@@ -355,7 +355,7 @@ def fit_profile(manifest: dict, scene_path: Path, initial_profile: dict,
         "assumptions": ["fully submerged, no contact or current", "diagonal body-aligned inertia and zero added mass; descendant mass below 0.1% is neglected",
                         "RPM dynamics with fixed 0.04/0.06 second rise/fall priors",
                         "each full-trial rollout is seeded once from the measured initial state",
-                        "coarse objective is not the native MuJoCo evaluation"],
+                        "coarse objective requires Newton SolverMuJoCo evaluation"],
     }
     return profile, diagnostics
 
@@ -366,7 +366,7 @@ def refine_yaw_profile(manifest: dict, scene_path: Path, initial_profile: dict,
     """Refine yaw asymmetry and independently excited horizontal moments.
 
     Uses only the supplied training runs. The returned profile is a candidate
-    that must be checked against the original MuJoCo runtime and held-out data.
+    that must be checked against the Newton SolverMuJoCo runtime and held-out data.
     """
     if not trial_dirs or max_evaluations < 1:
         raise ValueError("at least one training trial and a positive evaluation budget are required")
@@ -502,6 +502,6 @@ def refine_yaw_profile(manifest: dict, scene_path: Path, initial_profile: dict,
                                 or np.isclose(refined[index], upper[index], atol=1e-5)],
         "assumptions": ["Fixed non-yaw parameters and global yaw scale", "FRD positive yaw increases linear yaw damping for positive asymmetry",
                         "Sensitivity rank is local to the training data and is not a general identifiability guarantee",
-                        "Coarse predictions require native MuJoCo replay and independent validation"],
+                        "Coarse predictions require Newton SolverMuJoCo replay and independent validation"],
     }
     return profile, diagnostics

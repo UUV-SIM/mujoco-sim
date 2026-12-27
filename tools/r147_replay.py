@@ -20,6 +20,7 @@ from scipy.spatial.transform import Rotation
 
 from tools.r147_scores import STARTS, errors, signals
 from tools.vehicle_trial import load_plant, timing
+from uuv_mujoco.physics.engines import warp_plant
 from uuv_mujoco.physics.r147 import ARCHIVE_PROFILES, REPLAY_PROFILES as PROFILES, TERMS
 from uuv_mujoco.sim.physics.blue_collision import generate
 
@@ -106,13 +107,16 @@ def replay(study, key, profile, device, mode, samples, folder):
         options += ["--thruster-voltage", str(voltage)]
     _, state, _, setup, step, _ = load_plant(options)
     from sim.runtime.simulation_step_physics import apply_common_step_physics
+    from sim.runtime.physics_step_guard import solver_contacts
     m, data = state.model, state.data
     runtime, physics = step.step_runtime, setup.physics
     driver = runtime.mujoco
-    gpu = getattr(driver, "resident_cuda", False)
-    solver = driver.plant.solver if gpu else driver.solver
+    plant = warp_plant(driver, device)
+    resident = driver.resident_loads
+    gpu = plant.device.is_cuda
+    solver = plant.solver
     site = physics.sitl_servo_runtime
-    if ((device == "cuda") != gpu or solver.use_mujoco_cpu == gpu or m.opt.timestep != DT or m.nu != 6
+    if ((profile in PROFILES and not resident) or m.opt.timestep != DT or m.nu != 6
             or state.initial_depth_hold.get("active") or data.time != 0. or not 1 <= samples <= 300):
         raise RuntimeError("Unexpected solver, release or clock")
     if direct and physics.thruster_actuator_runtime.thruster_global["reaction_torque_gain"] != 0.:
@@ -127,14 +131,12 @@ def replay(study, key, profile, device, mode, samples, folder):
     applied = np.empty((len(commands), 6))
     crossing = None
     interval = 25 if direct else 20
-    if gpu and not driver.plant.device.is_cuda:
-        raise RuntimeError("Missing physical CUDA device")
     begin = time.monotonic()
     for i in range(ticks):
         if i % interval == 0:
             command = commands[i // interval]
             if direct:
-                if gpu:
+                if resident:
                     driver.plant.motors.force.assign(np.asarray(command[None, :], np.float32))
                 else:
                     data.ctrl[:] = command
@@ -150,18 +152,14 @@ def replay(study, key, profile, device, mode, samples, folder):
         durations[i] = time.perf_counter_ns() - start
         if i % interval == 0:
             applied[i // interval] = data.ctrl
-        if (driver.plant.frame.status[3] if gpu else driver.contact_data.ncon):
+        if solver_contacts(driver, data):
             raise RuntimeError("Unintended contact in open-water replay")
         if crossing is None:
             x, y, z = data.xipos[1]
             if not (abs(x) < 9.5 and abs(y) < 11.5 and -7.5 < z < -.5):
                 crossing = i + 1
         if terms is not None and i % 200 == 0:
-            if gpu:
-                terms[i//200] = driver.plant.hull.terms.numpy()[0]
-            else:
-                row = physics.underwater_wrench_runtime.cpu_fluid.last_terms
-                terms[i//200] = [row[k] for k in TERMS]
+            terms[i//200] = plant.hull.terms.numpy()[0]
         if (i+1) % 200 == 0:
             raw[(i+1)//200, :7], raw[(i+1)//200, 7:] = data.qpos[:7], data.qvel[:6]
     elapsed = time.monotonic() - begin
@@ -176,7 +174,8 @@ def replay(study, key, profile, device, mode, samples, folder):
         rows = [r for r in csv.DictReader(stream) if r["key"] == key][1:samples+1]
     real = signals(rows, "real")
     result = dict(key=key, mode=mode, voltage=voltage, profile=profile, device=device, samples=samples,
-                  actual=str(driver.plant.device) if gpu else "cpu", cpu_solver=bool(solver.use_mujoco_cpu),
+                  engine="newton-mujoco", load_device=device if resident else "cpu",
+                  actual=str(plant.device), cpu_solver=bool(solver.use_mujoco_cpu),
                   ticks=ticks, dt=DT, elapsed=elapsed, contacts=0, crossing_tick=crossing,
                   command_hz=1/(interval*DT), sources=sources, command_sha256=hashlib.sha256(commands.tobytes()).hexdigest(),
                   release_sha256=hashlib.sha256(initial.tobytes()).hexdigest(), timing=timing(durations[200:]) if samples > 1 else None)

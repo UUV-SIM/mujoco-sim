@@ -1,0 +1,21 @@
+\heading{8}{Held-out gains under sustained flow}
+The platform held the vehicle, servo and contact solver fixed while we changed the controller. At the five higher speeds with $\pm8\degc$ initial yaw, the three residual policies completed 7,047 of 7,680 assignments. With PPO90 and the PI loop unchanged, the learned correction raised mean success from 81.64\% to 91.76\%. The two primary gains were 10.12 points over PPO90 with PI and 13.87 over the script with the same gains. This second comparison also changes the parent controller.
+
+\begingroup\setup{1.14}\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrr@{}}
+\ttop
+&&\multicolumn{2}{c}{\colh{Success (\%)}}&\multicolumn{3}{c}{\colh{Residual minus reference (percentage points)}}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-7}
+\colh{Yaw / set}&\colh{Reference}&\colh{Residual}&\colh{Reference}&\colh{Mean}&\colh{Paired 95\% interval}&\colh{Seed range}\\
+\midrule
+\csname @@input\endcsname heldout-contrasts.tex
+\tbot
+\end{tabular*}
+\endgroup
+\captext{Table S12.}{Each estimate gives equal weight to the selected runs and the speeds in Table~S6. Higher denotes 0.300--0.400~m/s. Broad covers the original ten nonzero speeds. The first two rows are the primary comparisons. PPO90 without PI is descriptive. Intervals resample the 512 matched starts within the original sign and yaw strata and condition on the trained policies. Seed ranges span three estimates.}
+\sub{Separating the controller from the learned correction}
+With yaw, the original script and PPO90 succeeded on every start at 0.030 and 0.050~m/s and on none from 0.070~m/s onward. Their success curves therefore coincide in Fig.~12(b). Across the broad set, the gap to the original script was 77.06 points. Most of that gap was already present with PI alone on the script, which raised success from 20.00\% to 93.07\%. The broad comparison includes both feedback and policy changes. The residual policies recorded 2.75\% unsafe outcomes and 0.20\% timeouts in the broad set, compared with 46.66\% and 33.34\% for the original script.
+
+\lead{Unsafe outcomes and timeouts.}At the higher speeds with yaw, the residual policies recorded 7.72\% unsafe outcomes and 0.52\% timeouts. The corresponding rates were 17.50\% and 0.86\% for PPO90 with PI and 21.13\% and 0.98\% for the script with PI. Against PPO90 with PI the unsafe difference was $-9.78$ points (95\% interval $-10.89$ to $-8.67$). The timeout difference was $-0.34$ points ($-0.73$ to $+0.03$).
+
+The same positions and signs at zero initial yaw yielded 95.26\% residual success over the higher speeds. Tables~S13--S16 give every controller and speed, including the two interpolation levels.

@@ -86,7 +86,7 @@ def test_custom_trial_manifest_identifies_applied_inertia(tmp_path):
     profile = json.loads((PLANT / "config/sim_profiles_bluerov2.json").read_text())["bluerov2_standard"]
     profile.update(added_mass_linear=[.3, .2, .4], added_mass_angular=[.001, .002, .001])
     path.write_text(json.dumps({"synthetic": profile}))
-    report = run(tmp_path / "run", "mujoco", "cycle", 1, .5, "synthetic", profile_file=path)
+    report = run(tmp_path / "run", "newton-mujoco", "cycle", 1, .5, "synthetic", profile_file=path)
     assert report["profile_sha256"] == digest(path)
     assert report["added_mass_diag"] == [.3, .2, .4, .001, .002, .001]
 

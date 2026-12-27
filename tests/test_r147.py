@@ -63,10 +63,10 @@ def _trial(profile, device):
         assert w.cpu_fluid.params.name == profile
         assert w.rho == pytest.approx(1000. if profile.endswith("_pool") else 1007.3812179939846)
         assert w.hydrodynamics.thruster_loop_hz == 100
-        assert bool(getattr(runtime.mujoco, "resident_cuda", False)) == (device == "cuda")
-        if device == "cuda":
-            plant = runtime.mujoco.plant
-            assert plant.device.is_cuda and not plant.solver.use_mujoco_cpu
+        assert runtime.mujoco.resident_loads
+        plant = runtime.mujoco.plant
+        assert plant.device.is_cuda == (device == "cuda")
+        assert plant.data.qpos.device == plant.device and not plant.solver.use_mujoco_cpu
         data = initial_setup.data
         result = []
 
