@@ -1,10 +1,43 @@
 """Build the native runner with real MuJoCo state and no external services."""
 
+from hashlib import sha256
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 
 import pytest
+
+
+@pytest.fixture(scope="session", autouse=True)
+def parse_each_mesh_once():
+    """Reuse parsed OBJ files between imports, which otherwise dominate the test time.
+
+    Newton already copies every mesh that it takes from its own cache, which
+    lasts for one import. The key holds the file content, because scenes copy
+    their meshes to temporary folders. Files that name a material library or
+    use a texture are not reused.
+    """
+    try:
+        from newton._src.utils import import_mjcf
+    except ImportError:
+        yield
+        return
+    load, parsed = import_mjcf.load_meshes_from_file, {}
+
+    def reuse(filename, **options):
+        content = Path(filename).read_bytes()
+        if (not str(filename).lower().endswith(".obj") or b"mtllib" in content
+                or options.get("override_color") is None or options.get("override_texture") is not None):
+            return load(filename, **options)
+        values = {k: v.tolist() if hasattr(v, "tolist") else v for k, v in options.items()}
+        key = sha256(content).hexdigest(), repr(sorted(values.items()))
+        if key not in parsed:
+            parsed[key] = load(filename, **options)
+        return parsed[key]
+
+    import_mjcf.load_meshes_from_file = reuse
+    yield
+    import_mjcf.load_meshes_from_file = load
 
 
 @pytest.fixture
