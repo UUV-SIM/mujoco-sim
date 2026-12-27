@@ -190,7 +190,20 @@ def _host_loads(args, physics):
             raise ValueError("Planar fluid memory requires custom host hydrodynamics "
                              "without direct forces, R147 or a CPU fluid backend")
         return True
-    if getattr(setup, "direct_force_dt", None) is not None:
+    from physics.warp_vehicle_hull import HOST_WRENCH_HOOKS
+
+    direct = getattr(setup, "direct_force_dt", None) is not None
+    # Host paths that skip a term: direct forces skip motors and water loads,
+    # CPU fluid laws skip water loads, and the disk needs custom hydrodynamics.
+    bypassed = [key for key in HOST_WRENCH_HOOKS
+                if getattr(wrench, key, None) is not None
+                and (direct or wrench.cpu_fluid is not None
+                     or key == "transverse_disk" and not wrench.use_custom_hydrodynamics)]
+    if direct and getattr(getattr(physics, "thruster_actuator_runtime", None), "axial_disk", None) is not None:
+        bypassed.append("axial_disk")
+    if bypassed:
+        raise ValueError("No load path evaluates " + ", ".join(bypassed) + " with this configuration")
+    if direct:
         return True
     if getattr(args, "vehicle", None) == "custom":
         return True

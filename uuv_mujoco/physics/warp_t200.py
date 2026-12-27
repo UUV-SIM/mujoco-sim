@@ -202,6 +202,8 @@ def unsupported_t200_features(actuator) -> list[str]:
     unsupported = []
     if actuator.surface_height_sampler is not None:
         unsupported.append("dynamic surface sampler is not supported by WarpT200")
+    if getattr(actuator, "axial_disk", None) is not None:
+        unsupported.append("axial_disk is not supported by WarpT200")
     perf = actuator.perf_cfg
     if not perf.get("active") or not perf.get("direct") or any(k not in perf for k in
             ("rpm_surface", "force_surface", "current_surface", "voltage_grid", "pwm")):

@@ -14,7 +14,7 @@ from .newton_mujoco_step import (
     _write_free_joint,
 )
 from .warp_t200 import WarpT200
-from .warp_vehicle_hull import resident_hull
+from .warp_vehicle_hull import HOST_WRENCH_HOOKS, resident_hull
 
 
 @wp.kernel
@@ -239,6 +239,7 @@ class NewtonCudaStep:
     release_seeded = False
 
     _tick_time = None
+    actuator = None
 
     def __init__(self, module, model, data, scene, physics, *, graph, source=None, composed=False, mounts=False, device="cuda"):
         started = time.perf_counter()
@@ -334,8 +335,17 @@ class NewtonCudaStep:
         self._drop_thruster_diagnostics()
         self.release_seeded = True
 
+    def _reject_late_loads(self):
+        """Raise for a host load hook attached after load selection."""
+        late = [key for key in HOST_WRENCH_HOOKS if getattr(self.wrench, key, None) is not None]
+        if getattr(self.actuator, "axial_disk", None) is not None:
+            late.append("axial_disk")
+        if late:
+            raise ValueError("Resident loads cannot evaluate " + ", ".join(late) + "; attach before step setup")
+
     def prepare(self, data, due, dt):
         """Upload new commands only on the actual motor schedule."""
+        self._reject_late_loads()
         p = self.plant
         held = bool(self.wrench.initial_depth_hold.get("active", False))
         # The host may impose a new free pose between ticks (replay, depth
@@ -373,6 +383,7 @@ class NewtonCudaStep:
 
     def _prepare_with_inertia(self, data, due, dt):
         """Match CPU sample-time and hold-release history for the next step."""
+        self._reject_late_loads()
         p = self.plant
         now = float(data.time)
         if not np.isfinite(now):

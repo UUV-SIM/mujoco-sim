@@ -153,6 +153,10 @@ def resident_hull(runtime, ids, device, motors, errors):
     return WarpVehicleHull(runtime, ids, device)
 
 
+# Optional hooks on the wrench runtime that only host loads evaluate.
+HOST_WRENCH_HOOKS = ("transverse_disk", "body_transfer", "tension_line")
+
+
 def unsupported_hull_features(runtime) -> list[str]:
     """Name the active hull terms of this wrench runtime that only host loads evaluate."""
     hyd, hs = runtime.hydrodynamics, runtime.hydrostatic
@@ -172,6 +176,7 @@ def unsupported_hull_features(runtime) -> list[str]:
         unsupported.append("current_field")
     if hs.active_body_components or hs.active_buoyancy_points or hs.hydrostatic_restoring_active:
         unsupported.append("weighted or restoring hydrostatics")
+    unsupported += [key for key in HOST_WRENCH_HOOKS if getattr(runtime, key, None) is not None]
     return unsupported
 
 
