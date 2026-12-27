@@ -65,14 +65,15 @@ jobs:
       - name: Check changed paths without tests
         # The full suite below runs these tests with CUDA visible. Pushes also run them with CUDA hidden.
         if: github.event_name == 'pull_request'
-        env: { BASE: "${{ github.event.pull_request.base.sha }}" }
+        env:
+          BASE: "${{ github.event.pull_request.base.sha }}"
         run: make agent-review
       - name: Check changed paths
         if: github.event_name != 'pull_request'
         env:
-          # Large pull requests select more tests than the default 180 s allows.
+          # Large merges select more tests than the default 180 s allows.
           AGENT_TIMEOUT: "600"
-          PREVIOUS: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PREVIOUS: ${{ github.event.before }}
         run: |
           base="$PREVIOUS"
           # A force push drops the previous commit, so it may be missing here.
