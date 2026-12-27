@@ -181,11 +181,19 @@ def create_runner_step_setup(
 def _host_loads(args, physics):
     """Choose load ownership before creating the MJWarp solver. Never retry a failed step."""
     setup = getattr(args, "setup", None)
+    wrench = getattr(physics, "underwater_wrench_runtime", None)
+    if getattr(wrench, "planar_fluid_memory", None) is not None:
+        # Only host custom hydrodynamics evaluates this state. Direct forces
+        # and CPU fluid laws, including R147, bypass that calculation.
+        if (getattr(setup, "direct_force_dt", None) is not None or wrench.cpu_fluid is not None
+                or not wrench.use_custom_hydrodynamics):
+            raise ValueError("Planar fluid memory requires custom host hydrodynamics "
+                             "without direct forces, R147 or a CPU fluid backend")
+        return True
     if getattr(setup, "direct_force_dt", None) is not None:
         return True
     if getattr(args, "vehicle", None) == "custom":
         return True
-    wrench = physics.underwater_wrench_runtime
     actuator = physics.thruster_actuator_runtime
     dynamics = getattr(wrench.hydrodynamics, "hull_dynamics", None)
     # R147 binding validates the complete six-motor rig even for a generated

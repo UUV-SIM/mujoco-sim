@@ -309,6 +309,9 @@ class NewtonCudaStep:
 
     def prepare(self, data, due, dt):
         """Upload new commands only on the actual motor schedule."""
+        if getattr(self.wrench, "planar_fluid_memory", None) is not None:
+            raise ValueError("Planar fluid memory has no resident implementation; "
+                             "attach it before creating the step setup")
         p = self.plant
         held = bool(self.wrench.initial_depth_hold.get("active", False))
         # The host may impose a new free pose between ticks (replay, depth

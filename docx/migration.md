@@ -98,7 +98,7 @@ Newton SolverMuJoCo uses MJWarp for every new simulation. CPU selects the Warp C
 
 The old `physics.newton_step.NewtonStep` and `physics.legacy.semi_implicit` imports have been removed. Use the [shared runtime](api/python.md#newton-and-zenoh) for assembled scenes. The hydrodynamic model named `legacy` denotes external forces. The passive MuJoCo viewer and the native renderer remain available. Neither advances a second state.
 
-Both devices support host-evaluated loads before a single MJWarp solve. This applies to direct forces, custom vehicles and certain external profiles. In that mode graph capture covers the solver only. The fully coupled added-mass calculation still requires CPU. A CUDA request cannot silently select CPU.
+Both devices support host-evaluated loads before a single MJWarp solve. This applies to direct forces, custom vehicles and certain external profiles. In that mode graph capture covers the solver only. The optional horizontal water state (`PlanarFluidMemory`) is host-only: set it as `planar_fluid_memory` on the underwater wrench runtime before creating the step setup. Step setup rejects it with direct forces, R147 or a CPU fluid backend. Attaching it after resident loads are selected raises an error on the next unpaused step. The fully coupled added-mass calculation still requires CPU. A CUDA request cannot silently select CPU.
 
 ### Research and calibration outputs
 
