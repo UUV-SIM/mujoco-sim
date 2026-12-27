@@ -34,3 +34,15 @@ def test_reused_mesh_matches_a_new_import_and_follows_the_file(tmp_path):
     changed = _import(tmp_path / "a", 2)
     assert changed.shape_source[0].vertices.max() == 2
     assert changed.body_mass[0] == pytest.approx(2 * again.body_mass[0])
+
+
+def test_second_import_is_not_parsed(tmp_path, monkeypatch):
+    pytest.importorskip("newton")
+    import trimesh
+
+    load, calls = trimesh.load, []
+    monkeypatch.setattr(trimesh, "load", lambda *a, **k: calls.append(1) or load(*a, **k))
+    _import(tmp_path / "a", 3)
+    parsed = len(calls)
+    _import(tmp_path / "b", 3)
+    assert parsed and len(calls) == parsed
