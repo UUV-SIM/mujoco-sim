@@ -14,6 +14,7 @@ from uuv_mujoco.physics import r147
 from uuv_mujoco.station_setup import Setup
 
 cuda = pytest.mark.skipif(not wp.is_cuda_available(), reason="CUDA unavailable")
+pytestmark = pytest.mark.usefixtures("small_valve_batch")
 
 
 def test_no_cpu_fallback_or_direct_checkpoint_identity():

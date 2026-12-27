@@ -12,7 +12,10 @@ from tools.standard_valve_gpu.env import GPUValveEnv
 from tools.standard_valve_gpu.physical_assembly import spawn
 from uuv_mujoco.subsea.standard_valve import VALVE, ValveEnv
 
-pytestmark = pytest.mark.skipif(not wp.is_cuda_available(), reason="CUDA unavailable")
+pytestmark = [
+    pytest.mark.skipif(not wp.is_cuda_available(), reason="CUDA unavailable"),
+    pytest.mark.usefixtures("small_valve_batch"),
+]
 
 
 def test_interface_rejections_and_latched_bad_action():
