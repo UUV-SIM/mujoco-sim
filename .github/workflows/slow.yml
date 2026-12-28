@@ -27,6 +27,9 @@ jobs:
           ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Show the tested commit
+        # GitHub lists scheduled runs under a commit of main, not the one of develop tested here.
+        run: echo "Tested commit ${{ steps.checkout.outputs.commit }}" >> "$GITHUB_STEP_SUMMARY"
       - name: Install Python
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         env:
