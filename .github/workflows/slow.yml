@@ -1,7 +1,10 @@
 name: Slow tests
 on:
   push:
-    branches: [main, develop, "release/*"]
+    branches: [main, "release/*"]
+  schedule:
+    # Daily at 04:17 in Korea (off the hour to reduce delay).
+    - cron: "17 19 * * *"
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.sha }}
@@ -17,9 +20,16 @@ jobs:
       TEST_SELECTION: -m slow
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
         with:
+          # Scheduled runs use the default branch, main, unless told otherwise. An empty ref
+          # keeps the default for other events.
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Show the tested commit
+        # GitHub lists scheduled runs under a commit of main, not the one of develop tested here.
+        run: echo "Tested commit ${{ steps.checkout.outputs.commit }}" >> "$GITHUB_STEP_SUMMARY"
       - name: Install Python
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         env:
@@ -72,7 +82,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: uuv-validation-slow-${{ github.sha }}
+          name: uuv-validation-slow-${{ steps.checkout.outputs.commit }}
           include-hidden-files: true
           path: |
             .agent-local/results/pytest.xml
