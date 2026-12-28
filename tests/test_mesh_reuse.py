@@ -3,17 +3,17 @@
 import numpy as np
 import pytest
 
-SCENE = """<mujoco><asset><mesh name="part" file="part.obj"/></asset><worldbody>
+SCENE = """<mujoco><asset><mesh name="part" file="part.obj" inertia="{inertia}"/></asset><worldbody>
 <body name="base"><freejoint/><geom type="mesh" mesh="part" rgba=".2 .4 .6 1"/></body>
 </worldbody></mujoco>"""
 FACES = "f 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n"
 
 
-def _import(folder, size):
+def _import(folder, size, inertia="legacy"):
     import newton
 
     folder.mkdir(exist_ok=True)
-    (folder / "scene.xml").write_text(SCENE)
+    (folder / "scene.xml").write_text(SCENE.format(inertia=inertia))
     (folder / "part.obj").write_text(f"v 0 0 0\nv {size} 0 0\nv 0 1 0\nv 0 0 1\n{FACES}")
     builder = newton.ModelBuilder()
     builder.add_mjcf(str(folder / "scene.xml"))
@@ -46,3 +46,63 @@ def test_second_import_is_not_parsed(tmp_path, monkeypatch):
     parsed = len(calls)
     _import(tmp_path / "b", 3)
     assert parsed and len(calls) == parsed
+
+
+def test_second_import_does_not_compute_mass_properties(tmp_path, monkeypatch):
+    pytest.importorskip("newton")
+    from newton._src.utils import import_mjcf
+
+    # Only the convex mode calls a function that can be counted.
+    hull, calls = import_mjcf._mesh_hull_faces, []
+    monkeypatch.setattr(import_mjcf, "_mesh_hull_faces", lambda *a: calls.append(1) or hull(*a))
+    _import(tmp_path / "a", 5, "convex")
+    computed = len(calls)
+    _import(tmp_path / "b", 5, "convex")
+    assert computed and len(calls) == computed
+
+
+# A cube with its top face dented inward, so the convex hull and a vertex limit change the result.
+CUBE = np.array([[x, y, z] for x in (0.0, 1.0) for y in (0.0, 1.0) for z in (0.0, 1.0)] + [[0.5, 0.5, 0.6]])
+CUBE_FACES = np.array([
+    [0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
+    [0, 2, 6], [0, 6, 4], [1, 5, 8], [5, 7, 8], [7, 3, 8], [3, 1, 8],
+])
+
+
+def _assert_same_properties(actual, expected):
+    for value, reference in zip(actual, expected, strict=True):
+        np.testing.assert_array_equal(value, reference)
+
+
+@pytest.mark.parametrize("mode", ["legacy", "convex", "shell"])
+def test_reused_mass_properties_are_exact_copies(mode):
+    pytest.importorskip("newton")
+    from newton._src.utils import import_mjcf
+
+    reuse = import_mjcf._mesh_mass_properties
+    expected = reuse.__wrapped__(CUBE, CUBE_FACES, mode, 0)
+    for _ in range(3):
+        properties = reuse(CUBE, CUBE_FACES, mode, 0)
+        _assert_same_properties(properties, expected)
+        properties[1][:] = 7
+        properties[2][:] = 7
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ((CUBE, "legacy", 0), (CUBE * 2, "legacy", 0)),
+        ((CUBE, "legacy", 0), (CUBE, "shell", 0)),
+        ((CUBE, "convex", 0), (CUBE, "convex", 4)),
+    ],
+    ids=["vertices", "mode", "maxhullvert"],
+)
+def test_different_arguments_do_not_share_mass_properties(first, second):
+    pytest.importorskip("newton")
+    from newton._src.utils import import_mjcf
+
+    reuse = import_mjcf._mesh_mass_properties
+    expected = [reuse.__wrapped__(v, CUBE_FACES, mode, limit) for v, mode, limit in (first, second)]
+    assert expected[0][0] != expected[1][0]
+    for (vertices, mode, limit), reference in zip((first, second), expected, strict=True):
+        _assert_same_properties(reuse(vertices, CUBE_FACES, mode, limit), reference)

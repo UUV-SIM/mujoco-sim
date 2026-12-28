@@ -1,17 +1,26 @@
 """Build the native runner with real MuJoCo state and no external services."""
 
+from functools import wraps
 from hashlib import sha256
 from importlib.util import find_spec
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 
+def _array_key(array):
+    if array is None:
+        return None
+    array = np.asarray(array)
+    return array.dtype.str, array.shape, sha256(array.tobytes()).hexdigest()
+
+
 @pytest.fixture(scope="session", autouse=True)
-def parse_each_mesh_once():
-    """Reuse parsed OBJ files between imports, which otherwise dominate the test time.
+def process_each_mesh_once():
+    """Reuse parsed OBJ files and mesh mass properties between imports, which otherwise dominate the test time.
 
     Newton already copies every mesh that it takes from its own cache, which
     lasts for one import. The key holds the file content, because scenes copy
@@ -25,6 +34,7 @@ def parse_each_mesh_once():
     from newton._src.utils import import_mjcf
 
     load, parsed = import_mjcf.load_meshes_from_file, {}
+    weigh, weighed = import_mjcf._mesh_mass_properties, {}
 
     def reuse(filename, **options):
         path = Path(filename)
@@ -40,9 +50,20 @@ def parse_each_mesh_once():
             parsed[key] = load(filename, **options)
         return parsed[key]
 
-    import_mjcf.load_meshes_from_file = reuse
-    yield
-    import_mjcf.load_meshes_from_file = load
+    @wraps(weigh)
+    def reuse_properties(vertices, faces, mode, maxhullvert, hull_vertices=None):
+        key = mode, maxhullvert, _array_key(vertices), _array_key(faces), _array_key(hull_vertices)
+        if key not in weighed:
+            weighed[key] = weigh(vertices, faces, mode, maxhullvert, hull_vertices)
+        if weighed[key] is None:
+            return None
+        mass, com, inertia = weighed[key]
+        return mass, com.copy(), inertia.copy()
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(import_mjcf, "load_meshes_from_file", reuse)
+        patch.setattr(import_mjcf, "_mesh_mass_properties", reuse_properties)
+        yield
 
 
 @pytest.fixture
