@@ -61,7 +61,7 @@ def test_cuda_screen_builds_imported_vehicle(tmp_path):
     from tools.vehicle_package import prepare
 
     inputs, package, output = (tmp_path / x for x in ('source', 'package', 'out'))
-    create(inputs, duration_s=5)
+    create(inputs)
     prepare(inputs, package, 'import')
     runner = Path(__file__).resolve().parents[1] / 'uuv_mujoco/real2sim/real2sim_auto.py'
     result = subprocess.run([sys.executable, str(runner), 'run', str(package), '--output', str(output),
@@ -72,6 +72,7 @@ def test_cuda_screen_builds_imported_vehicle(tmp_path):
     screen = report['fit']['cuda_screen']
     assert screen['motor_order'] == ['port', 'starboard', 'lift']
     assert screen['candidates'] > 1 and screen['vehicle_steps'] > 0
+    assert screen['windows'] == 2
     assert screen['maximum_cpu_state_difference'] < 1.e-5
     assert len(screen['selected']) == 2
     assert all(label in report['fit']['native_selection']['candidates'] for label in screen['selected'])
