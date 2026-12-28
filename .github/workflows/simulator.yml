@@ -19,16 +19,15 @@ jobs:
     env:
       # Render without a display.
       MUJOCO_GL: egl
-      # The slow job runs the slow tests.
-      TEST_SELECTION: -m "not slow"
+      # slow.yml runs the slow tests of pushes. Manual runs include them,
+      # because the full run before a merge must work from any branch.
+      TEST_SELECTION: ${{ github.event_name != 'workflow_dispatch' && '-m "not slow"' || '' }}
     steps:
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - &python
-        name: Install Python
+      - name: Install Python
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         env:
           # Git hooks are for local checkouts.
@@ -38,33 +37,26 @@ jobs:
           install_args: python uv
           # The runner keeps its tools, and saving them takes longer than installing.
           cache: false
-      - &install
-        name: Install the simulator
+      - name: Install the simulator
         run: make setup
-      - &cuda
-        name: Require CUDA
+      - name: Require CUDA
         # GPU tests skip without CUDA, so a lost GPU would pass unnoticed.
         run: .venv/bin/python -c 'import sys, warp as wp; sys.exit(None if wp.is_cuda_available() else "CUDA is unavailable")'
-      - &sensors
-        name: Install native sensor dependencies
+      - name: Install native sensor dependencies
         run: make research-setup
-      - &cad-tools
-        name: Install the CAD tools
+      - name: Install the CAD tools
         run: make cad-setup
       # The CAD tests are skipped when the vendor site is unavailable.
-      - &fetch-cad
-        name: Download manufacturer CAD
+      - name: Download manufacturer CAD
         id: fetch-cad
         continue-on-error: true
         timeout-minutes: 5
         # The runner keeps this folder. fetch-cad downloads only missing or changed files.
         run: .venv/bin/python -m uuv_mujoco.subsea fetch-cad "$RUNNER_HOME/.cache/cad"
-      - &cad-warning
-        name: Warn about skipped CAD tests
+      - name: Warn about skipped CAD tests
         if: steps.fetch-cad.outcome != 'success'
         run: echo "::warning::fetch-cad failed, so the CAD tests are skipped. See its step log for the cause."
-      - &prepare-cad
-        name: Prepare manufacturer CAD
+      - name: Prepare manufacturer CAD
         if: steps.fetch-cad.outcome == 'success'
         run: .venv/bin/python -m uuv_mujoco.subsea prepare-cad "$RUNNER_HOME/.cache/cad" --out .subsea-assets
       - name: Check changed paths
@@ -81,8 +73,7 @@ jobs:
             base=$(git merge-base origin/main HEAD)
           fi
           make agent-check BASE="$base"
-      - &gpu-valve
-        name: Test the valve on the GPU
+      - name: Test the valve on the GPU
         # These tests need 6 GiB of free memory, which parallel tests can use up.
         env:
           PYTEST_ADDOPTS: ${{ env.TEST_SELECTION }}
@@ -92,19 +83,17 @@ jobs:
             .venv/bin/python -m pytest -q "tests/test_gpu_valve_$name.py" \
               --junitxml=".agent-local/results/pytest-gpu-valve-$name.xml" || [[ $? -eq 5 ]]
           done
-      - &tests
-        name: Test physics, sensors, bridges and replay
+      - name: Test physics, sensors, bridges and replay
         # Two workers leave memory free on the runner. loadfile keeps the tests of a file in one worker.
         run: >-
           make test PYTEST_ADDOPTS="-n 2 --dist loadfile
           --ignore=tests/test_gpu_valve_env.py --ignore=tests/test_gpu_valve_r147.py
           --junitxml=.agent-local/results/pytest.xml $TEST_SELECTION"
-      - &results
-        name: Attach test results
+      - name: Attach test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: uuv-validation-${{ github.job }}-${{ github.sha }}
+          name: uuv-validation-${{ github.sha }}
           include-hidden-files: true
           path: |
             .agent-local/results/check.json
@@ -112,26 +101,3 @@ jobs:
             .agent-local/results/pytest-gpu-valve-*.xml
           if-no-files-found: warn
           retention-days: 14
-  slow:
-    # Kept in this file because a new workflow file cannot be started by hand until it is on main.
-    # needs gives the fast results first on the single runner.
-    needs: standalone
-    if: github.event_name != 'pull_request'
-    runs-on: [self-hosted, Linux, X64, docker]
-    timeout-minutes: 40
-    env:
-      MUJOCO_GL: egl
-      TEST_SELECTION: -m slow
-    steps:
-      - *checkout
-      - *python
-      - *install
-      - *cuda
-      - *sensors
-      - *cad-tools
-      - *fetch-cad
-      - *cad-warning
-      - *prepare-cad
-      - *gpu-valve
-      - *tests
-      - *results
