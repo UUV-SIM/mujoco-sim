@@ -12,13 +12,13 @@ from tools.vehicle_inputs import cal
 from onboard_bag import CHANNELS, _message, _store
 
 
-def recording(folder, phase, storage, vectored=False):
+def recording(folder, phase, storage, vectored=False, duration_s=12):
     store = _store()
     types = store.types
     topics = {**CHANNELS, "velocity": ("/body_velocity", "geometry_msgs/msg/TwistStamped")}
     with Writer(folder, version=9, storage_plugin=storage) as bag:
         connections = {k: bag.add_connection(*pair, typestore=store) for k, pair in topics.items()}
-        for i in range(121):
+        for i in range(round(duration_s / .1) + 1):
             t = i * .1
             ns = i * 100_000_000
             x = t + phase
@@ -39,7 +39,7 @@ def recording(folder, phase, storage, vectored=False):
                 bag.write(connections[key], ns, store.serialize_cdr(msg, msg.__msgtype__))
 
 
-def create(root, *, vectored=False):
+def create(root, *, vectored=False, duration_s=12):
     root.mkdir(parents=True, exist_ok=False)
     for name in ("model", "config", "bags"):
         (root / name).mkdir()
@@ -82,8 +82,8 @@ def create(root, *, vectored=False):
             ]
         ]
     (root / "import.json").write_text(json.dumps(spec, indent=2) + "\n")
-    recording(root / "bags/pulse", 0., StoragePlugin.SQLITE3, vectored)
-    recording(root / "bags/turn", 1., StoragePlugin.MCAP, vectored)
+    recording(root / "bags/pulse", 0., StoragePlugin.SQLITE3, vectored, duration_s)
+    recording(root / "bags/turn", 1., StoragePlugin.MCAP, vectored, duration_s)
 
 
 if __name__ == "__main__":
