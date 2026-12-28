@@ -88,8 +88,9 @@ jobs:
           PYTEST_ADDOPTS: ${{ env.TEST_SELECTION }}
         run: |
           for name in env r147; do
+            # Exit code 5 means that the file has no test for this job.
             .venv/bin/python -m pytest -q "tests/test_gpu_valve_$name.py" \
-              --junitxml=".agent-local/results/pytest-gpu-valve-$name.xml"
+              --junitxml=".agent-local/results/pytest-gpu-valve-$name.xml" || [[ $? -eq 5 ]]
           done
       - &tests
         name: Test physics, sensors, bridges and replay
