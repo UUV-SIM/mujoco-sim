@@ -143,7 +143,7 @@
   },
   "bluerov2_r147": {
     "extends": "bluerov2_cad",
-    "profile_note": "R147 mixed pressure, original sealed moment. Immersed Standard study reproduction only.",
+    "profile_note": "R147 v5 (panel Cd = 1.0, effective Cf = 0.026957039455246874) with the original sealed moment and fitted roll and yaw damping. Linear pitch damping is zero. Full immersion required.",
     "r147": "bluerov2_r147",
     "mujoco_density_scale": 1.0073812179939846,
     "linear_damping_linear": [0.0, 0.0, 0.0],
@@ -153,23 +153,23 @@
   },
   "bluerov2_r147_moment": {
     "extends": "bluerov2_r147",
-    "profile_note": "R147 short01. Estimated transverse moment for the lumped DFKI configuration.",
+    "profile_note": "R147 v5 (panel Cd = 1.0, effective Cf = 0.026957039455246874) with short01 trim. Estimated transverse moment for the lumped DFKI configuration.",
     "r147": "bluerov2_r147_moment"
   },
   "bluerov2_r147_neutral": {
     "extends": "bluerov2_r147",
-    "profile_note": "R147 buoyshort01. Assumed neutral DFKI configuration without transverse correction.",
+    "profile_note": "R147 v5 (panel Cd = 1.0, effective Cf = 0.026957039455246874) with buoyshort01 trim. Assumed neutral DFKI configuration without transverse correction.",
     "r147": "bluerov2_r147_neutral"
   },
   "bluerov2_r147_pool": {
     "extends": "bluerov2_r147",
-    "profile_note": "Unladen Standard CAD prior in still fresh water. Neutral at a 20 mm vertical arm. No DFKI fit. Full immersion required.",
+    "profile_note": "Unladen R147 v5 (panel Cd = 1.0, effective Cf = 0.026957039455246874) Standard in still fresh water with zero linear rotational damping. Neutral at a 20 mm vertical arm. No DFKI trim. Full immersion required.",
     "r147": "bluerov2_r147_pool",
     "mujoco_density_scale": 1.0
   },
   "bluerov2_r147_live": {
     "extends": "bluerov2_r147_pool",
-    "profile_note": "Unladen Standard in still fresh water on CPU or CUDA. Frozen R147 mixed pressure and damping with neutral CAD trim. Partial immersion uses a volume-fraction approximation.",
+    "profile_note": "Unladen Standard in still fresh water on CPU or CUDA. R147 v5 (panel Cd = 1.0, effective Cf = 0.026957039455246874) uses neutral CAD trim. Live uses the same linear rotational damping as Standard. Partial immersion uses a volume-fraction approximation.",
     "r147": "bluerov2_r147_live"
   },
   "bluerov2_cad_fine": {

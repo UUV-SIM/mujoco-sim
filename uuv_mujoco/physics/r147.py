@@ -1,4 +1,4 @@
-"""R147 mixed pressure and instantaneous added inertia for immersed Standard six.
+"""R147 panel pressure and instantaneous added inertia for immersed Standard six.
 
 All body wrenches are FLU at the dry COM. Newton/MuJoCo owns weight and the six
 nominal site forces. The normal actuator step adds the shaft torque once. Both
@@ -23,15 +23,15 @@ ARCHIVE_PROFILES = ("bluerov2_r147", "bluerov2_r147_moment", "bluerov2_r147_neut
 LIVE_PROFILE = "bluerov2_r147_live"
 REPLAY_PROFILES = ARCHIVE_PROFILES + ("bluerov2_r147_pool",)
 PROFILES = REPLAY_PROFILES + (LIVE_PROFILE,)
-TERMS = ("pressure", "circulation", "damping", "wake", "active", "wet", "inertia", "world")
+TERMS = ("pressure", "circulation", "damping", "active", "wet", "inertia", "world")
 ROOT = Path(__file__).resolve().parents[1] / "config" / "r147"
-MANIFEST = "8388d60694a56daedb88a9449aa6b0558665d46d2e0dec7257834eee9c816b31"
+MANIFEST = "7b24c3ea1451b669a9ec7b7ad94459dad686442cb7ea7d8572066d3bf4bcdc9b"
 RHO = 1007.3812179939846
 MASS, GRAVITY = 10.012, 9.81
 COM, INERTIA = (0., 0., .011), (.099, .178, .269)
 _FACTORY_BAR30 = (-.15, .04, .0925)
 DISK = 2. * RHO * np.pi * (.0381**2 - .020**2)
-CD, CF = .9, .008
+CD, CF = 1.0, 0.026957039455246874
 # Reserve exponent headroom for the disk ratio and its squared Newton terms.
 SQRT_MIN_NORMAL = float(np.sqrt(np.finfo(float).tiny))
 # q - x = 1/q² is below half a binary64 ulp of x from 2**18 onward.
@@ -44,6 +44,59 @@ def _fixed(value):
     return array
 
 
+@dataclass(frozen=True)
+class PressureTable:
+    """Archived directional CFD data for offline comparisons only."""
+
+    # Each row stores a cone's inverse and its three FLU wrenches per Pa.
+    inverse: np.ndarray
+    values: np.ndarray
+
+    @classmethod
+    def load(cls, path, digest, geometry_digest):
+        document = path.read_bytes()
+        if hashlib.sha256(document).hexdigest() != digest:
+            raise ValueError("R147 pressure table hash mismatch")
+        data = json.loads(document)
+        if (data["solver"] != "Iteration-CFD" or data["geometry_sha256"] != geometry_digest
+                or data["frame"] != "Body FLU about center of mass, vehicle relative to water"
+                or data["units"] != "Pressure force / q (m^2), pressure moment / q (m^3). No skin friction."):
+            raise ValueError("Unexpected R147 pressure source")
+        directions = _fixed(data["directions"])
+        triangles = np.asarray(data["triangles"])
+        values = _fixed(data["pressure_over_q"])
+        if (directions.shape != (26, 3) or values.shape != (26, 6)
+                or triangles.shape != (48, 3) or triangles.dtype.kind not in "iu"
+                or not np.array_equal(np.unique(triangles), np.arange(26))
+                or not np.isfinite(values).all()
+                or not np.allclose(np.linalg.norm(directions, axis=1), 1., rtol=0., atol=1.e-10)
+                or np.any(np.sum(directions * values[:, :3], axis=1) >= 0.)):
+            raise ValueError("Invalid R147 pressure nodes")
+        # Require a closed hull around the origin, with every face supporting
+        # all nodes on its inner side. This guarantees a cone for every ray.
+        edges = np.stack((triangles, np.roll(triangles, 1, axis=1)), axis=-1).reshape(-1, 2)
+        _, counts = np.unique(np.sort(edges, axis=1), axis=0, return_counts=True)
+        columns = directions[triangles].transpose(0, 2, 1)
+        if (np.any(counts != 2) or np.any(np.abs(np.linalg.det(columns)) < 1.e-10)
+                or len(np.unique(np.sort(triangles, axis=1), axis=0)) != 48):
+            raise ValueError("Invalid R147 pressure hull")
+        inverse = _fixed(np.linalg.inv(columns))
+        if np.any(inverse.sum(axis=1) @ directions.T > 1. + 1.e-10):
+            raise ValueError("Invalid R147 pressure face")
+        return cls(inverse, _fixed(values[triangles]))
+
+    def wrench(self, u, rho):
+        speed2 = u @ u
+        if speed2 == 0.:
+            return np.zeros(6)
+        # Positive radial scaling cancels on normalization. Maximize the
+        # smallest coordinate to tolerate roundoff on a shared edge.
+        rays = self.inverse @ u
+        face = rays.min(axis=1).argmax()
+        weights = np.maximum(rays[face], 0.)
+        return (.5 * rho * speed2) * ((weights / weights.sum()) @ self.values[face])
+
+
 @lru_cache(maxsize=1)
 def _tables():
     document = (ROOT / "model.json").read_bytes()
@@ -54,15 +107,19 @@ def _tables():
     if hashlib.sha256(path.read_bytes()).hexdigest() != model["coefficients_sha256"]:
         raise ValueError("R147 coefficient hash mismatch")
     with np.load(path, allow_pickle=False) as data:
-        facets, rays, added = (_fixed(data[k]) for k in ("facets", "rays", "added"))
-    if (facets.shape != (59004, 7) or rays.shape != (155, 10) or added.shape != (6, 6)
-            or not all(np.isfinite(a).all() for a in (facets, rays, added))
-            or np.any(facets[:, 6] <= 0.) or not np.isin(rays[:, 0], range(6)).all()
-            or not np.isin(rays[:, 1], (-1, 1)).all() or np.any(rays[:, 8:] <= 0.)
+        if sorted(data.files) != ["added", "facets"]:
+            raise ValueError("Unexpected R147 coefficient tables")
+        facets, added = _fixed(data["facets"]), _fixed(data["added"])
+    if (facets.shape != (59004, 7) or added.shape != (6, 6)
+            or not all(np.isfinite(a).all() for a in (facets, added))
+            or np.any(facets[:, 6] <= 0.)
             or not np.allclose(added.T, added, rtol=0., atol=1.e-12)
             or np.linalg.eigvalsh(added).min() <= 0):
         raise ValueError("Invalid R147 coefficients")
-    return model, facets, rays, added
+    surface = model["surface"]
+    if surface["Cf"] != CF or surface["Cd"] != CD or surface["multiplier"] != 1.:
+        raise ValueError("R147 surface coefficients disagree with the manifest")
+    return model, facets, added
 
 
 SITES = _fixed([[.1355, -.1, 0.], [.1355, .1, 0.], [-.1475, -.1, 0.], [-.1475, .1, 0.],
@@ -80,16 +137,16 @@ def _basis():
 class Parameters:
     name: str
     facets: np.ndarray
-    rays: np.ndarray
     added: np.ndarray
     dry: np.ndarray
     basis: np.ndarray
     arm: np.ndarray
     lift: float
-    scale: float
     damping: np.ndarray
     rho: float = RHO
     weight: float = MASS * GRAVITY
+
+    scale = 1.  # Compatibility for callers of surface_integral.
 
     @property
     def disk(self):
@@ -99,31 +156,27 @@ class Parameters:
     def for_profile(cls, name):
         if name not in PROFILES:
             raise ValueError("Select an explicit R147 profile")
-        model, facets, rays, added = _tables()
+        model, facets, added = _tables()
         lift = model["lift_N"]
         arm = np.array(model["sealed_arm_m"])
-        rho, scale = RHO, model["pressure_scale"]
+        rho = RHO
         damping = model["rotational_damping_Nms"]
+        if name in ("bluerov2_r147_moment", "bluerov2_r147_neutral"):
+            damping = model["trim_rotational_damping_Nms"]
         if name in ("bluerov2_r147_pool", LIVE_PROFILE):
-            # Both unladen profiles use neutral CAD trim. Only the live
-            # profile retains the frozen mixed-pressure and damping fit.
             if name != LIVE_PROFILE:
-                scale, damping = 1., np.zeros(3)
+                damping = np.zeros(3)
             rho = 1000.
             lift, arm = MASS * GRAVITY, [0., 0., .02]
             added = _fixed(added * (rho / RHO))
-            # For fixed thrust the ideal jet speed is proportional to rho^-1/2.
-            rays = rays.copy()
-            rays[:, 9] *= np.sqrt(RHO / rho)
-            rays = _fixed(rays)
         elif name == "bluerov2_r147_moment":
             arm[1] += model["moment_offset_y_m"]
         elif name == "bluerov2_r147_neutral":
             # The neutral assumption changes total lift but preserves its first moment.
             arm *= lift / (MASS * GRAVITY)
             lift = MASS * GRAVITY
-        return cls(name, facets, rays, added, _fixed(np.diag([MASS]*3 + list(INERTIA))),
-                   _basis(), _fixed(arm), lift, scale, _fixed(damping), rho)
+        return cls(name, facets, added, _fixed(np.diag([MASS]*3 + list(INERTIA))),
+                   _basis(), _fixed(arm), lift, _fixed(damping), rho)
 
 
 def disk_thrust(static, axial, disk=DISK):
@@ -149,15 +202,17 @@ def _disk_ratio(x):
     return q
 
 
-def surface_integral(facets, v, scale, rho=RHO):
-    """Reference pressure and tangential friction on the registered facets."""
+def surface_integral(facets, v, scale=1., rho=RHO):
+    """Integrate pressure and shear from each facet's local velocity."""
+    if scale != 1.:
+        raise ValueError("R147 surface loads require unit scale")
     r, n = facets[:, :3], facets[:, 3:6]
     velocity = v[:3] + np.cross(v[3:], r)
-    speed = np.sum(velocity * n, axis=1, keepdims=True)
-    tangent = velocity - speed * n
-    pressure = CD * np.maximum(speed, 0.)**2 * n
+    normal = np.sum(velocity * n, axis=1, keepdims=True)
+    tangent = velocity - normal * n
+    pressure = CD * np.maximum(normal, 0.)**2 * n
     shear = CF * np.linalg.norm(tangent, axis=1, keepdims=True) * tangent
-    force = (-.5 * rho * scale) * facets[:, 6:] * (pressure + shear)
+    force = (-.5 * rho) * facets[:, 6:] * (pressure + shear)
     return np.concatenate((force.sum(0), np.cross(r, force).sum(0)))
 
 
@@ -169,7 +224,6 @@ class Loads:
         self.projection = p.added @ np.linalg.inv(p.dry + p.added)
         translation = p.added[:3, :3]
         self.deviator = translation - np.eye(3) * (np.trace(translation) / 3.)
-        self.indices = p.rays[:, 0].astype(int)
         self.integral = _surface_solver(p)
 
     def evaluate(self, rot, v, static, shaft, *, fraction=1., arm=None):
@@ -177,40 +231,24 @@ class Loads:
         if not 0. <= fraction <= 1.:
             raise ValueError("Invalid R147 submerged fraction")
         if p.name != LIVE_PROFILE and (fraction != 1. or arm is not None):
-            raise ValueError("R147 reproduction requires full immersion")
+            raise ValueError("R147 replay requires full immersion")
         surface = self.integral(v)
         z = self.deviator @ v[:3]
         circulation = np.concatenate((_cross(v[3:], z), _cross(v[:3], z)))
         damping = np.zeros(6)
         damping[3:] = -p.damping * v[3:]
         active = disk_thrust(static, p.basis @ v, p.disk)
-        incident = active[self.indices] * p.rays[:, 1]
-        mask = incident > 0.
-        rows, thrust = p.rays[mask], incident[mask]
-        speed = rows[:, 9] * np.sqrt(thrust)
-        before = rows[:, 2:8] @ v
-        if speed.min(initial=1.) < SQRT_MIN_NORMAL:
-            # Scale both velocities by the jet speed before its square underflows.
-            # Outside [-1, 1] the intercepted fraction already saturates at 0 or 1.
-            tiny = (speed < SQRT_MIN_NORMAL) & np.isfinite(before)
-            jet = speed[tiny]
-            before[tiny] = np.clip(before[tiny], -jet, jet) / jet
-            speed[tiny] = 1.
-        change = np.maximum(before + speed, 0.)**2 - np.maximum(before, 0.)**2
-        intercepted = np.clip(.45 * change / speed**2, 0., 1.) * thrust * rows[:, 8]
-        wake = -intercepted @ rows[:, 2:8]
         added, projection = p.added, self.projection
         if fraction < 1.:
-            # Uniform wet-volume approximation, including disk and wake.
+            # Uniform wet-volume approximation, including disk thrust.
             # Recompute the coupled solve with the instantaneous added mass.
             surface *= fraction
             circulation *= fraction
             damping *= fraction
-            wake *= fraction
             active *= fraction
             added = fraction * p.added
             projection = added @ np.linalg.inv(p.dry + added)
-        wet = surface + circulation + damping + wake + p.basis.T @ (active - static)
+        wet = surface + circulation + damping + p.basis.T @ (active - static)
         if fraction < 1.:
             # The actuator step applies the entire shaft torque and site
             # forces once. Subtract their dry share without changing commands.
@@ -224,7 +262,7 @@ class Loads:
         inertia = -projection @ (rhs - cross_momentum(p.dry, v) - added_transport) - added_transport
         reaction = wet + inertia
         world = np.concatenate((rot @ (reaction[:3] + lift), rot @ (reaction[3:] + moment)))
-        return dict(pressure=surface, circulation=circulation, damping=damping, wake=wake, active=active,
+        return dict(pressure=surface, circulation=circulation, damping=damping, active=active,
                     wet=wet, inertia=inertia, world=world)
 
     def apply(self, runtime, origin, rot, com, surface, velocity, linear_velocity):
@@ -241,7 +279,7 @@ class Loads:
                 # Apply only the centroid shift to the registered unladen trim.
                 arm = self.params.arm + rot.T @ (center - origin) - hull.center
         elif surface - origin[2] < hull.radius and hull.submerged(origin, rot, surface)[0] < 1. - 1.e-7:
-            raise ValueError("R147 reproduction requires full immersion")
+            raise ValueError("R147 replay requires full immersion")
         actuator = runtime.thruster_actuator_runtime
         terms = self.evaluate(rot, velocity, runtime.data.ctrl, actuator.last_reaction_torque_body,
                               fraction=fraction, arm=arm)
@@ -258,14 +296,14 @@ def _surface_solver(p):
     source = Path(__file__).with_suffix(".cpp")
 
     def reference(v):
-        return surface_integral(p.facets, v, p.scale, p.rho)
+        return surface_integral(p.facets, v, rho=p.rho)
 
     if not library.is_file():
         return reference
     try:
         if p.name == LIVE_PROFILE and library.stat().st_mtime_ns < source.stat().st_mtime_ns:
             raise OSError("older than r147.cpp")
-        solve = ct.CDLL(str(library)).uuv_r147_facets_v1
+        solve = ct.CDLL(str(library)).uuv_r147_facets_v3
     except (OSError, AttributeError) as exc:
         if p.name != LIVE_PROFILE:
             raise
@@ -279,7 +317,7 @@ def _surface_solver(p):
     def integral(v):
         out = np.empty(6)
         solve(rows.ctypes.data, rows.shape[1], np.ascontiguousarray(v, dtype=np.float64),
-              -.5 * p.rho * p.scale, CD, CF, out)
+              .5 * p.rho, CD, CF, out)
         return out
 
     return integral

@@ -8,22 +8,26 @@ from physics.displacement import DisplacementHull, Solid
 from physics.r147 import LIVE_PROFILE, PROFILES, Loads, Parameters, cross_momentum, surface_integral
 
 
-def test_live_keeps_frozen_dynamics_and_unladen_hydrostatics():
+def test_live_shares_reference_damping_and_keeps_unladen_hydrostatics():
     live = Parameters.for_profile(LIVE_PROFILE)
     pool = Parameters.for_profile("bluerov2_r147_pool")
     original = Parameters.for_profile("bluerov2_r147")
     assert live.rho == pool.rho == 1000.
     assert live.weight == live.lift == pool.lift
     np.testing.assert_array_equal(live.arm, [0., 0., .02])
-    assert live.scale == original.scale == 1.2357330352676066
+    assert live.scale == original.scale == pool.scale == 1.
     np.testing.assert_array_equal(live.damping, original.damping)
-    for key in ("basis", "dry", "added", "rays", "facets"):
+    for key in ("basis", "dry", "added", "facets"):
         np.testing.assert_array_equal(getattr(live, key), getattr(pool, key))
     v = np.array([.12, -.2, .3, -.1, .4, .5])
     terms = Loads(live).evaluate(np.eye(3), v, np.arange(6.), np.zeros(3))
     np.testing.assert_allclose(terms["pressure"], surface_integral(live.facets, v, live.scale, live.rho))
     np.testing.assert_allclose(terms["damping"][3:], -original.damping * v[3:])
-    assert np.linalg.norm(terms["wake"]) > 0.
+    np.testing.assert_array_equal(terms["damping"], [
+        0., 0., 0., .1 * 0.04424002246972033, 0., -.5 * 1.123624238904075,
+    ])
+    drag = terms["pressure"] + terms["circulation"] + terms["damping"]
+    np.testing.assert_allclose(terms["wet"], drag + live.basis.T @ (terms["active"] - np.arange(6.)))
 
 
 def _runtime():
@@ -50,7 +54,7 @@ def test_partial_immersion_balances_external_motors_weight_and_inertia_once():
         surface = origin[2] - .03 + .2 * (fraction - .5)
         solver.apply(rt, origin, rot, com, surface, v, v[:3])
         terms = solver.last_terms
-        for name in ("pressure", "circulation", "damping", "wake", "active"):
+        for name in ("pressure", "circulation", "damping", "active"):
             np.testing.assert_allclose(terms[name], fraction * full[name], atol=1.e-12)
         np.testing.assert_allclose(rt.last_buoy_force, [0., 0., fraction * p.lift], atol=1.e-12)
         arm = p.arm + np.array([.1 * (1. - fraction), 0., 0.])
@@ -69,7 +73,7 @@ def test_partial_immersion_balances_external_motors_weight_and_inertia_once():
 
 
 @pytest.mark.parametrize("profile", [name for name in PROFILES if name != LIVE_PROFILE])
-def test_reproduction_still_requires_full_immersion(profile):
+def test_replay_still_requires_full_immersion(profile):
     with pytest.raises(ValueError, match="full immersion"):
         Loads(Parameters.for_profile(profile)).apply(
             _runtime(), np.zeros(3), np.eye(3), np.zeros(3), .04, np.zeros(6), np.zeros(3))
@@ -98,7 +102,7 @@ def test_live_native_fallback_warns_and_preserves_panel_law(tmp_path, monkeypatc
         os.utime(library, (1, 1))
         monkeypatch.setattr(r147.ct, "CDLL", lambda path: pytest.fail("stale solver loaded"))
     else:
-        monkeypatch.setattr(r147.ct, "CDLL", lambda path: SimpleNamespace())
+        monkeypatch.setattr(r147.ct, "CDLL", lambda path: SimpleNamespace(uuv_r147_facets_v2=object()))
     p = Parameters.for_profile(LIVE_PROFILE)
     with pytest.warns(RuntimeWarning, match="NumPy"):
         solver = Loads(p)

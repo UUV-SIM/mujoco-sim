@@ -9,8 +9,8 @@ import pytest
 import warp as wp
 
 from physics.hull_dynamics import HullDynamics, bind_hull, steady_drag
-from physics.r147 import LIVE_PROFILE
-from physics.warp_r147 import _disk, _jets
+from physics.r147 import LIVE_PROFILE, TERMS
+from physics.warp_r147 import _disk
 from physics.warp_vehicle_hull import WarpVehicleHull, resident_hull
 from uuv_mujoco.assembly_runtime import advance_assembly, open_assembly
 from uuv_mujoco.station_propulsion import mapping, profile
@@ -140,6 +140,20 @@ def _check_resident(runtime, law, selected, n):
         hull.launch(state, wp.array((rot @ shaft)[None, :], dtype=wp.vec3, device="cpu"))
         assert errors.numpy()[0] == 0
         np.testing.assert_allclose(state.body_f.numpy()[0] - prior[0], expected, atol=2.e-4, rtol=1.e-5)
+        if selected == "bluerov2_r147":
+            state.body_qd.zero_()
+            reaction = wp.zeros(1, dtype=wp.vec3, device="cpu")
+            for thrust in _isolated_thrusts():
+                motors.force.assign(thrust[None].astype(np.float32))
+                state.body_f.zero_()
+                hull.launch(state, reaction)
+                assert not errors.numpy().any()
+                terms = hull.terms.numpy()[0]
+                np.testing.assert_array_equal(terms[TERMS.index("active")], thrust)
+                np.testing.assert_array_equal(terms[TERMS.index("wet")], 0.)
+            hull.fractions.fill_(.5)
+            hull._launch_wet(state, reaction)
+            assert errors.numpy()[0] & 16
         if height == -1. and law.coupled is None:
             np.testing.assert_allclose(runtime.last_buoy_point,
                                        data.xpos[body] + rot @ model.site("cob_site").pos, atol=1.e-12)
@@ -399,28 +413,21 @@ def test_resident_disk_neutral_limits_on_cpu():
     _assert_neutral_limits(thrust, result.numpy())
 
 
-@wp.kernel
-def _wake_probe(rays: wp.array2d(dtype=wp.float64), thrust: wp.spatial_vectord,
-                result: wp.array(dtype=wp.spatial_vectord)):
-    result[0] = _jets(rays, thrust, wp.spatial_vectord())
+def _isolated_thrusts():
+    return np.diag([1., 1., 0., 0., -1., -1.])[[0, 1, 4, 5]]
 
 
-def test_neutral_wake_stays_finite_when_jet_speed_squared_underflows():
+def test_static_thrust_has_no_extra_wet_load():
     from physics.r147 import Loads, Parameters
 
-    params = Parameters.for_profile(LIVE_PROFILE)
-    thrust = np.array([1.e-310, np.nextafter(0., 1.), 0., 0., -1.e-310, -1.e-320])
-    rays = wp.array(params.rays, dtype=wp.float64, device="cpu")
-    result = wp.empty(1, dtype=wp.spatial_vectord, device="cpu")
-    wp.launch(_wake_probe, 1, inputs=[rays, wp.spatial_vectord(*thrust), result], device="cpu")
+    solver = Loads(Parameters.for_profile(LIVE_PROFILE))
+    tiny = [1.e-310, np.nextafter(0., 1.), 0., 0., -1.e-310, -1.e-320]
     with np.errstate(over="raise", invalid="raise", divide="raise"):
-        terms = Loads(params).evaluate(np.eye(3), np.zeros(6), thrust, np.zeros(3))
-    # At rest the normalized jet speed change is exactly one on every active ray.
-    incident = np.maximum(thrust[params.rays[:, 0].astype(int)] * params.rays[:, 1], 0.)
-    expected = -(.45 * incident * params.rays[:, 8]) @ params.rays[:, 2:8]
-    assert np.any(expected)
-    for wake in (terms["wake"], result.numpy()[0]):
-        np.testing.assert_allclose(wake, expected, rtol=1.e-12, atol=1.e-322)
+        for thrust in np.vstack((_isolated_thrusts(), tiny)):
+            terms = solver.evaluate(np.eye(3), np.zeros(6), thrust, np.zeros(3))
+            np.testing.assert_array_equal(terms["active"], thrust)
+            np.testing.assert_array_equal(terms["wet"], 0.)
+            assert np.isfinite(terms["world"]).all() and terms["world"][2] > 0.
 
 
 def test_live_neutral_decay_keeps_applied_wrench_finite():

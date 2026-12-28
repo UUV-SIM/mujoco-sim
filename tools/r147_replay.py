@@ -21,7 +21,7 @@ from scipy.spatial.transform import Rotation
 from tools.r147_scores import STARTS, errors, signals
 from tools.vehicle_trial import load_plant, timing
 from uuv_mujoco.physics.engines import warp_plant
-from uuv_mujoco.physics.r147 import ARCHIVE_PROFILES, REPLAY_PROFILES as PROFILES, TERMS
+from uuv_mujoco.physics.r147 import ARCHIVE_PROFILES, MANIFEST, REPLAY_PROFILES as PROFILES, TERMS
 from uuv_mujoco.sim.physics.blue_collision import generate
 
 DT = .0005
@@ -91,6 +91,19 @@ def open_scene(folder):
                   name="max_physics_step_s", data=str(DT))
     tree.write(path)
     return path
+
+
+def _load_deltas(terms, balance, resistance):
+    """Compare current diagnostics against the original native column layout."""
+    n = len(terms)
+    if (terms.shape != (n, len(TERMS), 6) or balance.shape != (n, 33) or resistance.shape != (n, 12)
+            or not all(np.isfinite(a).all() for a in (terms, balance, resistance))):
+        raise ValueError("Invalid R147 load comparison")
+    columns = dict(zip(TERMS, terms.transpose(1, 0, 2), strict=True))
+    current = np.concatenate([columns[k] for k in ("active", "wet", "inertia", "world")], axis=1)
+    # The archive stores six nominal, six active and three shaft entries first.
+    return (current - balance[:, np.r_[6:12, 15:33]],
+            columns["pressure"] + columns["circulation"] - resistance[:, 6:])
 
 
 def replay(study, key, profile, device, mode, samples, folder):
@@ -183,6 +196,7 @@ def replay(study, key, profile, device, mode, samples, folder):
         result["rmse"] = errors(real, sig[1:]).tolist()
     output = dict(raw=raw, signals=sig, applied=actual, cost_ns=durations)
     if terms is not None:
+        result.update(model_sha256=MANIFEST, term_names=TERMS)
         output.update(terms=terms)
         if direct and profile in REFERENCE:
             folder = study / REFERENCE[profile] / ("gpu" if gpu else "cpu") / key
@@ -195,13 +209,12 @@ def replay(study, key, profile, device, mode, samples, folder):
                 target = recorded["raw"][np.r_[0, np.arange(2, samples+2)]].copy()
                 target[:, 2] += done.get("column_offset_m", 0.)
                 expected = recorded["balance"][:samples]
-                old_pressure = recorded["resistance"][:samples, 6:]
+                resistance = recorded["resistance"][:samples]
                 goal = recorded["controls"]
             np.testing.assert_allclose(goal, commands, atol=1.e-6, rtol=1.e-6)
-            comparison = np.concatenate((terms[:, 4], terms[:, 5], terms[:, 6], terms[:, 7]), axis=1)
-            delta = comparison - expected[:, np.r_[6:12, 15:33]]
+            delta, pressure_delta = _load_deltas(terms, expected, resistance)
             result.update(first_load_error=float(abs(delta[0]).max()), load_peak=float(abs(delta).max()),
-                          pressure_peak=float(abs(terms[:, 0] + terms[:, 1] - old_pressure).max()),
+                          pressure_peak=float(abs(pressure_delta).max()),
                           state_peak=abs(raw - target).max(0).tolist(), archived_exit=done["crossing_tick"])
     return result, output
 

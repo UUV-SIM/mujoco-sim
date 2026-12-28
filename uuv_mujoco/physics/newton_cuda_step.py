@@ -444,7 +444,7 @@ class NewtonCudaStep:
         if np.isfinite(error) and int(error) & 32:
             raise RuntimeError("R147 live requires valid submerged geometry and still water")
         if np.isfinite(error) and int(error) & 16:
-            raise RuntimeError("R147 reproduction requires full immersion in still water")
+            raise RuntimeError("R147 replay requires full immersion in still water")
         if not np.isfinite(f.view).all() or tick != p.steps or error or contacts > p.data.naconmax:
             raise RuntimeError(f"Invalid MJWarp output at tick {p.steps}, counter/overflow/contacts {f.status[1:]}")
         data.qpos[:f.nq] = f.q
