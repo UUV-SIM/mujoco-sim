@@ -1,5 +1,7 @@
 """The mesh cache in conftest.py must not change an imported scene."""
 
+from itertools import count
+
 import numpy as np
 import pytest
 
@@ -7,6 +9,8 @@ SCENE = """<mujoco><asset><mesh name="part" file="part.obj" inertia="{inertia}"/
 <body name="base"><freejoint/><geom type="mesh" mesh="part" rgba=".2 .4 .6 1"/></body>
 </worldbody></mujoco>"""
 FACES = "f 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n"
+# Each run needs a mesh that no earlier test has imported.
+SIZES = count(3)
 
 
 def _import(folder, size, inertia="legacy"):
@@ -42,9 +46,10 @@ def test_second_import_is_not_parsed(tmp_path, monkeypatch):
 
     load, calls = trimesh.load, []
     monkeypatch.setattr(trimesh, "load", lambda *a, **k: calls.append(1) or load(*a, **k))
-    _import(tmp_path / "a", 3)
+    size = next(SIZES)
+    _import(tmp_path / "a", size)
     parsed = len(calls)
-    _import(tmp_path / "b", 3)
+    _import(tmp_path / "b", size)
     assert parsed and len(calls) == parsed
 
 
@@ -55,9 +60,10 @@ def test_second_import_does_not_compute_mass_properties(tmp_path, monkeypatch):
     # Only the convex mode calls a function that can be counted.
     hull, calls = import_mjcf._mesh_hull_faces, []
     monkeypatch.setattr(import_mjcf, "_mesh_hull_faces", lambda *a: calls.append(1) or hull(*a))
-    _import(tmp_path / "a", 5, "convex")
+    size = next(SIZES)
+    _import(tmp_path / "a", size, "convex")
     computed = len(calls)
-    _import(tmp_path / "b", 5, "convex")
+    _import(tmp_path / "b", size, "convex")
     assert computed and len(calls) == computed
 
 
