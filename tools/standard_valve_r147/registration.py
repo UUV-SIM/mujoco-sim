@@ -62,8 +62,8 @@ def bind(plant, errors, precision):
         runtime = env["physics_setup"].physics.underwater_wrench_runtime
         check_model(plant.model, runtime.model)
         p = runtime.cpu_fluid.params
-        if (p.name != r147.LIVE_PROFILE or p.facets.shape != (59004, 7) or p.rays.shape != (155, 10)
-                or r147.TERMS[7] != "world"):
+        if (p.name != r147.LIVE_PROFILE or p.facets.shape != (59004, 7)
+                or p.added.shape != (6, 6) or len(r147.TERMS) != 7 or r147.TERMS[-1] != "world"):
             raise ValueError("Expected the full R147 Live law")
         hull = ValveHull(runtime, plant.ids, plant.device, motors, errors, precision)
         extra = plant.constants.lift - p.lift

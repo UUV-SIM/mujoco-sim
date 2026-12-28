@@ -240,13 +240,18 @@ def test_panel_order_precision_and_range(precision):
         src.body_qd.assign(v)
         motors = np.zeros((10, 8), np.float32)
         motors[1:, :6] = [35., -35., 1e-37, -1e-37, -6., 9.]
+        # The last four stationary worlds isolate the signed site forces.
+        motors[6:, :6] = np.diag([1., 1., 0., 0., -1., -1.])[[0, 1, 4, 5]]
         ctrl.assign(motors.ravel())
         WarpR147._launch_wet(h, e._inputs[src.body_q.ptr], e._shaft)
         reference = h.terms.numpy()
         e._transfer(13, src.body_q, src.body_qd, src.body_f, ctrl)
         got = h.terms.numpy()
         assert not got[0, 0].any() and not e._errors.numpy().any()
-        np.testing.assert_allclose(got[:, 1:5], reference[:, 1:5], atol=1e-9, rtol=0)
+        np.testing.assert_array_equal(got[6:, r147.TERMS.index("wet")], 0.)
+        np.testing.assert_array_equal(got[6:, r147.TERMS.index("active")], motors[6:, :6])
+        independent = [r147.TERMS.index(k) for k in ("circulation", "damping", "active")]
+        np.testing.assert_allclose(got[:, independent], reference[:, independent], atol=1e-9, rtol=0)
         force, torque = (1e-9, 1e-9) if precision == "fp64" else (5e-5, 1e-5)
         np.testing.assert_allclose(got[:, :, :3], reference[:, :, :3], atol=force, rtol=0)
         np.testing.assert_allclose(got[:, :, 3:], reference[:, :, 3:], atol=torque, rtol=0)

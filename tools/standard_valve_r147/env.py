@@ -8,10 +8,13 @@ import warp as wp
 from tools.standard_valve_gpu import dynamics, task
 from tools.standard_valve_gpu.env import GPUValveEnv
 from tools.standard_valve_gpu.physical_assembly import memory
+from uuv_mujoco.physics.r147 import TERMS
 from uuv_mujoco.physics.warp_r147 import _rotation
 from uuv_mujoco.subsea.standard_valve import VALVE
 
 from .registration import bind
+
+_WORLD = wp.constant(TERMS.index("world"))
 
 
 @wp.kernel
@@ -45,7 +48,7 @@ def _replace_root(
     # Keep the coupled balance at the unladen COM. Only the gripper's
     # apparent-weight trim remains outside it. The solver owns site forces.
     arm = wp.quat_rotate(_rotation(pose), extra_moment)
-    wrench = terms[i, 7]
+    wrench = terms[i, _WORLD]
     wrench[2] += extra_lift
     wrench[3] += arm[1]
     wrench[4] -= arm[0]

@@ -64,3 +64,45 @@ def test_open_water_cli_wont_accept_a_station_only_profile(tmp_path, monkeypatch
     assert exc.value.code == 2 and not out.exists()
     message = capsys.readouterr().err
     assert "--profile" in message and "bluerov2_r147_pool" in message and LIVE_PROFILE in message
+
+
+def test_native_balance_and_pressure_keep_their_archived_columns():
+    from tools.r147_replay import _load_deltas
+
+    terms = np.arange(84.).reshape(2, 7, 6)
+    balance = np.arange(66.).reshape(2, 33)
+    resistance = np.arange(24.).reshape(2, 12)
+    loads, pressure = _load_deltas(terms, balance, resistance)
+    for i, start in enumerate((6, 15, 21, 27)):
+        np.testing.assert_array_equal(loads[:, 6*i:6*i+6], terms[:, i+3] - balance[:, start:start+6])
+    np.testing.assert_array_equal(pressure, terms[:, 0] + terms[:, 1] - resistance[:, 6:])
+    for invalid in ((np.zeros((2, 8, 6)), balance, resistance),
+                    (terms, balance[:1], resistance), (terms, balance, resistance[:, :-1])):
+        with pytest.raises(ValueError, match="load comparison"):
+            _load_deltas(*invalid)
+
+
+def test_replay_trace_requires_current_model_and_ordered_terms(tmp_path):
+    import json
+    from tools.r147_compare import load
+    from tools.r147_replay import DT, MANIFEST, TERMS, sha
+
+    profile = "bluerov2_r147"
+    folder = tmp_path / f"nominal-{profile}-cpu-r0"
+    folder.mkdir()
+    path = folder / "trajectory.npz"
+    raw = np.zeros((301, 13))
+    raw[:, 3] = 1.
+    np.savez_compressed(path, raw=raw, signals=np.zeros((301, 6)), applied=np.ones((2400, 6)),
+                        terms=np.zeros((300, len(TERMS), 6)))
+    row = dict(key="r0", mode="nominal", profile=profile, device="cpu", samples=300, ticks=60000,
+               dt=DT, contacts=0, actual="cpu", cpu_solver=False, command_hz=80, trajectory_sha256=sha(path))
+    metrics = folder / "metrics.json"
+    args = tmp_path, "nominal", profile, "cpu", "r0"
+    for labels in ({}, dict(model_sha256="0"*64, term_names=TERMS),
+                   dict(model_sha256=MANIFEST, term_names=TERMS[::-1])):
+        metrics.write_text(json.dumps(row | labels))
+        with pytest.raises(ValueError, match="replay identity"):
+            load(*args)
+    metrics.write_text(json.dumps(dict(row, model_sha256=MANIFEST, term_names=TERMS)))
+    assert load(*args)[1]["terms"].shape == (300, 7, 6)

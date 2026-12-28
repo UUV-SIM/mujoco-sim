@@ -92,7 +92,6 @@ class ValveHull(WarpR147):
         self._launch_surface(state)
         for source, output in zip(self.levels, self.levels[1:]):
             wp.launch(_reduce, output.shape, device=self.device, inputs=[source, output])
-        # One warp per block lets the long 155-ray balance span SMs at small batches.
         wp.launch(_balance, self.count, device=self.device, block_dim=32,
                   inputs=[self.ids, state.body_q, state.body_f, self.velocity, self.levels[-1],
                           self.fractions, self.currents, self.errors, self.buoyancy,

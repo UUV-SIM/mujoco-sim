@@ -23,9 +23,9 @@ ARCHIVE_PROFILES = ("bluerov2_r147", "bluerov2_r147_moment", "bluerov2_r147_neut
 LIVE_PROFILE = "bluerov2_r147_live"
 REPLAY_PROFILES = ARCHIVE_PROFILES + ("bluerov2_r147_pool",)
 PROFILES = REPLAY_PROFILES + (LIVE_PROFILE,)
-TERMS = ("pressure", "circulation", "damping", "wake", "active", "wet", "inertia", "world")
+TERMS = ("pressure", "circulation", "damping", "active", "wet", "inertia", "world")
 ROOT = Path(__file__).resolve().parents[1] / "config" / "r147"
-MANIFEST = "8388d60694a56daedb88a9449aa6b0558665d46d2e0dec7257834eee9c816b31"
+MANIFEST = "a839d215ebafc3dbba85d37364955455c6274db849f7945c3fe177a08bfdf9b0"
 RHO = 1007.3812179939846
 MASS, GRAVITY = 10.012, 9.81
 COM, INERTIA = (0., 0., .011), (.099, .178, .269)
@@ -54,15 +54,16 @@ def _tables():
     if hashlib.sha256(path.read_bytes()).hexdigest() != model["coefficients_sha256"]:
         raise ValueError("R147 coefficient hash mismatch")
     with np.load(path, allow_pickle=False) as data:
-        facets, rays, added = (_fixed(data[k]) for k in ("facets", "rays", "added"))
-    if (facets.shape != (59004, 7) or rays.shape != (155, 10) or added.shape != (6, 6)
-            or not all(np.isfinite(a).all() for a in (facets, rays, added))
-            or np.any(facets[:, 6] <= 0.) or not np.isin(rays[:, 0], range(6)).all()
-            or not np.isin(rays[:, 1], (-1, 1)).all() or np.any(rays[:, 8:] <= 0.)
+        if sorted(data.files) != ["added", "facets"]:
+            raise ValueError("Unexpected R147 coefficient tables")
+        facets, added = _fixed(data["facets"]), _fixed(data["added"])
+    if (facets.shape != (59004, 7) or added.shape != (6, 6)
+            or not all(np.isfinite(a).all() for a in (facets, added))
+            or np.any(facets[:, 6] <= 0.)
             or not np.allclose(added.T, added, rtol=0., atol=1.e-12)
             or np.linalg.eigvalsh(added).min() <= 0):
         raise ValueError("Invalid R147 coefficients")
-    return model, facets, rays, added
+    return model, facets, added
 
 
 SITES = _fixed([[.1355, -.1, 0.], [.1355, .1, 0.], [-.1475, -.1, 0.], [-.1475, .1, 0.],
@@ -80,7 +81,6 @@ def _basis():
 class Parameters:
     name: str
     facets: np.ndarray
-    rays: np.ndarray
     added: np.ndarray
     dry: np.ndarray
     basis: np.ndarray
@@ -99,7 +99,7 @@ class Parameters:
     def for_profile(cls, name):
         if name not in PROFILES:
             raise ValueError("Select an explicit R147 profile")
-        model, facets, rays, added = _tables()
+        model, facets, added = _tables()
         lift = model["lift_N"]
         arm = np.array(model["sealed_arm_m"])
         rho, scale = RHO, model["pressure_scale"]
@@ -112,17 +112,13 @@ class Parameters:
             rho = 1000.
             lift, arm = MASS * GRAVITY, [0., 0., .02]
             added = _fixed(added * (rho / RHO))
-            # For fixed thrust the ideal jet speed is proportional to rho^-1/2.
-            rays = rays.copy()
-            rays[:, 9] *= np.sqrt(RHO / rho)
-            rays = _fixed(rays)
         elif name == "bluerov2_r147_moment":
             arm[1] += model["moment_offset_y_m"]
         elif name == "bluerov2_r147_neutral":
             # The neutral assumption changes total lift but preserves its first moment.
             arm *= lift / (MASS * GRAVITY)
             lift = MASS * GRAVITY
-        return cls(name, facets, rays, added, _fixed(np.diag([MASS]*3 + list(INERTIA))),
+        return cls(name, facets, added, _fixed(np.diag([MASS]*3 + list(INERTIA))),
                    _basis(), _fixed(arm), lift, scale, _fixed(damping), rho)
 
 
@@ -169,7 +165,6 @@ class Loads:
         self.projection = p.added @ np.linalg.inv(p.dry + p.added)
         translation = p.added[:3, :3]
         self.deviator = translation - np.eye(3) * (np.trace(translation) / 3.)
-        self.indices = p.rays[:, 0].astype(int)
         self.integral = _surface_solver(p)
 
     def evaluate(self, rot, v, static, shaft, *, fraction=1., arm=None):
@@ -177,40 +172,24 @@ class Loads:
         if not 0. <= fraction <= 1.:
             raise ValueError("Invalid R147 submerged fraction")
         if p.name != LIVE_PROFILE and (fraction != 1. or arm is not None):
-            raise ValueError("R147 reproduction requires full immersion")
+            raise ValueError("R147 replay requires full immersion")
         surface = self.integral(v)
         z = self.deviator @ v[:3]
         circulation = np.concatenate((_cross(v[3:], z), _cross(v[:3], z)))
         damping = np.zeros(6)
         damping[3:] = -p.damping * v[3:]
         active = disk_thrust(static, p.basis @ v, p.disk)
-        incident = active[self.indices] * p.rays[:, 1]
-        mask = incident > 0.
-        rows, thrust = p.rays[mask], incident[mask]
-        speed = rows[:, 9] * np.sqrt(thrust)
-        before = rows[:, 2:8] @ v
-        if speed.min(initial=1.) < SQRT_MIN_NORMAL:
-            # Scale both velocities by the jet speed before its square underflows.
-            # Outside [-1, 1] the intercepted fraction already saturates at 0 or 1.
-            tiny = (speed < SQRT_MIN_NORMAL) & np.isfinite(before)
-            jet = speed[tiny]
-            before[tiny] = np.clip(before[tiny], -jet, jet) / jet
-            speed[tiny] = 1.
-        change = np.maximum(before + speed, 0.)**2 - np.maximum(before, 0.)**2
-        intercepted = np.clip(.45 * change / speed**2, 0., 1.) * thrust * rows[:, 8]
-        wake = -intercepted @ rows[:, 2:8]
         added, projection = p.added, self.projection
         if fraction < 1.:
-            # Uniform wet-volume approximation, including disk and wake.
+            # Uniform wet-volume approximation, including disk thrust.
             # Recompute the coupled solve with the instantaneous added mass.
             surface *= fraction
             circulation *= fraction
             damping *= fraction
-            wake *= fraction
             active *= fraction
             added = fraction * p.added
             projection = added @ np.linalg.inv(p.dry + added)
-        wet = surface + circulation + damping + wake + p.basis.T @ (active - static)
+        wet = surface + circulation + damping + p.basis.T @ (active - static)
         if fraction < 1.:
             # The actuator step applies the entire shaft torque and site
             # forces once. Subtract their dry share without changing commands.
@@ -224,7 +203,7 @@ class Loads:
         inertia = -projection @ (rhs - cross_momentum(p.dry, v) - added_transport) - added_transport
         reaction = wet + inertia
         world = np.concatenate((rot @ (reaction[:3] + lift), rot @ (reaction[3:] + moment)))
-        return dict(pressure=surface, circulation=circulation, damping=damping, wake=wake, active=active,
+        return dict(pressure=surface, circulation=circulation, damping=damping, active=active,
                     wet=wet, inertia=inertia, world=world)
 
     def apply(self, runtime, origin, rot, com, surface, velocity, linear_velocity):
@@ -241,7 +220,7 @@ class Loads:
                 # Apply only the centroid shift to the registered unladen trim.
                 arm = self.params.arm + rot.T @ (center - origin) - hull.center
         elif surface - origin[2] < hull.radius and hull.submerged(origin, rot, surface)[0] < 1. - 1.e-7:
-            raise ValueError("R147 reproduction requires full immersion")
+            raise ValueError("R147 replay requires full immersion")
         actuator = runtime.thruster_actuator_runtime
         terms = self.evaluate(rot, velocity, runtime.data.ctrl, actuator.last_reaction_torque_body,
                               fraction=fraction, arm=arm)

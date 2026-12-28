@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from tools.r147_replay import DT, PRODUCT, PROFILES, TERMS, observations, sha
+from tools.r147_replay import DT, MANIFEST, PRODUCT, PROFILES, TERMS, observations, sha
 from tools.r147_scores import STARTS, METRICS, _group, _series, errors, pool, signals
 
 
@@ -40,7 +40,9 @@ def load(root, mode, profile, device, key):
     expected = dict(key=key, mode=mode, profile=profile, device=device, samples=300, ticks=60000, dt=DT,
                     contacts=0, actual="cpu" if device == "cpu" else "cuda:0", cpu_solver=False,
                     command_hz=hz, trajectory_sha256=sha(trace))
-    if any(row[k] != v for k, v in expected.items()):
+    if profile in PROFILES:
+        expected.update(model_sha256=MANIFEST, term_names=list(TERMS))
+    if any(row.get(k) != v for k, v in expected.items()):
         raise ValueError(f"Invalid replay identity at {path}")
     shapes = dict(raw=(301, 13), signals=(301, 6), applied=(30 * hz, 6))
     if profile in PROFILES:

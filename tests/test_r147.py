@@ -24,13 +24,13 @@ def test_trim_changes_only_the_registered_first_moment():
     np.testing.assert_allclose(moment.arm - base.arm, [0., .0116742170787811, 0.], atol=1.e-13)
     np.testing.assert_allclose(neutral.arm * neutral.lift, base.arm * base.lift, atol=1.e-13)
     assert np.linalg.eigvalsh(base.added).min() > 0
-    assert base.facets.shape == (59004, 7) and base.rays.shape == (155, 10)
-    for table in (base.added, base.facets, base.rays):
+    assert base.facets.shape == (59004, 7)
+    for table in (base.added, base.facets):
         assert not table.flags.writeable
 
 
 def test_mixed_pressure_and_inertia_power_and_signs():
-    from physics.r147 import Parameters, Loads, cross_momentum
+    from physics.r147 import TERMS, Parameters, Loads, cross_momentum
 
     p = Parameters.for_profile("bluerov2_r147_moment")
     solve = Loads(p)
@@ -43,7 +43,9 @@ def test_mixed_pressure_and_inertia_power_and_signs():
     assert abs(term["circulation"] @ v) < 1.e-13
     assert np.all(np.abs(term["active"]) <= np.abs(static))
     assert np.any(np.abs(term["active"]) < .99 * np.abs(static))
-    assert np.linalg.norm(term["wake"]) > 1.e-6
+    assert tuple(term) == TERMS == ("pressure", "circulation", "damping", "active", "wet", "inertia", "world")
+    wet = term["pressure"] + term["circulation"] + term["damping"] + p.basis.T @ (term["active"] - static)
+    np.testing.assert_allclose(term["wet"], wet, rtol=0., atol=1.e-13)
     lift = rot[2] * p.lift
     rhs = term["wet"] + p.basis.T @ static + np.r_[lift - rot[2]*p.weight, np.cross(p.arm, lift) + shaft]
     acceleration = np.linalg.solve(p.dry + p.added, rhs - cross_momentum(p.dry + p.added, v))
@@ -53,7 +55,7 @@ def test_mixed_pressure_and_inertia_power_and_signs():
                                                      rot @ (total[3:] + np.cross(p.arm, lift))])
     still = solve.evaluate(np.eye(3), np.zeros(6), static, np.zeros(3))
     np.testing.assert_array_equal(still["active"], static)
-    np.testing.assert_allclose(still["wet"], still["wake"], atol=1.e-14)
+    np.testing.assert_array_equal(still["wet"], 0.)
 
 
 def _trial(profile, device):
@@ -124,7 +126,6 @@ def test_standard_pool_does_not_inherit_dfki_trim_or_fitted_residuals():
     assert bare.lift == MASS * GRAVITY
     assert bare.facets is wet.facets and bare.basis.shape == (6, 6)
     np.testing.assert_allclose(bare.added / bare.rho, wet.added / wet.rho, atol=1.e-12)
-    np.testing.assert_allclose(bare.rays[:, 9] * np.sqrt(bare.rho), wet.rays[:, 9] * np.sqrt(wet.rho))
     assert bare.disk / bare.rho == pytest.approx(wet.disk / wet.rho)
     body = Loads(bare)
     still = body.evaluate(np.eye(3), np.zeros(6), np.zeros(6), np.zeros(3))

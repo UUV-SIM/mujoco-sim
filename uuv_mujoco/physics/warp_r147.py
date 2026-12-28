@@ -85,26 +85,6 @@ def _disk(thrust: wp.float64, speed: wp.float64, coefficient: wp.float64):
     return thrust / q
 
 
-@wp.func
-def _jets(rays: wp.array2d(dtype=wp.float64), thrust: wp.spatial_vectord, v: wp.spatial_vectord):
-    load = wp.spatial_vectord()
-    for i in range(rays.shape[0]):
-        t = thrust[int(rays[i, 0])] * rays[i, 1]
-        if t > wp.float64(0.):
-            row = wp.spatial_vectord(rays[i, 2], rays[i, 3], rays[i, 4], rays[i, 5], rays[i, 6], rays[i, 7])
-            jet = rays[i, 9] * wp.sqrt(t)
-            speed = wp.dot(row, v)
-            if jet < _SQRT_MIN_NORMAL and wp.isfinite(speed):
-                # The same saturated, dimensionless jet ratio as Loads.evaluate.
-                speed = wp.clamp(speed, -jet, jet) / jet
-                jet = wp.float64(1.)
-            a = wp.max(speed, wp.float64(0.))
-            b = wp.max(speed + jet, wp.float64(0.))
-            change = wp.clamp(wp.float64(.45)*(b*b - a*a)/(jet*jet), wp.float64(0.), wp.float64(1.))
-            load -= (change * t * rays[i, 8]) * row
-    return load
-
-
 @wp.kernel
 def _balance(
     ids: wp.array(dtype=int), poses: wp.array(dtype=wp.transform), body_f: wp.array(dtype=wp.spatial_vector),
@@ -114,7 +94,6 @@ def _balance(
     live: int, centroids: wp.array(dtype=wp.vec3), center: wp.vec3d,
     modes: wp.array(dtype=wp.spatial_vectord), inverse_modes: wp.array(dtype=wp.spatial_vectord),
     eigenvalues: wp.spatial_vectord,
-    rays: wp.array2d(dtype=wp.float64),
     basis: wp.array(dtype=wp.spatial_vectord), transpose: wp.array(dtype=wp.spatial_vectord),
     added: wp.array(dtype=wp.spatial_vectord), projection: wp.array(dtype=wp.spatial_vectord),
     dry: wp.spatial_vectord, deviator: wp.mat33d, arm: wp.vec3d, display_point: wp.vec3, damping: wp.vec3d,
@@ -153,12 +132,11 @@ def _balance(
     for motor in range(6):
         static[motor] = wp.float64(force[i, motor])
         active[motor] = _disk(static[motor], wp.dot(basis[motor], v), disk)
-    wake = fraction * _jets(rays, active, v)
     pressure = fraction * surface[i, 0]
     circulation *= fraction
     drag *= fraction
     active *= fraction
-    wet = pressure + circulation + drag + wake + _product(transpose, active - static)
+    wet = pressure + circulation + drag + _product(transpose, active - static)
     up = wp.quat_rotate_inv(q, wp.vec3d(wp.float64(0.), wp.float64(0.), wp.float64(1.)))
     moment = wp.cross(lever, buoy * up)
     torque = wp.quat_rotate_inv(q, wp.vec3d(shaft[i]))
@@ -181,11 +159,10 @@ def _balance(
     terms[i, 0] = pressure
     terms[i, 1] = circulation
     terms[i, 2] = drag
-    terms[i, 3] = wake
-    terms[i, 4] = active
-    terms[i, 5] = wet
-    terms[i, 6] = inertia
-    terms[i, 7] = _pair(linear, angular)
+    terms[i, 3] = active
+    terms[i, 4] = wet
+    terms[i, 5] = inertia
+    terms[i, 6] = _pair(linear, angular)
 
 
 class WarpR147(WarpVehicleHull):
@@ -221,7 +198,7 @@ class WarpR147(WarpVehicleHull):
         self.inputs = [
             int(p.name == LIVE_PROFILE), self.centroids, self.geometry.center,
             matrix(root[:, None] * vectors), matrix(vectors.T / root), wp.spatial_vectord(*values),
-            wp.array(p.rays, dtype=wp.float64, device=device), matrix(p.basis), matrix(p.basis.T),
+            matrix(p.basis), matrix(p.basis.T),
             matrix(p.added), matrix(loads.projection), wp.spatial_vectord(*np.diag(p.dry)),
             wp.mat33d(*loads.deviator.flat), wp.vec3d(*p.arm), self.cob, wp.vec3d(*p.damping),
             wp.float64(self.lift), wp.float64(p.weight), wp.float64(p.disk), self.terms,

@@ -4,9 +4,13 @@ On 20 December 2026 we compared UUV-SIM R147 on CPU and CUDA with Stonefish 1.5.
 
 ## Live Standard and DFKI replay
 
-The live profile `bluerov2_r147_live` uses the frozen R147 `mix01` dynamics with an unladen Standard in water at 1,000 kg/m³. It assumes neutral buoyancy and a 20 mm restoring arm. Behavior near the waterline is approximate. The figures use the fully immersed DFKI configuration with its own loading. They do not validate the live profile.
+The current R147 v2 model (`uuv_mujoco/config/r147/model.json`) omits direct wake interception in every profile. The pressure and shear coefficients, common scale, rotational damping and added inertia retain their original values. The disk correction still depends on advance speed. The historical figures below describe the original model. No refit or new validation against the recordings accompanies this change.
 
-To run the fully immersed profile in a finite Standard survey, use `make sim ARGS="--headless --profile bluerov2_r147"` on CPU or add `DEVICE=cuda GRAPH=1`. The survey has its own controller and initial conditions. Reproducing the figures also requires the original DFKI releases and input histories.
+Replay metrics identify the model manifest by SHA-256 and list the diagnostic columns in order. They are `pressure`, `circulation`, `damping`, `active`, `wet`, `inertia` and `world`. The comparison tool requires this identity and layout. Native archive comparisons still read the original active thrust, wet correction, added inertia and world wrench columns.
+
+The live profile `bluerov2_r147_live` uses the revised law with an unladen Standard in water at 1,000 kg/m³. It assumes neutral buoyancy and a 20 mm restoring arm. Behavior near the waterline is approximate. The figures use the fully immersed DFKI configuration with its own loading. They do not validate the live profile.
+
+To run the fully immersed profile in a finite Standard survey, use `make sim ARGS="--headless --profile bluerov2_r147"` on CPU or add `DEVICE=cuda GRAPH=1`. The survey has its own controller and initial conditions. Reproducing the figures requires the historical implementation, original DFKI releases and input histories.
 
 The Stonefish 1.5 reference uses the 42-part R139 model with added mass, calibrated on the random and circle recordings. The replay matches inputs and scoring across models. It does not compare equal calibration budgets.
 
