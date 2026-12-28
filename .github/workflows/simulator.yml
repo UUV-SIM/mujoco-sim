@@ -19,8 +19,8 @@ jobs:
     env:
       # Render without a display.
       MUJOCO_GL: egl
-      # slow.yml runs the slow tests of pushes. Manual runs include them,
-      # because the full run before a merge must work from any branch.
+      # slow.yml runs the slow tests every night and on pushes to main and release branches.
+      # Manual runs include them, because the full run before a merge must work from any branch.
       TEST_SELECTION: ${{ github.event_name != 'workflow_dispatch' && '-m "not slow"' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
