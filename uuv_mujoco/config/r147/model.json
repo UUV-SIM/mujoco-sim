@@ -1,12 +1,12 @@
 {
-  "version": 2,
-  "selection": {
+  "version": 4,
+  "historical_selection": {
     "group": "mix01",
     "nominal": "pairmix01",
     "law": "mixed_pressure",
     "study": "3ab9a3de8b22de1a460ce343b03e456aa292ae9e73a9f5677c27abf78c3eaaa2",
     "firmware": "f2af3c7ed2907be914c41d8512654a77498d3870",
-    "purpose": "Historical calibration of the fully immersed reference. Version 2 reuses its coefficients without refitting."
+    "purpose": "Historical calibration of the fully immersed reference."
   },
   "sources_sha256": {
     "surface/mesh01/surface.npy": "c67cbe62f8ce9be2e6e12449f9cfe2892fb80395b97a7af66942f0f616e253e1",
@@ -16,11 +16,23 @@
     "balance410/identification.json": "566f3dffb4c58ef757d6d70cdf4703bf53ffed2134975df6fdeeeeeb94201934"
   },
   "coefficients_sha256": "b8e3ff2e289852b75f30b028e9f0ea61da93fb89b2a0893c4458fce804ce59fb",
-  "model": "R147 v2, Standard six without direct wake interception, body FLU about COM, SI",
+  "model": "R147 v4, Standard six without direct wake interception, body FLU about COM, SI",
   "facets": "rx ry rz (m), outward nx ny nz, area (m^2)",
   "added": "symmetric 6x6, kg, kg m and kg m^2",
-  "pressure_scale": 1.2357330352676066,
+  "pressure26_sha256": "f61a4c0ff18a60f107e16f47269b4ef6fd50d43741667e01909a491e13849576",
+  "surface": {
+    "pressure": "Positive outward normal component of u + omega cross r, pending the next CFD study",
+    "Cd": 1.0,
+    "multiplier": 1.0,
+    "shear": "Full local tangential velocity on all materials",
+    "Cf": 0.00218
+  },
   "rotational_damping_Nms": [
+    0.04424002246972033,
+    0.0,
+    1.123624238904075
+  ],
+  "trim_rotational_damping_Nms": [
     2.9999999999892277,
     2.6716295167458237,
     2.2240939823433017

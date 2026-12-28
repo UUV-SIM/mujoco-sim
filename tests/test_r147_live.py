@@ -8,14 +8,14 @@ from physics.displacement import DisplacementHull, Solid
 from physics.r147 import LIVE_PROFILE, PROFILES, Loads, Parameters, cross_momentum, surface_integral
 
 
-def test_live_keeps_frozen_coefficients_and_unladen_hydrostatics():
+def test_live_shares_reference_damping_and_keeps_unladen_hydrostatics():
     live = Parameters.for_profile(LIVE_PROFILE)
     pool = Parameters.for_profile("bluerov2_r147_pool")
     original = Parameters.for_profile("bluerov2_r147")
     assert live.rho == pool.rho == 1000.
     assert live.weight == live.lift == pool.lift
     np.testing.assert_array_equal(live.arm, [0., 0., .02])
-    assert live.scale == original.scale == 1.2357330352676066
+    assert live.scale == original.scale == pool.scale == 1.
     np.testing.assert_array_equal(live.damping, original.damping)
     for key in ("basis", "dry", "added", "facets"):
         np.testing.assert_array_equal(getattr(live, key), getattr(pool, key))
@@ -23,6 +23,9 @@ def test_live_keeps_frozen_coefficients_and_unladen_hydrostatics():
     terms = Loads(live).evaluate(np.eye(3), v, np.arange(6.), np.zeros(3))
     np.testing.assert_allclose(terms["pressure"], surface_integral(live.facets, v, live.scale, live.rho))
     np.testing.assert_allclose(terms["damping"][3:], -original.damping * v[3:])
+    np.testing.assert_array_equal(terms["damping"], [
+        0., 0., 0., .1 * 0.04424002246972033, 0., -.5 * 1.123624238904075,
+    ])
     drag = terms["pressure"] + terms["circulation"] + terms["damping"]
     np.testing.assert_allclose(terms["wet"], drag + live.basis.T @ (terms["active"] - np.arange(6.)))
 
@@ -99,7 +102,7 @@ def test_live_native_fallback_warns_and_preserves_panel_law(tmp_path, monkeypatc
         os.utime(library, (1, 1))
         monkeypatch.setattr(r147.ct, "CDLL", lambda path: pytest.fail("stale solver loaded"))
     else:
-        monkeypatch.setattr(r147.ct, "CDLL", lambda path: SimpleNamespace())
+        monkeypatch.setattr(r147.ct, "CDLL", lambda path: SimpleNamespace(uuv_r147_facets_v2=object()))
     p = Parameters.for_profile(LIVE_PROFILE)
     with pytest.warns(RuntimeWarning, match="NumPy"):
         solver = Loads(p)

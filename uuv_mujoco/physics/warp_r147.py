@@ -177,7 +177,7 @@ class WarpR147(WarpVehicleHull):
         if self.geometry is None or loads.params is not p:
             raise ValueError("Coupled loads require matching displacement and inertia")
         self.facets = wp.array(p.facets.T.copy(), dtype=wp.float64, device=device)
-        self.scale = wp.float64(-.5 * p.rho * p.scale)
+        self.scale = wp.float64(-.5 * p.rho)
         self.velocity = wp.empty(self.count, dtype=wp.spatial_vectord, device=device)
         self.terms = wp.empty((self.count, len(TERMS)), dtype=wp.spatial_vectord, device=device)
         self.levels = []

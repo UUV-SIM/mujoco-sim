@@ -1,6 +1,6 @@
 # Resident Standard valve hull transfer
 
-Use `tools.standard_valve_r147` for the experimental R147 v2 hull on the [Standard valve CUDA task](standard-valve-gpu-env.md). The original [direct PPO entry point](standard-valve-gpu.md) keeps its own load law and checkpoint identity. These tools require the same local CAD cache, CUDA device and project Python environment.
+Use `tools.standard_valve_r147` for the experimental R147 v4 hull on the [Standard valve CUDA task](standard-valve-gpu-env.md). The original [direct PPO entry point](standard-valve-gpu.md) keeps its own load law and checkpoint identity. These tools require the same local CAD cache, CUDA device and project Python environment.
 
 ## Run a checkpoint
 
@@ -16,7 +16,7 @@ Use `--source calibrated` to load a checkpoint from this implementation. Use `--
 
 ## Select the precision
 
-The default `--precision fp64` computes all hull terms in binary64. For experimental throughput work, specify `--precision mixed` **before** `rollout` or `train`, or use `CalibratedValveEnv(2, precision="mixed")`. Both modes compute one normalized body-frame COM twist per world and preweight each area once in FP64. Both visit all 59,004 facets in the same order. Mixed mode converts the preweighted panel table and the panel inputs to FP32 and computes each panel force and moment in FP32. Each contribution converts to FP64 before summation. The fixed reduction tree, coupled balance and trim stay in FP64.
+The default `--precision fp64` computes all hull terms in binary64. For experimental throughput work, specify `--precision mixed` **before** `rollout` or `train`, or use `CalibratedValveEnv(2, precision="mixed")`. Both modes compute one normalized body-frame COM twist per world and preweight each area once in FP64. Both visit all 59,004 facets in the same order for pressure and shear. Until the next CFD study, each panel uses Cd = 1.0 on the positive outward normal component of the full local velocity and Cf = 0.00218 on its tangent. The balance kernel uses the reduced sum without an additional translation or spin load. Mixed mode converts the preweighted panel table and the panel inputs to FP32 and computes each panel force and moment in FP32. Each contribution converts to FP64 before summation. The fixed reduction tree, coupled balance and trim stay in FP64.
 
 Mixed mode accepts body-frame velocity components up to 1.5 m/s and angular velocity components up to 5 rad/s in magnitude, including after termination. A violation invalidates the batch. There is no automatic precision switch. Choose FP64 for a wider range or for reference comparisons. Small changes in a load or contact can change subsequent trajectories and peak forces. The two modes have different checkpoint identities. Supply the original precision and matching source version when restoring a calibrated checkpoint. A direct checkpoint requires `--source direct` in either mode.
 

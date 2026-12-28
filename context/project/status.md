@@ -1,5 +1,9 @@
 # Project status
 
+## R147 temporary panel pressure and Standard damping
+
+29 December 2026. All five [R147 profiles](../../docx/validation/r147-replay.md#live-standard-and-dfki-replay) use the positive outward normal component of the full local velocity with Cd = 1.0, Cf = 0.00218 and a unit multiplier until the next CFD study. The solver leaves the archived directional table unused. Standard and Live use linear roll, pitch and yaw damping coefficients of 0.04424002246972033, 0.0 and 1.123624238904075 N m s/rad, respectively. The archived replay results predate these changes.
+
 ## MJWarp on both devices
 
 27 December 2026. CPU and CUDA use Newton SolverMuJoCo with MJWarp for both resident and host loads. The CPU graph covers the integration and resident loads after two eager ticks. The registered R147 profiles use Warp for their panel sum on both devices. The optional C++ panel implementation remains available for offline diagnostics. Historical native CPU timing and contact measurements need fresh qualification. See the [solver architecture](../../docx/architecture.md) and the graph, proxy and contact tests in `tests/test_cpu_state_cache.py`, `tests/test_engine_migration.py` and `tests/test_newton_articulated.py`.
