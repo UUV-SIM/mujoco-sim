@@ -96,8 +96,8 @@ def test_vectored_example_builds_six_validated_channels(tmp_path):
     from tools.vehicle_lab import build, replay
 
     source, output = tmp_path / "input", tmp_path / "result"
-    create(source, vectored=True)
-    build(source, output, evaluations=1)
+    create(source, vectored=True, duration_s=5)
+    build(source, output, jobs=5, evaluations=1)
     assert configuration(output)["mixer"]["channels"] == ["FR", "FL", "RR", "RL", "VR", "VL"]
     assert replay(output)["max_absolute_difference"] == 0
     (output / "vehicle/profiles.json").write_text("{}")

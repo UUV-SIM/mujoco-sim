@@ -61,11 +61,11 @@ def test_cuda_screen_builds_imported_vehicle(tmp_path):
     from tools.vehicle_package import prepare
 
     inputs, package, output = (tmp_path / x for x in ('source', 'package', 'out'))
-    create(inputs)
+    create(inputs, duration_s=5)
     prepare(inputs, package, 'import')
     runner = Path(__file__).resolve().parents[1] / 'uuv_mujoco/real2sim/real2sim_auto.py'
     result = subprocess.run([sys.executable, str(runner), 'run', str(package), '--output', str(output),
-                             '--headless', '--device', 'cuda', '--jobs', '2', '--max-evaluations', '2'],
+                             '--headless', '--device', 'cuda', '--jobs', '5', '--max-evaluations', '2'],
                             capture_output=True, text=True, timeout=120)
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads((output / 'report.json').read_text())

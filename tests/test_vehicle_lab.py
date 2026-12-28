@@ -45,7 +45,7 @@ def test_synthetic_import_reload_and_tamper_check(tmp_path):
 
     source, output = tmp_path / "example", tmp_path / "portable"
     create(source)
-    result = lab.build(source, output, evaluations=2)
+    result = lab.build(source, output, jobs=5, evaluations=2)
     assert result["kind"] == "import" and result["trials"] == ["turn"]
     assert len(result["metrics"]) == 6 and not result["requires_review"]
     assert "Synthetic" in result["notes"][0]
