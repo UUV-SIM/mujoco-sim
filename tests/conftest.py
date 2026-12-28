@@ -20,12 +20,13 @@ def _array_key(array):
 
 @pytest.fixture(scope="session", autouse=True)
 def process_each_mesh_once():
-    """Reuse parsed OBJ files and mesh mass properties between imports, which otherwise dominate the test time.
+    """Reuse parsed OBJ files and mesh mass properties, which otherwise dominate the test time.
 
     Newton already copies every mesh that it takes from its own cache, which
-    lasts for one import. The key holds the file content, because scenes copy
-    their meshes to temporary folders. Files that name a material library or
-    use a texture are not reused.
+    lasts for one import. The key of a parsed file holds its content, because
+    scenes copy their meshes to temporary folders. Files that name a material
+    library or use a texture are not reused. The key of the mass properties
+    holds all arguments of the calculation, with arrays by content.
     """
     if find_spec("newton") is None:
         yield
