@@ -91,18 +91,32 @@ def test_reused_mass_properties_are_exact_copies(mode):
 @pytest.mark.parametrize(
     "first, second",
     [
-        ((CUBE, "legacy", 0), (CUBE * 2, "legacy", 0)),
-        ((CUBE, "legacy", 0), (CUBE, "shell", 0)),
-        ((CUBE, "convex", 0), (CUBE, "convex", 4)),
+        ((CUBE, CUBE_FACES, "legacy", 0, None), (CUBE * 2, CUBE_FACES, "legacy", 0, None)),
+        ((CUBE, CUBE_FACES, "legacy", 0, None), (CUBE, CUBE_FACES[:-2], "legacy", 0, None)),
+        ((CUBE, CUBE_FACES, "legacy", 0, None), (CUBE, CUBE_FACES, "shell", 0, None)),
+        ((CUBE, CUBE_FACES, "convex", 0, None), (CUBE, CUBE_FACES, "convex", 4, None)),
+        (
+            (CUBE, CUBE_FACES, "convex", 4, CUBE),
+            (CUBE, CUBE_FACES, "convex", 4, CUBE * [3, 1, 0.2] + CUBE[:, [1, 2, 0]]),
+        ),
     ],
-    ids=["vertices", "mode", "maxhullvert"],
+    ids=["vertices", "faces", "mode", "maxhullvert", "hull_vertices"],
 )
 def test_different_arguments_do_not_share_mass_properties(first, second):
     pytest.importorskip("newton")
     from newton._src.utils import import_mjcf
 
     reuse = import_mjcf._mesh_mass_properties
-    expected = [reuse.__wrapped__(v, CUBE_FACES, mode, limit) for v, mode, limit in (first, second)]
+    expected = [reuse.__wrapped__(*arguments) for arguments in (first, second)]
     assert expected[0][0] != expected[1][0]
-    for (vertices, mode, limit), reference in zip((first, second), expected, strict=True):
-        _assert_same_properties(reuse(vertices, CUBE_FACES, mode, limit), reference)
+    for arguments, reference in zip((first, second), expected, strict=True):
+        _assert_same_properties(reuse(*arguments), reference)
+
+
+def test_flat_mesh_has_no_mass_properties_on_either_call():
+    pytest.importorskip("newton")
+    from newton._src.utils import import_mjcf
+
+    reuse = import_mjcf._mesh_mass_properties
+    for _ in range(2):
+        assert reuse(np.zeros((3, 3)), np.array([[0, 1, 2]]), "legacy", 0) is None
