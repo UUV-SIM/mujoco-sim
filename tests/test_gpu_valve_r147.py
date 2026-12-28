@@ -178,6 +178,14 @@ def test_graph_matches_eager_and_reuses_buffers_after_terminal_reset(tmp_path, p
                 e.step(action)
             e.reset([701, 702])
             assert not e.hull_ticks.numpy().any() and not e.world_wrench.numpy().any()
+            # The documented rollout uses feedback from the first decision.
+            # Its different approach can cause an overload during withdrawal.
+            for _ in range(e.horizon):
+                e.step(e.reference_actions())
+            for m in rows + e.metrics():
+                assert m["purchase_x_m"] is not None
+                assert 0. < m["peak_force_n"] <= 500. and m["reason"] != "overload"
+            e.reset([701, 702])
             e.plant.dt = .0005
             with pytest.raises(RuntimeError, match="binding"):
                 e.step(action)

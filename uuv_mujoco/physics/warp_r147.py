@@ -19,7 +19,7 @@ def _rotation(pose: wp.transform):
 @wp.kernel
 def _surface(ids: wp.array(dtype=int), poses: wp.array(dtype=wp.transform),
              twists: wp.array(dtype=wp.spatial_vector), facets: wp.array2d(dtype=wp.float64),
-             scale: wp.float64, velocities: wp.array(dtype=wp.spatial_vectord),
+             scale: wp.float64, cf: wp.float64, velocities: wp.array(dtype=wp.spatial_vectord),
              output: wp.array2d(dtype=wp.spatial_vectord)):
     world, block = wp.tid()
     h = ids[world]
@@ -39,7 +39,7 @@ def _surface(ids: wp.array(dtype=int), poses: wp.array(dtype=wp.transform),
             normal = wp.dot(n, v)
             tangent = v - normal*n
             speed = wp.max(wp.float64(0.), normal)
-            traction = wp.float64(CD)*speed*speed*n + wp.float64(CF)*wp.length(tangent)*tangent
+            traction = wp.float64(CD)*speed*speed*n + cf*wp.length(tangent)*tangent
             load = scale * facets[6, f] * traction
             force += load
             moment += wp.cross(r, load)
@@ -178,6 +178,7 @@ class WarpR147(WarpVehicleHull):
             raise ValueError("Coupled loads require matching displacement and inertia")
         self.facets = wp.array(p.facets.T.copy(), dtype=wp.float64, device=device)
         self.scale = wp.float64(-.5 * p.rho)
+        self.cf = wp.float64(CF)
         self.velocity = wp.empty(self.count, dtype=wp.spatial_vectord, device=device)
         self.terms = wp.empty((self.count, len(TERMS)), dtype=wp.spatial_vectord, device=device)
         self.levels = []
@@ -207,7 +208,8 @@ class WarpR147(WarpVehicleHull):
 
     def _launch_wet(self, state, reaction_world):
         wp.launch(_surface, self.levels[0].shape, device=self.device,
-                  inputs=[self.ids, state.body_q, state.body_qd, self.facets, self.scale, self.velocity, self.levels[0]])
+                  inputs=[self.ids, state.body_q, state.body_qd, self.facets, self.scale, self.cf,
+                          self.velocity, self.levels[0]])
         for source, output in zip(self.levels, self.levels[1:]):
             wp.launch(_reduce, output.shape, device=self.device, inputs=[source, output])
         wp.launch(_balance, self.count, device=self.device,

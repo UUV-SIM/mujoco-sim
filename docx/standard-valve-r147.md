@@ -1,6 +1,6 @@
 # Resident Standard valve hull transfer
 
-Use `tools.standard_valve_r147` for the experimental R147 v4 hull on the [Standard valve CUDA task](standard-valve-gpu-env.md). The original [direct PPO entry point](standard-valve-gpu.md) keeps its own load law and checkpoint identity. These tools require the same local CAD cache, CUDA device and project Python environment.
+Use `tools.standard_valve_r147` for the experimental R147 v5 hull on the [Standard valve CUDA task](standard-valve-gpu-env.md). The original [direct PPO entry point](standard-valve-gpu.md) keeps its own load law and checkpoint identity. These tools require the same local CAD cache, CUDA device and project Python environment.
 
 ## Run a checkpoint
 
@@ -16,7 +16,7 @@ Use `--source calibrated` to load a checkpoint from this implementation. Use `--
 
 ## Select the precision
 
-The default `--precision fp64` computes all hull terms in binary64. For experimental throughput work, specify `--precision mixed` **before** `rollout` or `train`, or use `CalibratedValveEnv(2, precision="mixed")`. Both modes compute one normalized body-frame COM twist per world and preweight each area once in FP64. Both visit all 59,004 facets in the same order for pressure and shear. Until the next CFD study, each panel uses Cd = 1.0 on the positive outward normal component of the full local velocity and Cf = 0.00218 on its tangent. The balance kernel uses the reduced sum without an additional translation or spin load. Mixed mode converts the preweighted panel table and the panel inputs to FP32 and computes each panel force and moment in FP32. Each contribution converts to FP64 before summation. The fixed reduction tree, coupled balance and trim stay in FP64.
+The default `--precision fp64` computes all hull terms in binary64. For experimental throughput work, specify `--precision mixed` **before** `rollout` or `train`, or use `CalibratedValveEnv(2, precision="mixed")`. Both modes compute one normalized body-frame COM twist per world and preweight each area once in FP64. Both visit all 59,004 facets in the same order for pressure and shear. Until the next CFD study, each panel uses Cd = 1.0 on the positive outward normal component of the full local velocity and the shared effective Cf = 0.026957039455246874 on its tangent. The panel kernel receives Cf in the selected panel precision. The balance kernel uses the reduced sum without an additional translation or spin load. Mixed mode converts the preweighted panel table and the panel inputs to FP32 and computes each panel force and moment in FP32. Each contribution converts to FP64 before summation. The fixed reduction tree, coupled balance and trim stay in FP64.
 
 Mixed mode accepts body-frame velocity components up to 1.5 m/s and angular velocity components up to 5 rad/s in magnitude, including after termination. A violation invalidates the batch. There is no automatic precision switch. Choose FP64 for a wider range or for reference comparisons. Small changes in a load or contact can change subsequent trajectories and peak forces. The two modes have different checkpoint identities. Supply the original precision and matching source version when restoring a calibrated checkpoint. A direct checkpoint requires `--source direct` in either mode.
 
@@ -46,6 +46,10 @@ try:
 finally:
     env.close()
 ```
+
+Calling `reference_actions()` explicitly adjusts only the axial approach speed while the gripper is unaligned. The R147 diagnostic keeps the normal advance while the tip is more than 10 cm away even after allowing for one decision at its current closing speed. Nearer the valve, it uses tip tracking error, tip velocity and pitch motion to slow or briefly reverse the target before closing. The shared 2 mm alignment check and all subsequent commands remain unchanged. Bilateral contact alone does not establish a successful turn and retreat. Policy actions passed to `step()` bypass this feedback.
+
+The calibrated checkpoint identity includes the diagnostic source. For a historical checkpoint, use its matching source revision and precision. The model manifest alone cannot establish a match.
 
 Keep one owner thread and CUDA stream until close. Each decision enqueues 100 solver ticks at 2 ms. Every slot continues to integrate after termination until the batch ends at 75 decisions. The inherited mask freezes completed task rows and removes padded rewards. Call `metrics()` or `snapshot()` at a readout boundary to check all slots before accepting results. Reset only after every slot finishes. The first integration uses the captured pair. For diagnostics, `graph=False` executes MJWarp's fixed iteration loop to avoid polling the convergence flag on the host. Both modes require CUDA.
 

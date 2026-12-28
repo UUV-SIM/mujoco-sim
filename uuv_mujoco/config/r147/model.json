@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "historical_selection": {
     "group": "mix01",
     "nominal": "pairmix01",
@@ -16,7 +16,7 @@
     "balance410/identification.json": "566f3dffb4c58ef757d6d70cdf4703bf53ffed2134975df6fdeeeeeb94201934"
   },
   "coefficients_sha256": "b8e3ff2e289852b75f30b028e9f0ea61da93fb89b2a0893c4458fce804ce59fb",
-  "model": "R147 v4, Standard six without direct wake interception, body FLU about COM, SI",
+  "model": "R147 v5, Standard six without direct wake interception, body FLU about COM, SI",
   "facets": "rx ry rz (m), outward nx ny nz, area (m^2)",
   "added": "symmetric 6x6, kg, kg m and kg m^2",
   "pressure26_sha256": "f61a4c0ff18a60f107e16f47269b4ef6fd50d43741667e01909a491e13849576",
@@ -24,8 +24,8 @@
     "pressure": "Positive outward normal component of u + omega cross r, pending the next CFD study",
     "Cd": 1.0,
     "multiplier": 1.0,
-    "shear": "Full local tangential velocity on all materials",
-    "Cf": 0.00218
+    "shear": "Full local tangential velocity with one effective coefficient for all materials",
+    "Cf": 0.026957039455246874
   },
   "rotational_damping_Nms": [
     0.04424002246972033,

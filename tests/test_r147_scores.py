@@ -99,7 +99,9 @@ def test_replay_trace_requires_current_model_and_ordered_terms(tmp_path):
                dt=DT, contacts=0, actual="cpu", cpu_solver=False, command_hz=80, trajectory_sha256=sha(path))
     metrics = folder / "metrics.json"
     args = tmp_path, "nominal", profile, "cpu", "r0"
+    v4 = "55748298a3e4f4e1f3dbfb48058cdaeffaafbf81614393ed57b247cf23aa32f3"
     for labels in ({}, dict(model_sha256="0"*64, term_names=TERMS),
+                   dict(model_sha256=v4, term_names=TERMS),
                    dict(model_sha256=MANIFEST, term_names=TERMS[::-1])):
         metrics.write_text(json.dumps(row | labels))
         with pytest.raises(ValueError, match="replay identity"):

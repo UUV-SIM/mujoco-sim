@@ -64,6 +64,42 @@ def _replace_root(
         loads[h] = applied
 
 
+@wp.kernel(module="unique", enable_backward=False)
+def _approach(rows: wp.array(dtype=dynamics.Record), active: wp.array(dtype=int),
+              errors: wp.array(dtype=int), dt: float, actions: wp.array2d(dtype=float)):
+    i = wp.tid()
+    s = rows[i]
+    if active[i] == 0 or errors[i] != 0 or s.fault != 0 or s.aligned != 0:
+        return
+
+    # Use the servo's roll-following lever and body angular rates.
+    q = dynamics.rotation(s)
+    w = wp.vec3(s.v[3], s.v[4], s.v[5])
+    lever = dynamics.TIP + wp.vec3(0.0, 0.0, dynamics.DEPTH)
+    velocity = wp.vec3(s.v[0], s.v[1], s.v[2]) + wp.quat_rotate(q, wp.cross(w, lever))
+    # Keep the normal advance until the tip is within one decision of
+    # the final 10 cm. Account for the current closing speed.
+    if -task.axial_offset(s) - dt*wp.max(velocity[0], 0.0) > 0.10:
+        return
+
+    error = dynamics.error(s)
+    # At rest within the final millimetre let the servo clamp the target
+    # exactly to zero. Proportional feedback alone can approach it forever.
+    if (-s.axial <= 0.001 and wp.length(error) + dt*wp.length(velocity) <= 0.001):
+        return
+
+    # Leave room for pitch motion over the next decision. Axial thrust
+    # excites pitch, so feed vertical tracking and pitch rate back into
+    # the target speed (m/s), allowing a temporary reversal to damp it.
+    clearance = dynamics.TIP[0]*(wp.abs(wp.quat_to_matrix(q)[2, 0]) + dt*wp.abs(w[1]))
+    advance = 0.5*(-s.axial - clearance)
+    tracking = 3.0*error[0] - 0.85*velocity[0]
+    damping = 7.5*error[2] - 2.0*velocity[2] + 0.7*w[1]
+    speed = advance - tracking + damping
+    limit = 0.13 if speed > 0.0 else 0.32
+    actions[i, 0] = wp.clamp(speed/limit, -1.0, 1.0)
+
+
 @wp.kernel
 def _check_ticks(ticks: wp.array(dtype=int), expected: int, errors: wp.array(dtype=int)):
     i = wp.tid()
@@ -170,6 +206,12 @@ class CalibratedValveEnv(GPUValveEnv):
     def _require_reset(self):
         self._check_owner()
         super()._require_reset()
+
+    def reference_actions(self):
+        """Damp pitch during the diagnostic approach on the owner stream."""
+        actions = super().reference_actions()
+        self._launch(_approach, self._rows, self.active, self._errors, self.action_dt, actions)
+        return actions
 
     def step(self, actions):
         """Enqueue a complete decision on the original stream, including padded slots."""

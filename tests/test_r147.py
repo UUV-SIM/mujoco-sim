@@ -93,11 +93,12 @@ def test_full_local_normal_pressure_and_tangential_shear_once():
     p = Parameters.for_profile("bluerov2_r147_pool")
     # Unit y arm, outward x normal, area 2. The normal speed is surge - yaw.
     # Mixed cases distinguish squaring the sum from separate translation and spin.
+    cf = 0.026957039455246874
     facet = np.array([[0., 1., 0., 1., 0., 0., 2.]])
     for surge, yaw, pressure in [(3., 0., 9.), (-3., 0., 0.), (0., -1., 1.),
                                  (0., 1., 0.), (3., -1., 16.), (3., 1., 4.), (-1., -1., 0.)]:
         v = np.array([surge, 4., 0., 3., 0., yaw])
-        force = -p.rho * np.array([pressure, .00218 * 20., .00218 * 15.])
+        force = -p.rho * np.array([pressure, cf * 20., cf * 15.])
         expected = np.r_[force, force[2], 0., -force[0]]
         np.testing.assert_allclose(surface_integral(facet, v, rho=p.rho), expected, rtol=0., atol=1.e-12)
     with pytest.raises(ValueError, match="unit scale"):
@@ -155,6 +156,17 @@ def _trial(profile, device):
             advance_assembly(runtime, targets)
             result.append(np.r_[data.qpos[:7], data.qvel[:6], data.ctrl, w.last_buoy_point,
                                 w.last_buoy_force, data.xfrc_applied[1]])
+        if profile == "bluerov2_r147":
+            from physics.r147 import TERMS, surface_integral
+
+            # Compare before the solver rounds to FP32. CPU and CUDA can share
+            # the same rounded kernel constant and still agree with each other.
+            p = w.cpu_fluid.params
+            velocity = plant.hull.velocity.numpy()[0]
+            expected = surface_integral(p.facets, velocity, rho=p.rho)
+            actual = plant.hull.terms.numpy()[0, TERMS.index("pressure")]
+            assert np.linalg.norm(expected) > 1.e-6
+            np.testing.assert_allclose(actual, expected, rtol=2.e-12, atol=1.e-16)
         return np.array(result)
 
     return run_assembly(Setup().scene_config(), run, profile=profile, device=device)

@@ -1,8 +1,10 @@
 # Project status
 
-## R147 temporary panel pressure and Standard damping
+## R147 v5 panel loads and Standard damping
 
-29 December 2026. All five [R147 profiles](../../docx/validation/r147-replay.md#live-standard-and-dfki-replay) use the positive outward normal component of the full local velocity with Cd = 1.0, Cf = 0.00218 and a unit multiplier until the next CFD study. The solver leaves the archived directional table unused. Standard and Live use linear roll, pitch and yaw damping coefficients of 0.04424002246972033, 0.0 and 1.123624238904075 N m s/rad, respectively. The archived replay results predate these changes.
+29 December 2026. All five [R147 profiles](../../docx/validation/r147-replay.md#live-standard-and-dfki-replay) use the positive outward normal component of the full local velocity with Cd = 1.0, effective Cf = 0.026957039455246874 and a unit multiplier until the next CFD study. The tangential coefficient comes from four low-thrust windows under the directional pressure law. The current solver leaves the archived directional table unused. Standard and Live retain the separate fit under the previous Cf, with linear roll, pitch and yaw damping coefficients of 0.04424002246972033, 0.0 and 1.123624238904075 N m s/rad, respectively. The archived replay results predate these changes.
+
+The [R147 valve diagnostic](../../docx/standard-valve-r147.md#use-the-environment-directly) uses axial feedback to damp pitch during approach. In the two-world CUDA regression, both precisions produced sustained bilateral contact after alignment. With two explicit opening commands, both worlds later collided during retreat. With the diagnostic active from the first decision, seed 701 timed out and seed 702 collided during retreat. Neither schedule exceeded 500 N in these checks. The diagnostic remains separate from policy actions.
 
 ## MJWarp on both devices
 

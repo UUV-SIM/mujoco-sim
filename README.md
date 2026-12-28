@@ -158,7 +158,7 @@ The GPU first outpaced the serial CPU loop at eight worlds in the [three tested 
 
 Both figures below use processed [DFKI BlueROV2 v3 recordings](https://zenodo.org/records/17360027) by J. Khanmeh, B. Wehbe, E. Simetti and G. Indiveri (2025), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-The [20 December 2026 replay](docx/validation/r147-replay.md) compared the fixed-load DFKI R147 model on CPU and CUDA with a calibrated Stonefish 1.5 model. All three used the same 12 starts from one previously studied serpentine recording and the same six reconstructed thruster forces. The study did not control for calibration budget. All five R147 v4 profiles temporarily use full local panel pressure with Cd = 1.0 pending the next CFD study. They omit direct wake interception. These historical results do not validate the revised model or the unladen live Standard.
+The [20 December 2026 replay](docx/validation/r147-replay.md) compared the fixed-load DFKI R147 model on CPU and CUDA with a calibrated Stonefish 1.5 model. All three used the same 12 starts from one previously studied serpentine recording and the same six reconstructed thruster forces. The study did not control for calibration budget. All five R147 v5 profiles use full local panel pressure with Cd = 1.0 and share one effective tangential coefficient (Cf = 0.026957039455246874). They omit direct wake interception. These historical results do not validate the revised model or the unladen live Standard.
 
 ![Full 30 s RMSE for surge and sway velocity, relative depth, roll, pitch and accumulated yaw. R147 had lower errors in five measures and higher roll error.](docx/assets/readme/real2sim.svg)
 

@@ -25,13 +25,13 @@ REPLAY_PROFILES = ARCHIVE_PROFILES + ("bluerov2_r147_pool",)
 PROFILES = REPLAY_PROFILES + (LIVE_PROFILE,)
 TERMS = ("pressure", "circulation", "damping", "active", "wet", "inertia", "world")
 ROOT = Path(__file__).resolve().parents[1] / "config" / "r147"
-MANIFEST = "55748298a3e4f4e1f3dbfb48058cdaeffaafbf81614393ed57b247cf23aa32f3"
+MANIFEST = "7b24c3ea1451b669a9ec7b7ad94459dad686442cb7ea7d8572066d3bf4bcdc9b"
 RHO = 1007.3812179939846
 MASS, GRAVITY = 10.012, 9.81
 COM, INERTIA = (0., 0., .011), (.099, .178, .269)
 _FACTORY_BAR30 = (-.15, .04, .0925)
 DISK = 2. * RHO * np.pi * (.0381**2 - .020**2)
-CD, CF = 1.0, .00218
+CD, CF = 1.0, 0.026957039455246874
 # Reserve exponent headroom for the disk ratio and its squared Newton terms.
 SQRT_MIN_NORMAL = float(np.sqrt(np.finfo(float).tiny))
 # q - x = 1/q² is below half a binary64 ulp of x from 2**18 onward.

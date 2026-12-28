@@ -2,7 +2,7 @@
 
 import warp as wp
 
-from uuv_mujoco.physics.r147 import CD, CF
+from uuv_mujoco.physics.r147 import CD
 from uuv_mujoco.physics.warp_r147 import CHUNK, WarpR147, _balance, _pair, _reduce, _rotation
 
 
@@ -33,7 +33,7 @@ def _panel_kernel(scalar, vector):
     # order and FP64 accumulator of warp_r147._surface for both variants.
     @wp.kernel(module="unique", enable_backward=False)
     def _panels(velocities: wp.array(dtype=wp.spatial_vectord), facets: wp.array2d(dtype=scalar),
-                output: wp.array2d(dtype=wp.spatial_vectord)):
+                cf: scalar, output: wp.array2d(dtype=wp.spatial_vectord)):
         world, block = wp.tid()
         velocity = velocities[world]
         u = vector(wp.spatial_top(velocity))
@@ -49,7 +49,7 @@ def _panel_kernel(scalar, vector):
                 normal = wp.dot(n, v)
                 tangent = v - normal*n
                 speed = wp.max(scalar(0.), normal)
-                traction = scalar(CD)*speed*speed*n + scalar(CF)*wp.length(tangent)*tangent
+                traction = scalar(CD)*speed*speed*n + cf*wp.length(tangent)*tangent
                 load = facets[6, f] * traction
                 force += wp.vec3d(load)
                 moment += wp.vec3d(wp.cross(r, load))
@@ -74,6 +74,7 @@ class ValveHull(WarpR147):
         panels = self.dynamics.coupled.facets.T.copy()
         panels[6] *= self.scale.value
         dtype = wp.float64 if precision == "fp64" else wp.float32
+        self._panel_cf = dtype(self.cf.value)
         self.panels = wp.array(panels, dtype=dtype, device=self.device)
 
     @property
@@ -86,7 +87,7 @@ class ValveHull(WarpR147):
                   inputs=[self.ids, state.body_q, state.body_qd, self.velocity,
                           int(self.precision == "mixed"), self.errors])
         wp.launch(self._panels, self.levels[0].shape, device=self.device,
-                  inputs=[self.velocity, self.panels, self.levels[0]])
+                  inputs=[self.velocity, self.panels, self._panel_cf, self.levels[0]])
 
     def _launch_wet(self, state, reaction_world):
         self._launch_surface(state)
